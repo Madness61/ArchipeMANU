@@ -157,7 +157,12 @@ def accessible_builds(user):
     """Use the same participant/host boundaries as live statistics."""
     uid = user['id']
     return db.query("""SELECT b.id,b.session_id,b.status,b.snapshot,b.created_at,b.completed_at,b.stats_json,
-        s.name AS session_name FROM seed_builds b
+        s.name AS session_name,
+        (EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
+                AND e.kind='items' AND json_extract(e.payload,'$.type')='item')
+         OR EXISTS(SELECT 1 FROM live_snapshots p JOIN live_rooms l ON l.id=p.live_id
+                   WHERE l.build_id=b.id AND json_extract(p.payload,'$.checks')>0)) AS observed_play
+        FROM seed_builds b
         JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
         AND (? OR s.created_by=? OR EXISTS(
             SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?)
@@ -166,7 +171,7 @@ def accessible_builds(user):
 
 
 def personal_history(user):
-    history, awards = [], {}
+    history, awards, provisional = [], {}, {}
     for build in accessible_builds(user):
         slots = [slot for slot in db.loads(build['snapshot']).get('slots', [])
                  if slot.get('player_id') == user['id']]
@@ -177,7 +182,8 @@ def personal_history(user):
         wins = [record for record in recap['records']
                 if any(own.intersection(winners) for winners in record['winners'])]
         for record in wins:
-            award = awards.setdefault(record['key'], dict(title=record['title'], count=0))
+            target = awards if build['completed_at'] else provisional
+            award = target.setdefault(record['key'], dict(title=record['title'], count=0))
             award['count'] += 1
         players = [p for p in recap['players'] if p['name'] in own]
         confirmation = db.query('SELECT finished_at FROM seed_completions WHERE build_id=? AND user_id=?',
@@ -188,14 +194,20 @@ def personal_history(user):
                             finished=bool(confirmation), goals=sum(p['goal'] is True for p in players),
                             unknown_goals=sum(p['goal'] is None for p in players), slots=len(slots)))
     return dict(rounds=history[:20], total=len(history),
-                awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])))
+                awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])),
+                provisional_awards=sorted(provisional.values(), key=lambda row: (-row['count'], row['title'])))
 
 
 def group_experience(user):
     counts = {}
     for build in accessible_builds(user):
-        for game in {slot['game'] for slot in db.loads(build['snapshot']).get('slots', []) if slot.get('game')}:
-            item = counts.setdefault(game, dict(rounds=0, completed=0))
+        slots = db.loads(build['snapshot']).get('slots', [])
+        played = bool(build['completed_at'] or build['observed_play'])
+        for game in {slot['game'] for slot in slots if slot.get('game')}:
+            item = counts.setdefault(game, dict(rounds=0, completed=0, played=0, personal_last=0))
             item['rounds'] += 1
             item['completed'] += bool(build['completed_at'])
+            item['played'] += played
+            if played and any(slot.get('player_id') == user['id'] and slot.get('game') == game for slot in slots):
+                item['personal_last'] = max(item['personal_last'], build['id'])
     return counts

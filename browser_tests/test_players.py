@@ -135,6 +135,31 @@ def generated(page):
     return page.locator('#round-host-connection')
 
 
+def test_library_favorites_and_optional_filters(actors, artifact_dir):
+    from .test_preferences import set_preference
+    page = actors.alice
+    register(page, 'Alice'); upload_world(page)
+    page.goto('/games')
+    expect(page.locator('#library-more')).not_to_have_attribute('open', '')
+    page.get_by_role('button', name='Als Favorit merken', exact=True).first.click()
+    expect(page.locator('[data-library-collection="favorites"]')).to_have_attribute('aria-current', 'true')
+    expect(page.locator('[data-library-game]:visible')).to_have_count(1)
+    page.reload()
+    expect(page.get_by_role('button', name='Favorit entfernen', exact=True)).to_be_visible()
+    page.locator('[data-library-collection="recent"]').click()
+    expect(page.locator('#library-empty')).to_be_visible()
+    page.locator('[data-library-collection="favorites"]').click()
+    for language in ('de', 'en'):
+        page.set_viewport_size(dict(width=1440, height=950))
+        set_preference(page, 'language', language)
+        for theme in ('light', 'dark'):
+            page.set_viewport_size(dict(width=1440, height=950))
+            set_preference(page, 'theme', theme)
+            page.set_viewport_size(dict(width=390, height=950))
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.screenshot(path=str(artifact_dir / f'favorites-{language}-{theme}.png'), full_page=True)
+
+
 def edit_options(page,name,goal,difficulty,death_link=False):
     return select_game(page,goal,difficulty,death_link)
 
@@ -344,14 +369,22 @@ def test_mobile_library_filters_navigation_and_player_host_separation(actors,art
     nav(alice, "Spielebibliothek")
     expect(navigation.locator('[aria-current="page"]')).to_have_text("Spiele entdecken")
     alice.get_by_role("button", name="Menü schließen", exact=True).click()
+    if alice.locator('#library-more').get_attribute('open') is None:
+        alice.locator('#library-more > summary').click()
     alice.get_by_label("Spieltyp",exact=True).select_option("builtin")
     expect(alice.get_by_role("heading",name="Keine passenden Spiele gefunden")).to_be_visible()
+    if alice.locator('#library-more').get_attribute('open') is None:
+        alice.locator('#library-more > summary').click()
     alice.get_by_label("Spieltyp",exact=True).select_option("custom")
+    if alice.locator('#library-more').get_attribute('open') is None:
+        alice.locator('#library-more > summary').click()
     alice.get_by_label("Archipelago-Unterstützung",exact=True).select_option("loaded")
     alice.get_by_label("Spiel suchen",exact=True).fill("Browser")
     expect(alice.locator(".game-card:visible")).to_have_count(1)
     expect(alice.get_by_label("Spiel suchen",exact=True)).to_be_focused()
     alice.get_by_label("Genre",exact=True).select_option("Noch nicht zugeordnet")
+    if alice.locator('#library-more').get_attribute('open') is None:
+        alice.locator('#library-more > summary').click()
     alice.get_by_label("Benötigte Einrichtung",exact=True).select_option("unknown")
     expect(alice.locator("#library-count")).to_have_text("1 von 1 Spielen")
     alice.get_by_label("Spiel suchen",exact=True).fill("keine-treffer")
@@ -406,9 +439,13 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     expect(page.locator(".game-card:visible")).to_have_count(1)
     expect(search).to_be_focused()
     page.get_by_label("Genre", exact=True).select_option("Metroidvania")
+    if page.locator('#library-more').get_attribute('open') is None:
+        page.locator('#library-more > summary').click()
     page.get_by_label("Benötigte Einrichtung", exact=True).select_option("rom")
     expect(page.locator("#library-empty")).to_be_visible()
     expect(page.locator("#library-count")).to_have_text(f"0 von {len(CATALOG)} Spielen")
+    if page.locator('#library-more').get_attribute('open') is None:
+        page.locator('#library-more > summary').click()
     page.get_by_label("Benötigte Einrichtung", exact=True).select_option("mod")
     expect(page.locator(".game-card:visible h3")).to_have_text("Aquaria")
     assert not navigations, "Live filtering must not navigate or reload"

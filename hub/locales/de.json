@@ -2356,5 +2356,21 @@
   "ux_records_history": "Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.",
   "ux_deathlink_details": "DeathLink-Rangliste & Verlauf",
   "ux_most_hints": "Meiste erhaltene Hinweise",
-  "ux_check_gain_interval": "Größter Zuwachs zwischen zwei gespeicherten Tracker-Ständen desselben Verlaufabschnitts. Unterschiedlich lange Messintervalle erlauben keinen Geschwindigkeitsvergleich."
+  "ux_check_gain_interval": "Größter Zuwachs zwischen zwei gespeicherten Tracker-Ständen desselben Verlaufabschnitts. Unterschiedlich lange Messintervalle erlauben keinen Geschwindigkeitsvergleich.",
+  "ux_save_png": "Als PNG speichern",
+  "ux_png_failed": "Der PNG-Export ist fehlgeschlagen. Bitte erneut versuchen.",
+  "ux_records_won": "Gewonnene Rekorde",
+  "ux_records_pending": "Vorläufige Rekorde",
+  "ux_records_finished_only": "Nur abgeschlossene Runden, einschließlich Gleichständen.",
+  "ux_records_can_change": "Laufende Runden · diese Rekorde können sich noch ändern.",
+  "ux_no_pending_records": "Keine vorläufigen Rekorde.",
+  "ux_recent_games": "Zuletzt gespielt",
+  "ux_group_games": "Von der Gruppe gespielt",
+  "ux_favorites": "Favoriten",
+  "ux_favorite_add": "Als Favorit merken",
+  "ux_favorite_remove": "Favorit entfernen",
+  "ux_game_selection_notes": "Hinweise zur Spielauswahl",
+  "ux_png_title": "Rundenrückblick · ArchipeMANU",
+  "ux_saved_journal": "Gespeichertes Nachrichtenprotokoll",
+  "ux_recording_sources": "Datenquellen und Aufzeichnungslücken"
 }

@@ -2356,5 +2356,21 @@
   "ux_records_history": "Multiple rooms or tracker segments recorded. Round records are hidden to avoid combining different playthroughs. The recorded history is preserved.",
   "ux_deathlink_details": "DeathLink ranking & history",
   "ux_most_hints": "Most hints received",
-  "ux_check_gain_interval": "Largest increase between two recorded tracker snapshots in the same segment. Different observation intervals cannot be used to compare speed."
+  "ux_check_gain_interval": "Largest increase between two recorded tracker snapshots in the same segment. Different observation intervals cannot be used to compare speed.",
+  "ux_save_png": "Save as PNG",
+  "ux_png_failed": "PNG export failed. Please try again.",
+  "ux_records_won": "Records won",
+  "ux_records_pending": "Provisional records",
+  "ux_records_finished_only": "Completed rounds only, including ties.",
+  "ux_records_can_change": "Ongoing rounds · these records may still change.",
+  "ux_no_pending_records": "No provisional records.",
+  "ux_recent_games": "Recently played",
+  "ux_group_games": "Played by the group",
+  "ux_favorites": "Favorites",
+  "ux_favorite_add": "Add to favorites",
+  "ux_favorite_remove": "Remove favorite",
+  "ux_game_selection_notes": "Game selection notes",
+  "ux_png_title": "Round recap · ArchipeMANU",
+  "ux_saved_journal": "Saved message log",
+  "ux_recording_sources": "Data sources and recording gaps"
 }
