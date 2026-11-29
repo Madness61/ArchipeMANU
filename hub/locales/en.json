@@ -2277,5 +2277,6 @@
   "console_ux_004": "New item for you",
   "console_ux_005": "{v0} new events",
   "console_ux_006": "Not yet found",
-  "console_ux_007": "1 new event"
+  "console_ux_007": "1 new event",
+  "console_ux_008": "The background reader connection does not confirm that a game client is connected."
 }

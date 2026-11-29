@@ -8,6 +8,8 @@ Sprache und Theme liegen kontobezogen in `users.overrides._interface`; sie ände
 
 `hub/static/themes.css` enthält die zentralen Farben für Light/Dark/System. Komponenten verwenden semantische Variablen, `style.css` gemeinsame Abstände/Typografie. `ui.html` liefert Icons, Aktionen, Status, Spiel- und Lobbykarten. Neue Seiten erben `base.html`; die Konsole bleibt die Hauptfläche einer laufenden Runde.
 
+Die Konsole liest DeathLinks aus der bestehenden Aufzeichnung mit eigenem Lesecursor. Ihre Suche arbeitet über die gespeicherte Historie, einschließlich früherer Verbindungen desselben Seeds; persönliche Antworten bleiben kontogebunden. Filter und die freiwillige Itembenachrichtigung liegen konto-/rundenbezogen im `localStorage`, die letzten 50 erfolgreichen Befehle im `sessionStorage`. Benachrichtigungen sind standardmäßig aus und gelten nur für neue eigene Live-Items, nicht für nachgeladene Historie. Itemlinks verwenden die vorhandene globale Suche samt Spoilerfreigabe.
+
 Mobile Navigation mit Escape/Fokus, sichtbarer Tastaturfokus, verständliche Statusbeschriftungen und `prefers-reduced-motion` erhalten. Breite Tabellen scrollen im Panel, nicht die gesamte Seite. Die Browser-Suite prüft DE/EN, Themes, Kontraste, Entwürfe und Seitenbreiten 390/768/1440/2560 px. Eine vollständige Screenreader-Abnahme ist damit nicht ersetzt.
 
 Historische Gestaltungsentscheidungen: [Designbericht](../archive/DESIGN_SYSTEM.md). Verbindliche Architektur und Prüfungen: [Entwicklung](../DEVELOPMENT.md).

@@ -2277,5 +2277,6 @@
   "console_ux_004": "Neues Item für dich",
   "console_ux_005": "{v0} neue Ereignisse",
   "console_ux_006": "Noch nicht gefunden",
-  "console_ux_007": "1 neues Ereignis"
+  "console_ux_007": "1 neues Ereignis",
+  "console_ux_008": "Die Verbindung des Hintergrundlesers bestätigt keinen verbundenen Spielclient."
 }
