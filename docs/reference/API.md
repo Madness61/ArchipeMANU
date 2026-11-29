@@ -118,7 +118,11 @@ bestehenden Spoilerfreigabe enthält diese Antwort konkrete Fundorte.
   Universal-Logikberechnung. Gemeinsame und alte explizite Aufzeichnungen nutzen
   `Tracker`, `ArchipeMANU-Reader` und `DeathLink` auf einem echten Seed-Slot und fordern
   keine Slotdaten an. Der Server veröffentlicht Join und Part weiterhin unter
-  dem Seed-Slot. Automatische Reader verwenden bevorzugt einen Seed-Slot des
+  dem Seed-Slot. Die zusätzliche Kennung `ArchipeMANU-Hintergrundleser` erscheint
+  in dessen Tagliste und als Readername in der Hub-Verbindungsdiagnose
+  (`recording.reader_name`). Archipelago kennt keinen eigenen Anzeigenamen pro
+  Verbindung; ein Slot-Alias würde auch den Namen des Spielers verändern und
+  wird deshalb nicht gesetzt. Automatische Reader verwenden bevorzugt einen Seed-Slot des
   Lobby-Erstellers; ältere Zuordnungen zu anderen Spielern werden beim nächsten
   Start oder Supervisor-Abgleich korrigiert. Ohne eigenen Slot bleibt eine gültige
   gespeicherte Zuordnung bestehen, andernfalls wird der erste Seed-Slot verwendet.

@@ -28,6 +28,7 @@ class SharedRoomTests(unittest.TestCase):
             readers=list(pool.map(lambda _:self.room(),range(16)))
         self.assertTrue(all(value is reader for value in readers))
         self.assertEqual(len([p for p in self.server.packets if p['cmd']=='Connect']),1)
+        self.assertEqual(self.state()['recording']['reader_name'], 'ArchipeMANU-Hintergrundleser')
         packet=dict(cmd='PrintJSON',type='Chat',team=0,slot=2,message='Hello everyone',
                     data=[dict(type='player_id',text='2'),dict(text=': Hello everyone')])
         self.server.send(self.server.clients[0],[packet,dict(cmd='PrintJSON',type='Hint',data=[dict(text='PRIVATE')]),
@@ -40,6 +41,21 @@ class SharedRoomTests(unittest.TestCase):
         self.assertFalse(any('PRIVATE' in row['text'] for row in first))
         with self.assertRaises(ValueError):reader.handle_command('!hint Key')
         self.assertFalse(any(p['cmd']=='Say' for p in self.server.packets))
+
+    def test_reader_label_keeps_old_presence_recognizable_without_renaming_players(self):
+        variants = [list(ap_console.READER_TAGS), [*ap_console.READER_TAGS,'DeathLink'],
+                    list(reversed(recording.Recorder.connect_tags))]
+        for tags in variants:
+            with self.subTest(tags=tags):
+                self.assertTrue(ap_console.reader_presence(dict(cmd='PrintJSON',type='Join',tags=tags)))
+                text = f'Host (Team #1) has stopped tracking the game. Client(0.6.8), {tags!r}.'
+                self.assertTrue(ap_console.reader_presence(dict(cmd='PrintJSON',type='Part',data=[dict(text=text)])))
+        self.assertFalse(ap_console.reader_presence(dict(cmd='PrintJSON',type='Join',tags=['Tracker'])))
+        reader = self.room()
+        self.wait_for(lambda:reader.state=='connected' and reader.catalog_ready)
+        self.assertEqual(reader.slot_name, 'Host')
+        self.assertEqual([reader.players[i]['name'] for i in (1,2)], ['Host','Friend'])
+        self.assertFalse(any(p['cmd'] in ('Say','ConnectUpdate') for p in self.server.packets))
 
     def test_commands_automatically_use_own_slots_and_replies_stay_private(self):
         self.server.suppress_empty_receipts=True  # Real AP omits empty initial/Sync packets.
@@ -119,7 +135,7 @@ class SharedRoomTests(unittest.TestCase):
         reader = self.room()
         self.wait_for(lambda: reader.state == 'connected' and reader.catalog_ready)
         connect = next(packet for packet in self.server.packets if packet['cmd'] == 'Connect')
-        self.assertCountEqual(connect['tags'], ['Tracker', 'ArchipeMANU-Reader', 'DeathLink'])
+        self.assertCountEqual(connect['tags'], ['Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'])
         for client in (self.client, self.friend):
             events = self.state(client)['events']
             self.assertEqual(sum('Itemaufzeichnung gestartet' in entry['text'] for entry in events), 1)
@@ -159,7 +175,7 @@ class SharedRoomTests(unittest.TestCase):
         self.assertEqual(len(connections), 2)
         for packet in connections:
             self.assertEqual((packet['name'], packet['uuid']), ('Host', 'saved-reader'))
-            self.assertCountEqual(packet['tags'], ['Tracker', 'ArchipeMANU-Reader', 'DeathLink'])
+            self.assertCountEqual(packet['tags'], ['Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'])
 
     def test_existing_automatic_reader_moves_to_host_slot_on_resume(self):
         with self.app.app_context():
@@ -427,7 +443,7 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(current.slot_name,'Host')
         hello = next(p for p in self.server.packets if p['cmd']=='Connect')
         self.assertFalse(hello['slot_data'])
-        self.assertCountEqual(hello['tags'], ['Tracker', 'ArchipeMANU-Reader', 'DeathLink'])
+        self.assertCountEqual(hello['tags'], ['Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'])
         self.post('/logout',{})
         self.assertTrue(current.valid())
         self.server.interrupt()
