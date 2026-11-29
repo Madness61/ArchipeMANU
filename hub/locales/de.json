@@ -2265,5 +2265,10 @@
   "m2150": "Noch keine DeathLinks beobachtet. Ohne DeathLink-fähige, aktivierte Spielclients bleibt diese Ansicht leer. Ob DeathLink unterstützt wird, lässt sich daraus nicht erkennen.",
   "m2151": "bis jetzt",
   "m2152": "DeathLink-Daten derzeit nicht erreichbar. Angezeigte Werte können veraltet sein.",
-  "m2153": "Hintergrundleser"
+  "m2153": "Hintergrundleser",
+  "round_ux_001": "Generierung",
+  "round_ux_002": "Server einrichten",
+  "round_ux_004": "Spiel & Einstellungen ändern",
+  "round_ux_005": "Übernehmen & bereit melden",
+  "round_ux_006": "Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein."
 }

@@ -48,7 +48,7 @@ class RoundTests(unittest.TestCase):
         page=self.client.get('/sessions/1').get_data(as_text=True)
         self.assertIn('data-phase="preparation"',page)
         self.assertIn('id="game-selection"',page)
-        self.assertIn('data-phase="running"',self.client.get(f'/sessions/1?build={bid}').get_data(as_text=True))
+        self.assertIn('data-phase="setup"',self.client.get(f'/sessions/1?build={bid}').get_data(as_text=True))
         self.assertEqual(self.client.get('/sessions/1?build=999').status_code,404)
 
     def test_patch_identity_uses_manifest_or_exact_generator_name_never_substrings(self):

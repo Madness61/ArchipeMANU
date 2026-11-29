@@ -79,6 +79,27 @@ class LobbySelectionTests(unittest.TestCase):
         with self.app.app_context():
             return [dict(row) for row in db.query("SELECT * FROM entries ORDER BY id")]
 
+    def test_apply_and_ready_validates_and_fingerprints_atomically(self):
+        token, _ = self.draft()
+        self.assertEqual(self.apply(token, action='apply_ready', difficulty='invalid').status_code, 400)
+        self.assertEqual(self.entries(), [])
+        response = self.apply(token, action='apply_ready')
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            entry = session_entries(self.sid)[0]
+        self.assertTrue(entry['ready_valid'])
+        page = self.client.get(self.url).get_data(as_text=True)
+        self.assertIn('<details id="selection-settings" >', page)
+
+    def test_base_and_ready_keeps_world_validation(self):
+        response = self.post(self.url + '/selection/start', {'game': 'test_world', 'ref': 'default', '_action': 'ready'})
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            self.assertTrue(session_entries(self.sid)[0]['ready_valid'])
+        with patch.object(ap_bridge, 'world_error', return_value='World unavailable'):
+            response = self.post(self.url + '/selection/start', {'game': 'test_world', 'ref': 'default', '_action': 'ready'})
+        self.assertEqual(response.status_code, 400)
+
     def test_reopen_generated_lobby_preserves_seed_and_resets_readiness(self):
         token, _ = self.draft()
         self.apply(token)

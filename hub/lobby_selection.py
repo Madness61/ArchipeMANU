@@ -100,7 +100,7 @@ def _draft_state(room, slug, selected_ref=None, reuse=True):
     return state, schema
 
 
-def _save(state, updated):
+def _save(state, updated, ready=False):
     """Same atomic validation for a signed draft and a direct template selection."""
     with ap_bridge.ap_lock:
         conn = db.get()
@@ -116,6 +116,11 @@ def _save(state, updated):
                 conn.execute("""INSERT INTO entries(game,template_ref,selected_apworld_sha,
                     template_snapshot,option_overrides,session_id,user_id) VALUES (?,?,?,?,?,?,?)""",
                              (*args, state["sid"], g.user["id"]))
+            if ready:
+                from .services.selection import session_entries, slot_fingerprint
+                selected = next(e for e in session_entries(state['sid']) if e['user_id'] == g.user['id'])
+                conn.execute('UPDATE entries SET ready=1,ready_hash=? WHERE id=?',
+                             (slot_fingerprint(selected), selected['id']))
             conn.commit()
         except Exception:
             conn.rollback()
@@ -127,7 +132,7 @@ def start(room):
     from hub.routes.lobbies import session_view
 
     action = request.form.get("_action", "edit")
-    if action not in ("edit", "base"):
+    if action not in ("edit", "base", "ready"):
         abort(400)
     slug = request.form.get("game", "")
     state, schema = _draft_state(room, slug, request.form.get("ref", ""), reuse=action == "edit")
@@ -137,8 +142,9 @@ def start(room):
     result = _render(state, schema)
     if result["errors"]:
         return session_view(room["id"], selection=result), 400
-    _save(state, {})
-    flash("Die Werte aus deiner Auswahl sind gespeichert, ohne die YAML zu öffnen. Melde dich jetzt bei deiner Teilnahme bereit.", "info")
+    _save(state, {}, ready=action == 'ready')
+    flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'ready' else
+          "Die Werte aus deiner Auswahl sind gespeichert, ohne die YAML zu öffnen. Melde dich jetzt bei deiner Teilnahme bereit.", "info")
     return redirect(url_for("session_view", sid=room["id"], _anchor="own-readiness"))
 
 
@@ -180,7 +186,7 @@ def submit(sid):
     schema = ap_bridge.schema(state["game"])
     _assert_current(state, schema)
     action = "preview" if request.form.get("_reset_option") else request.form.get("_action", "apply")
-    if action not in ("apply", "preview", "reset", "download"):
+    if action not in ("apply", "apply_ready", "preview", "reset", "download"):
         abort(400)
     snapshot = db.loads(state["snapshot"])
     baseline = user_values(schema, snapshot["values"], g.user)
@@ -190,9 +196,10 @@ def submit(sid):
         updated, errors = yamlgen.parse_lobby_form(schema, request.form, state["overrides"], baseline)
     state["overrides"] = updated
     result = _render(state, schema, errors)
-    if not result["errors"] and action == "apply":
-        _save(state, updated)
-        flash("Dein Spiel und deine Einstellungen sind gespeichert. Klicke jetzt bei deiner Teilnahme auf „Bereit“.", "info")
+    if not result["errors"] and action in ("apply", "apply_ready"):
+        _save(state, updated, ready=action == 'apply_ready')
+        flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'apply_ready' else
+              "Dein Spiel und deine Einstellungen sind gespeichert. Klicke jetzt bei deiner Teilnahme auf „Bereit“.", "info")
         return redirect(url_for("session_view", sid=sid))
     if not result["errors"] and action == "download":
         return send_file(io.BytesIO(result["yaml_preview"].encode("utf-8")), as_attachment=True,

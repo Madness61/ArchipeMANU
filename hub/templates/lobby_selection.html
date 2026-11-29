@@ -17,6 +17,7 @@
       </details>
     {% endfor %}
     <div class="row sticky-save">
+      <button name="_action" value="apply_ready" class="primary">{{ _("Übernehmen & bereit melden") }}</button>
       <button name="_action" value="apply" class="primary">{{ _("Auswahl übernehmen") }}</button>
       <button name="_action" value="preview">{{ _("Vorschau aktualisieren") }}</button>
       <a href="{{ url_for('session_view', sid=s.id) }}">{{ _("Abbrechen") }}</a>

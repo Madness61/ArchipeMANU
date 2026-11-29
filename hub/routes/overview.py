@@ -34,25 +34,12 @@ def index():
         focus["ready_count"] = sum(any(e["user_id"] == uid for e in entries) and all(
             e["ready_valid"] and e["template_found"] for e in entries if e["user_id"] == uid) for uid in member_ids)
         focus["member_count"] = len(member_ids)
-        own = next((e for e in entries if e["user_id"] == g.user["id"]), None)
-        build = focus["latest_build"]
-        anchor = "play"
-        if focus["phase"] == "completed":
-            action = "Rückblick öffnen"
-        elif focus["phase"] == "running":
-            linked = live_store.current(build["id"])
-            configured = db.query("SELECT 1 FROM hosted_rooms WHERE build_id=?",(build["id"],),one=True)
-            action = "Konsole öffnen" if configured and not db.loads(build["snapshot"]).get("race") else "Jetzt spielen"
-            anchor = "play"
-            if linked and linked["latest_json"]:
-                live = db.loads(linked["latest_json"])
-        elif build and build["status"] in ("queued","running"):
-            action = "Generierung ansehen"
-        elif own and own["ready_valid"]:
-            action = "Seed generieren" if can_manage_session(focus) and focus["ready_count"] == len(member_ids) else "Zur Runde"
-            anchor = "host-controls" if action == "Seed generieren" else "play"
-        else:
-            action = "Bereit melden" if own else "Spiel auswählen"
+        build = focus['latest_build']
+        anchor, action = focus['action_anchor'], focus['next_action']
+        if focus['phase'] == 'running':
+            linked = live_store.current(build['id'])
+            if linked and linked['latest_json']:
+                live = db.loads(linked['latest_json'])
         target = url_for("session_view",sid=focus["id"],_anchor=anchor)
     return render_template("overview.html",focus=focus,other_rounds=others,
                            focus_action=action,focus_url=target,focus_live=live)

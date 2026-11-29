@@ -8,6 +8,35 @@ from playwright.sync_api import expect
 
 from .fake_ap import FakeAP
 from .fixtures import GAME
+
+
+def test_preparation_ready_summary_and_automatic_refresh_keep_draft(actors, artifact_dir):
+    a, b = actors.alice, actors.bob
+    register(a, 'Alice'); register(b, 'Bob'); upload_world(a)
+    a.goto('/rounds')
+    expect(a.locator('#new-lobby form')).not_to_be_visible()
+    a.get_by_role('link', name='Neue Lobby', exact=True).click()
+    expect(a.locator('#new-lobby form')).to_be_visible()
+    a.get_by_label('Neue Lobby', exact=True).fill('Ready together')
+    a.get_by_role('button', name='+ Lobby erstellen', exact=True).click()
+    join_lobby(b, 'Ready together')
+    a.locator('#add-game').select_option('browser_test_world')
+    a.get_by_role('button', name='Übernehmen & bereit melden', exact=True).click()
+    expect(a.locator('#own-readiness')).to_contain_text('Bereit')
+    expect(a.locator('#selection-settings')).not_to_have_attribute('open', '')
+    a.locator('#selection-settings > summary').click()
+    a.locator('#add-game').select_option('browser_test_world')
+    b.locator('#add-game').select_option('browser_test_world')
+    b.get_by_role('button', name='Übernehmen & bereit melden', exact=True).click()
+    expect(a.locator('#round-participants')).to_contain_text('Bob', timeout=15000)
+    expect(a.locator('#round-participants .chip.ok')).to_have_count(2, timeout=15000)
+    expect(a.locator('#round-readiness')).to_contain_text('2 / 2')
+    expect(a.locator('#select-game')).to_have_attribute('data-dirty', '1')
+    expect(a.locator('#add-game')).to_have_value('browser_test_world')
+    for width in (390, 1440):
+        a.set_viewport_size(dict(width=width, height=950))
+        assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        a.screenshot(path=str(artifact_dir / f'preparation-{width}.png'), full_page=True)
 from .test_players import area,generated,register,upload_world,create_lobby,join_lobby,mark_ready
 from .test_preferences import set_preference
 from .test_players import select_game
