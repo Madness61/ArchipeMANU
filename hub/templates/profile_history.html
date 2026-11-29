@@ -14,4 +14,3 @@
 <section class="panel" id="profile-records"><h2>{{ _('Bisherige Rundenrekorde') }}</h2><p class="small muted">{{ _('Aus deinen zugänglichen Seeds, einschließlich Gleichständen. Gezählt werden nur gespeicherte Beobachtungen.') }}</p>
   {% if personal_history.awards %}<div class="row">{% for award in personal_history.awards %}<span class="chip">{{ _(award.title) }} · {{ award.count }}</span>{% endfor %}</div>{% else %}<p class="muted">{{ _('Noch keine persönlichen Rundenrekorde aufgezeichnet.') }}</p>{% endif %}
 </section>
-
