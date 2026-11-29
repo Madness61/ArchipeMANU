@@ -5,7 +5,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, make_response, rend
 from werkzeug.exceptions import HTTPException
 
 from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics
-from .services.console_journal import identities, set_slot_color
+from .services.console_journal import identities, set_slot_color, deathlink_messages
 
 bp = Blueprint("console", __name__)
 PREFIX = "/sessions/<int:sid>/builds/<int:build_id>/console"
@@ -114,12 +114,19 @@ def data(sid, build_id):
     try:
         after = int(request.args.get("after", "0"))
         before = int(request.args.get("before", "0"))
+        death_after = int(request.args.get('death_after', '0'))
+        death_before = int(request.args.get('death_before', '0'))
+        if death_after < 0 or death_before < 0 or (death_after and death_before):
+            raise ValueError()
         if after < 0 or before < 0 or (after and before):
             raise ValueError()
     except ValueError:
         abort(400, "Ungültiger Protokoll-Cursor.")
     kind = request.args.get("kind", "all")
-    if kind not in ("all", "items", "chat", "system", "sent", "for_me", "from_me", "others"):
+    if kind not in ("all", "items", "chat", "system", "sent", "for_me", "from_me", "others", "deathlinks"):
+        abort(400)
+    query = request.args.get('q', '').strip()
+    if len(query) > 100:
         abort(400)
     # Read invalidation metadata first: a package arriving during event rendering
     # must trigger a reload next time, rather than permanently caching raw IDs.
@@ -129,7 +136,8 @@ def data(sid, build_id):
     if linked:
         live_routes.collector()
     players = identities(build_id)
-    rows = ap_console.events(build_id, g.user["id"], after, kind, before,players=players)
+    rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query)
+    deaths = deathlink_messages(build_id, death_after, death_before, query) if kind in ('all', 'deathlinks') else []
     if not current_app.testing:
         recording.start_supervisor()
     shared = recording.status(build_id,endpoint)
@@ -142,6 +150,7 @@ def data(sid, build_id):
     response = jsonify(**state(client(build_id)), viewer_id=g.user["id"],
                    room_connection=room_state, room_start=live_routes.start_status(build),
                    players=players, events=rows, cursor=rows[-1]["id"] if rows else after,
+                   deathlinks=deaths, deathlink_cursor=deaths[-1]['id'] if deaths else death_after,
                    catalog_version=catalog_version, endpoint_id=endpoint["id"] if endpoint else None,
                    server=dict(host=endpoint["host"], port=endpoint["port"], room_url=endpoint["room_url"],
                                auto_port=bool(linked and linked["auto_host"] and not build['completed_at'])) if endpoint else None,

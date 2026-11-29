@@ -126,6 +126,12 @@
     finally{if(current===inlineSequence)inlineBusy=false;}
   }
   if(inlineForm){
+    const linkedItem = new URLSearchParams(location.search).get('item_search');
+    if (linkedItem) {
+      $('live-item-query').value = linkedItem.slice(0, 100);
+      requestAnimationFrame(() => inlineForm.requestSubmit());
+    }
+
     inlineForm.addEventListener('submit',event=>{event.preventDefault();clearTimeout(inlineTimer);inlinePage=1;inlineFind();});
     $('live-item-query').addEventListener('input',()=>{clearTimeout(inlineTimer);inlineSequence++;inlineBusy=false;inlinePage=1;
       $('live-item-output').hidden=true;
@@ -164,8 +170,8 @@
     const pageSize = 10;
     const players = new Map([...document.querySelectorAll('[data-round-player]')].map(choice => [choice.dataset.roundPlayer, choice.id]));
     const states = {
-      found: t('Gefunden · Empfang offen'), unchecked: t('Check noch offen'),
-      unreceived: t('Noch nicht erhalten'), received: t('Empfang bestätigt'),
+      found: t('Gefunden · Empfang offen'), unchecked: t('Noch nicht gefunden'),
+      unreceived: t('Noch nicht erhalten'), received: t('Erhalten'),
       unknown: t('Fund und Empfang unbekannt')
     };
     const receiptLabels = {

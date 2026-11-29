@@ -2270,5 +2270,12 @@
   "round_ux_002": "Server einrichten",
   "round_ux_004": "Spiel & Einstellungen ändern",
   "round_ux_005": "Übernehmen & bereit melden",
-  "round_ux_006": "Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein."
+  "round_ux_006": "Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein.",
+  "console_ux_001": "DeathLinks",
+  "console_ux_002": "Gesamte gespeicherte Historie durchsuchen",
+  "console_ux_003": "Neue eigene Items melden (optional)",
+  "console_ux_004": "Neues Item für dich",
+  "console_ux_005": "{v0} neue Ereignisse",
+  "console_ux_006": "Noch nicht gefunden",
+  "console_ux_007": "1 neues Ereignis"
 }

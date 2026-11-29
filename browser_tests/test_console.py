@@ -67,6 +67,9 @@ def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):
         expect(b.locator('#round-player-name')).to_have_text('Bob')
         expect(b.locator('[data-round-view="players"]')).to_have_attribute('aria-current','page')
         finder=a.locator('#live-item-finder')
+        a.locator('#console-log .console-item-name').first.click()
+        expect(finder.locator('#live-item-query')).to_have_value('Progression Key')
+        expect(finder.locator('#live-item-consent')).to_be_visible()
         finder.get_by_label('Item, Spieler oder Fundort',exact=True).fill('Key')
         finder.get_by_role('button',name='Suchen',exact=True).click()
         expect(finder.locator('#live-item-results')).not_to_contain_text('Chest')
@@ -131,6 +134,14 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         assert sum(p['cmd']=='Say' for p in server.packets)==1
         alice.get_by_role("button",name="Senden",exact=True).click()
         expect(alice.locator("#console-log")).to_contain_text("Progression Key ← Bob")
+        composer = alice.get_by_label('Nachricht oder Befehl', exact=True)
+        expect(composer).to_have_value('')
+        composer.press('ArrowUp')
+        expect(composer).to_have_value('/received')
+        composer.press('ArrowUp')
+        expect(composer).to_have_value('/hint Progression Key')
+        composer.press('ArrowDown'); composer.press('ArrowDown')
+        expect(composer).to_have_value('')
         alice.get_by_label("Nachricht oder Befehl",exact=True).fill("Hallo zusammen!")
         alice.get_by_role("button",name="Senden",exact=True).click()
         expect(alice.locator("#console-log")).to_contain_text("Alice: Hallo zusammen!")
@@ -347,7 +358,8 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         alice.locator('.console-slot-colors').screenshot(path=str(artifact_dir/'slot-colour-mobile.png'))
         alice.set_viewport_size(dict(width=1365, height=950))
         filters = popup.get_by_label('Nachrichtenart')
-        expect(filters.locator('option')).to_have_text(['Alle', 'Für mich', 'Items', 'Chat'])
+        expect(filters.locator('option')).to_have_text(
+            ['Alle', 'Für mich', 'Von mir', 'Andere Spieler', 'Items', 'DeathLinks', 'Chat', 'System & Antworten', 'Gesendete Befehle'])
 
         hint = dict(receiving_player=2, finding_player=1, item=502, location=1002, **{'class':'Hint'})
         roster = '2 players of 2 connected :: Team #1: Alice Bob'
@@ -370,6 +382,7 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         server.send(reader, [dict(cmd='PrintJSON', type='ItemSend', receiving=2, item=[502, 1002, 1, 1])])
         expect(log.locator('.console-own-live')).to_contain_text('Alice → Bob: Potion')
         assert log.evaluate('node => node.scrollTop') == 0
+        expect(popup.locator('#console-new')).to_contain_text('1 neues Ereignis')
         filters.select_option('for_me')
         expect(log.locator('.console-items')).to_have_count(1)
         expect(log).to_contain_text('Bob → Alice: Progression Key')
@@ -395,7 +408,8 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         set_preference(bob, 'theme', 'light')
         bob.goto(popout_url)
         expect(bob.locator('html')).to_have_attribute('data-theme', 'light')
-        expect(bob.get_by_label('Message type').locator('option')).to_have_text(['All', 'For me', 'Items', 'Chat'])
+        expect(bob.get_by_label('Message type').locator('option')).to_have_text(
+            ['All', 'For me', 'From me', 'Other players', 'Items', 'DeathLinks', 'Chat', 'System & replies', 'Sent commands'])
         expect(bob.locator('#console-log .console-items').first.get_by_text('Alice', exact=True)).to_have_css(
             'color', 'rgb(170, 51, 111)')
         login(spectator, 'TestAdmin'); spectator.goto(popout_url)

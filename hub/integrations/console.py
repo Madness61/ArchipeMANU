@@ -600,7 +600,7 @@ class Client:
             return
         payload = dict(type='item',item_id=item['item'],location_id=item['location'],
                        sender=sender['name'],sender_game=sender['game'],recipient=recipient['name'],
-                       recipient_game=recipient['game'],source=source,receipt_index=receipt_index)
+                       recipient_game=recipient['game'],source=source,receipt_index=receipt_index,flags=item.get('flags'))
         identity = hashlib.sha256(db.dumps((self.endpoint['id'],self.team,item['player'],item['location'],receiving,item['item'])).encode()).hexdigest()
         def insert(conn):
             # Older journals used flags in their hashes. Flags classify an item;

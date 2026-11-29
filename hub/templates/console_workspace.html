@@ -1,4 +1,4 @@
-<div id="ap-console" class="console-workspace" data-user="{{ g.user.id }}" data-base="{{ url_for('console.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-archived="{{ '1' if archived else '0' }}">
+<div id="ap-console" class="console-workspace" data-user="{{ g.user.id }}" data-round="{{ url_for('mvp.play_page',sid=room.id,build_id=build.id) }}" data-base="{{ url_for('console.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-archived="{{ '1' if archived else '0' }}">
   <section class="panel console-main">
     <div class="row spread console-heading">
       {% if console_popout %}
@@ -15,22 +15,24 @@
         <select id="console-kind" aria-label="{{ _("Nachrichtenart") }}">
           <option value="all">{{ _("Alle") }}</option>
           <option value="for_me">{{ _("Für mich") }}</option>
-          {% if not console_popout %}
+
           <option value="from_me">{{ _("Von mir") }}</option>
           <option value="others">{{ _("Andere Spieler") }}</option>
-          {% endif %}
+
           <option value="items">{{ _("Items") if console_popout else _("Item-Sendungen") }}</option>
-          <option value="chat">{{ _("Chat") }}</option>
-          {% if not console_popout %}
+          <option value="deathlinks">{{ _("DeathLinks") }}</option><option value="chat">{{ _("Chat") }}</option>
+
           <option value="system">{{ _("System & Antworten") }}</option>
           <option value="sent">{{ _("Gesendete Befehle") }}</option>
-          {% endif %}
+
         </select>
       </label>
-      {% if not console_popout %}<label>{{ _("In geladenen Nachrichten suchen") }}<input type="search" id="console-search" maxlength="100"></label>{% endif %}
+      <label>{{ _("Gesamte gespeicherte Historie durchsuchen") }}<input type="search" id="console-search" maxlength="100"></label>
       <button id="console-older" type="button" class="small" disabled>{{ _("Frühere Nachrichten") }}</button>
+      <label class="small"><input type="checkbox" id="console-notifications"> {{ _("Neue eigene Items melden (optional)") }}</label>
     </div>
     <div id="console-log" class="console-log" role="log" aria-label="{{ _("Archipelago-Protokoll") }}" aria-live="polite" tabindex="0"><p class="muted" id="console-empty">{{ _("Keine Meldungen für diesen Filter.") if console_popout else _("Noch keine Meldungen vorhanden. Neue öffentliche Ereignisse erscheinen hier automatisch.") }}</p></div>
+    <button type="button" id="console-new" class="small" hidden></button>
     <p id="console-error" class="err" role="alert" hidden></p>
     {% if own and not archived %}
     {% if console_popout %}<details id="console-compose"><summary>{{ _("Schreiben") }}</summary>{% endif %}

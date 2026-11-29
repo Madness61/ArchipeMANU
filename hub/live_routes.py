@@ -59,13 +59,16 @@ def data(sid, build_id):
         if linked:
             collector()
         overview = live_store.round_summary(linked, build)
-        response = jsonify(**overview, room_start=start_status(build))
+        from .services.console_journal import identities
+        response = jsonify(**overview, room_start=start_status(build), player_colors=identities(build_id))
         response.headers["Cache-Control"] = "no-store"
         return response
     if not linked:
         return jsonify({"state": "not_linked", "error": "Noch kein Archipelago-Raum verbunden."}), 404
     collector()
-    response = jsonify(live_store.presentation(linked, build, request.args.get("window", "6h")))
+    from .services.console_journal import identities
+    response = jsonify(**live_store.presentation(linked, build, request.args.get("window", "6h")),
+                       player_colors=identities(build_id))
     response.headers["Cache-Control"] = "no-store"
     return response
 
