@@ -56,6 +56,19 @@ def observe(client):
                    checked=sorted(client.checked), missing=sorted(client.missing),synchronized=True)
     observed_at = time.time()
     with connection(client.path) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        previous = conn.execute('SELECT payload FROM progression_live WHERE build_id=? AND slot_name=? AND hosted_id=?',
+                                (client.build_id, client.slot_name, client.endpoint['id'])).fetchone()
+        try:
+            old_checks = db.loads(previous['payload']).get('checked') if previous else None
+        except (ValueError, TypeError):
+            old_checks = None
+        if isinstance(old_checks, list) and all(type(check) is int for check in old_checks) and not set(old_checks) <= client.checked:
+            from .console_journal import record
+            record(client.path, client.build_id, None, 'system',
+                   dict(origin='hub', public_type='ObservationReset', player_slot=client.slot_name,
+                        text='Der Server meldet für {v0} weniger erledigte Checks. Neuer Aufzeichnungsabschnitt.',
+                        values=dict(v0=client.slot_name)), hosted_id=client.endpoint['id'], transaction=conn)
         conn.execute('''INSERT OR REPLACE INTO progression_live(build_id,slot_name,hosted_id,user_id,payload,observed_at)
                      VALUES (?,?,?,?,?,?)''', (client.build_id,client.slot_name,client.endpoint['id'],client.user_id,
                                                db.dumps(payload),observed_at))

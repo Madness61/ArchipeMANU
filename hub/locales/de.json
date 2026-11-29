@@ -2375,5 +2375,6 @@
   "ux_recording_sources": "Datenquellen und Aufzeichnungslücken",
   "ux_deathlink_multiple_segments": "Die DeathLink-Zählung umfasst mehrere Aufzeichnungsabschnitte dieses Seeds.",
   "ux_older_snapshot": "Älterer Stand",
-  "ux_snapshot_label": "Datenstand"
+  "ux_snapshot_label": "Datenstand",
+  "ux_console_counter_reset": "Der Server meldet für {v0} weniger erledigte Checks. Neuer Aufzeichnungsabschnitt."
 }

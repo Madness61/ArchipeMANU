@@ -2375,5 +2375,6 @@
   "ux_recording_sources": "Data sources and recording gaps",
   "ux_deathlink_multiple_segments": "DeathLink counts span multiple recorded segments of this seed.",
   "ux_older_snapshot": "Older snapshot",
-  "ux_snapshot_label": "Snapshot"
+  "ux_snapshot_label": "Snapshot",
+  "ux_console_counter_reset": "The server reports fewer completed checks for {v0}. New recording segment."
 }

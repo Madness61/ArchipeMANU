@@ -68,10 +68,13 @@ def _presentation(build, death_data=None):
         return None
 
     deliveries, goals, hints, highlights = {}, {}, defaultdict(set), []
+    observed_reset = False
     events = db.query("""SELECT * FROM console_events WHERE build_id=? AND user_id IS NULL
                         ORDER BY observed_at,id""", (build['id'],))
     for row in events:
         payload = db.loads(row['payload'])
+        if payload.get('public_type') == 'ObservationReset' and payload.get('player_slot') in names:
+            observed_reset = True
         if payload.get('type') == 'item':
             key = (payload.get('sender'), payload.get('recipient'), payload.get('location_id'), payload.get('item_id'))
             if (key[0] not in names or key[1] not in names or type(key[2]) is not int or key[2] < 0
@@ -142,7 +145,7 @@ def _presentation(build, death_data=None):
     # seed. Preserve journals, but don't award combined records across runs.
     endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'], row['room_url'])
                  for row in db.query('SELECT room_url,host,port FROM hosted_rooms WHERE build_id=?', (build['id'],))}
-    history_notice = len(previous) > 1 or len(endpoints) > 1
+    history_notice = observed_reset or len(previous) > 1 or len(endpoints) > 1
 
     def record(key, title, counts, explanation):
         best = max(counts.values(), default=0)
