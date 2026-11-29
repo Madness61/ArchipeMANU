@@ -135,14 +135,14 @@ def start(room):
     if action not in ("edit", "base", "ready"):
         abort(400)
     slug = request.form.get("game", "")
-    state, schema = _draft_state(room, slug, request.form.get("ref", ""), reuse=action == "edit")
+    state, schema = _draft_state(room, slug, request.form.get("ref", ""), reuse=action in ('edit', 'ready'))
     _assert_current(state, schema)
     if action == "edit":
         return redirect(url_for("session_view", sid=room["id"], game=slug, ref=state["ref"], _anchor="game-selection"))
     result = _render(state, schema)
     if result["errors"]:
         return session_view(room["id"], selection=result), 400
-    _save(state, {}, ready=action == 'ready')
+    _save(state, state['overrides'] if action == 'ready' else {}, ready=action == 'ready')
     flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'ready' else
           "Die Werte aus deiner Auswahl sind gespeichert, ohne die YAML zu öffnen. Melde dich jetzt bei deiner Teilnahme bereit.", "info")
     return redirect(url_for("session_view", sid=room["id"], _anchor="own-readiness"))
