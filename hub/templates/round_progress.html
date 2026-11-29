@@ -20,6 +20,10 @@
       <div class="round-player-title"><h2 id="round-player-name">{{ initial_slot.slot }}</h2><p class="small muted" id="round-player-game">{{ initial_slot.game_name }}</p></div>
       <span class="chip" id="round-player-goal">{{ _('Zielstatus unbekannt') }}</span>
     </header>
+    {% if completion.own %}<div id="round-player-completion" class="small">
+      <p>{{ _('Deine persönliche Abschlussbestätigung bleibt vom Serverziel getrennt.') }}</p>
+      {% if not build.completed_at and hosted %}<form method="post" action="{{ url_for('mvp.finish_game',sid=s.id,build_id=build.id) }}" {% if not completion.own.finished %}data-confirm="{{ _('Bist du mit allen deinen Spielen in diesem Seed fertig? Wenn alle bestätigen, wird die Lobby im Hub abgeschlossen.') }}"{% endif %}><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="finished" value="{{ 0 if completion.own.finished else 1 }}"><button class="small">{{ _('Doch noch spielen') if completion.own.finished else _('Meinen Abschluss bestätigen') }}</button></form>{% else %}<span class="chip">{{ _('Persönlich bestätigt') if completion.own.finished else _('Persönlich noch nicht bestätigt') }}</span>{% endif %}
+    </div>{% endif %}
     <div class="round-player-facts">
       <div class="round-ring round-ring-large" aria-hidden="true"><span id="round-player-percent"></span></div>
       <dl class="round-player-tiles">

@@ -46,7 +46,9 @@ def dashboard(sid, build_id):
     linked = live_store.current(build_id)
     if linked:
         collector()
+    from .services import round_recap
     return render_template("live_dashboard.html", room=room, build=build, linked=linked,
+                           recap=round_recap.presentation(build),
                            race=bool(db.loads(build["snapshot"]).get("race")),
                            manager=mvp._manager(room))
 
@@ -102,10 +104,17 @@ def connect(sid, build_id):
 
 @bp.route("/sessions/<int:sid>/builds/<int:build_id>/live/refresh", methods=["POST"])
 def refresh(sid, build_id):
-    _, build = access(sid, build_id)
+    room, build = access(sid, build_id)
     linked = live_store.current(build_id)
-    if not linked:
+    if not linked and request.args.get('recap') != '1':
         abort(404)
     # Manual refresh re-reads the shared cache. It never bypasses upstream TTLs.
-    collector()
-    return jsonify(live_store.presentation(linked, build, request.args.get("window", "6h")))
+    if linked:
+        collector()
+    from .services import round_recap
+    payload = live_store.presentation(linked, build, request.args.get("window", "6h")) if linked else {'state': 'not_linked'}
+    response = jsonify(**payload,
+                       recap_html=render_template('round_recap.html', room=room, build=build,
+                                                  linked=linked, recap=round_recap.presentation(build)))
+    response.headers['Cache-Control'] = 'no-store'
+    return response

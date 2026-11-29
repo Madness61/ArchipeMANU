@@ -8,6 +8,7 @@
   const date = seconds => new Date(seconds * 1000).toLocaleString(window.HUB_I18N.locale);
   const node = (tag, text) => { const n = document.createElement(tag); n.textContent = text; return n; };
   let timer, inflight = false, stopped = false;
+  const chart = new window.HUB_UI.Chart($('deathlink-chart'));
   function render(data) {
     $("deathlink-total").textContent = data.total == null ? "—" : count(data.total);
     const status = data.state === "race" ? t("Im Race-Modus ist die DeathLink-Aufzeichnung deaktiviert.")
@@ -16,11 +17,19 @@
       : t("DeathLink-Aufzeichnung derzeit nicht verbunden. Während dieser Zeit können Ereignisse fehlen.");
     $("deathlink-status").textContent = status + (data.since ? " " + t("Aufzeichnung seit {v0}.", {v0:date(data.since)}) : "")
       + (data.invalid_events ? " " + t("Ungültige DeathLink-Pakete wurden verworfen: {v0}.", {v0:count(data.invalid_events)}) : "");
-    $("deathlink-ranking").replaceChildren(...data.ranking.map(row => {
+    if (data.players) window.HUB_UI.setPlayerColors(data.players);
+    $("deathlink-ranking").replaceChildren(...(data.players || data.ranking).map(row => {
       const li = node("li", ""), label = node("div", ""); label.className = "ranking-label";
       label.append(node("span", row.slot), node("strong", count(row.count))); li.append(label); return li;
     }));
-    if (!data.ranking.length) $("deathlink-ranking").append(node("li", t("Noch keine eindeutig zugeordneten DeathLinks aufgezeichnet.")));
+    if (!(data.players || data.ranking).length) $("deathlink-ranking").append(node("li", t("Noch keine eindeutig zugeordneten DeathLinks aufgezeichnet.")));
+    const series = (data.players || []).map(player => ({
+      key:player.slot, label:player.slot, color:window.HUB_UI.playerColor(player.slot), step:true,
+      get:point => point.counts[player.slot] ?? 0
+    }));
+    const maximum = Math.max(0, ...(data.players || []).map(player => player.count));
+    chart.update(data.timeline || [], series, false, Math.max(4, Math.ceil(maximum / 4) * 4));
+    $('deathlink-sampled').hidden = !data.timeline_sampled;
     $("deathlink-unresolved").hidden = !data.unresolved.length;
     $("deathlink-unresolved-list").replaceChildren(...data.unresolved.map(row => node("li", row.source + " · " + count(row.count))));
     $("deathlink-history").replaceChildren(...data.recent.map(row => {

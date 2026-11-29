@@ -51,6 +51,8 @@
     const actions = $('round-player-analysis');
     if (actions) actions.hidden = !selected.dataset.own;
     sheet.dataset.own = selected.dataset.own || '';
+    const completion = $('round-player-completion');
+    if (completion) completion.hidden = !selected.dataset.own;
   }
 
   function selectPlayer(choice) {

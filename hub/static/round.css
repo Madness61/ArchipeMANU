@@ -170,3 +170,10 @@
   #round-item-filters { flex-basis:100%; max-width:none }
   .round-spoiler-toggle { padding-inline:8px }
 }
+
+.recap-records { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); gap:12px; }
+.recap-record { padding:14px; border:1px solid var(--line); border-radius:12px; min-width:0; overflow-wrap:anywhere; }
+.recap-record h3 { font-size:14px; margin:0 0 10px; }
+.recap-record p { margin:5px 0; }
+.recap-totals { margin-bottom:12px; }
+.round-recap { margin:18px 0; }
