@@ -138,7 +138,10 @@
     if(data){
       const room=data.room_connection||data;
       line(window.HUB_I18N.t('Archipelago Live-Konsole'),labels[room.state]||room.state);
-      if(data.recording?.automatic && room.slot)line(window.HUB_I18N.t('AP-Slot des Hintergrundlesers'),room.slot);
+      if(data.recording?.automatic){
+        line(window.HUB_I18N.t('Hintergrundleser'),data.recording.reader_name);
+        if(room.slot)line(window.HUB_I18N.t('AP-Slot des Hintergrundlesers'),room.slot);
+      }
       line(window.HUB_I18N.t('Letzter Konsolenkontakt'),dateText(room.last_contact));
       line(window.HUB_I18N.t('Nächster Reconnect-Versuch'),room.next_retry_at?dateText(room.next_retry_at):window.HUB_I18N.t('Keiner geplant'));
       if(room.retry_attempt)line(window.HUB_I18N.t('Verbindungsversuche'),room.retry_attempt.toLocaleString(window.HUB_I18N.locale));

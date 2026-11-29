@@ -31,10 +31,12 @@ GUARD_SECONDS = 5
 PING_SECONDS = 25
 PUBLIC_TYPES = frozenset(('Chat','ServerChat','Join','Part','TagsChanged','Goal','Countdown','Release','Collect','ItemCheat'))
 READER_TAGS = ('Tracker', 'ArchipeMANU-Reader')
+READER_NAME = 'ArchipeMANU-Hintergrundleser'
 _READER_PART = re.compile(
     r" has stopped tracking the game\. Client\(\d+\.\d+\.\d+\), "
     r"\[(?=[^\]\n]*'Tracker')(?=[^\]\n]*'ArchipeMANU-Reader')"
-    r"'(?:Tracker|ArchipeMANU-Reader|DeathLink)'(?:, '(?:Tracker|ArchipeMANU-Reader|DeathLink)')*\]\.$"
+    rf"'(?:Tracker|ArchipeMANU-Reader|{re.escape(READER_NAME)}|DeathLink)'"
+    rf"(?:, '(?:Tracker|ArchipeMANU-Reader|{re.escape(READER_NAME)}|DeathLink)')*\]\.$"
 )
 _clients = {}
 _lock = threading.RLock()

@@ -124,7 +124,7 @@ class DeathLinkTests(unittest.TestCase):
         reader = self.reader(start=True)
         self.wait_for(lambda:reader.state=='connected' and reader.catalog_ready)
         login = next(p for p in self.server.packets if p['cmd']=='Connect')
-        self.assertCountEqual(login['tags'], ['Tracker','ArchipeMANU-Reader','DeathLink'])
+        self.assertCountEqual(login['tags'], ['Tracker','ArchipeMANU-Reader','ArchipeMANU-Hintergrundleser','DeathLink'])
         self.server.send(self.server.clients[0], [self.bounce('Friend', cause='<script>unsafe</script>')]*3)
         self.wait_for(lambda:self.payload()['total']==1)
         previous = reader.connected_at

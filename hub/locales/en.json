@@ -2264,5 +2264,6 @@
   "m2149": "No uniquely attributed DeathLinks recorded yet.",
   "m2150": "No DeathLinks observed yet. This view stays empty without active game clients with DeathLink enabled. This does not tell us whether DeathLink is supported.",
   "m2151": "until now",
-  "m2152": "DeathLink data currently unavailable. Displayed values may be outdated."
+  "m2152": "DeathLink data currently unavailable. Displayed values may be outdated.",
+  "m2153": "Background reader"
 }

@@ -144,6 +144,8 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         alice.get_by_text('Verbindungsdiagnose', exact=True).click()
         expect(alice.locator('#console-diagnostics')).to_contain_text('Letzter Verbindungsfehler')
         expect(alice.locator('#console-diagnostics')).to_contain_text('AP-Slot des Hintergrundlesers')
+        expect(alice.locator('#console-diagnostics')).to_contain_text('ArchipeMANU-Hintergrundleser')
+        alice.locator('#console-diagnostics').screenshot(path=str(artifact_dir/'reader-name-diagnostics.png'))
         for width, height, mode in ((390, 844, 'mobile'), (1365, 950, 'desktop')):
             alice.set_viewport_size(dict(width=width, height=height))
             alice.locator('#main-content').evaluate('n=>{n.focus({preventScroll:true});n.blur()}')
@@ -208,7 +210,7 @@ def test_official_room_port_rotation_updates_console_and_copy_address_without_re
         expect(alice.locator('.console-items')).to_have_count(1)
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('Entwurf bleibt beim Portwechsel')
         login, = [p for p in second.packets if p['cmd']=='Connect']
-        assert set(login['tags']) == {'Tracker', 'ArchipeMANU-Reader', 'DeathLink'}
+        assert set(login['tags']) == {'Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'}
         assert not any(p['cmd']=='Say' for p in second.packets)
         alice.screenshot(path=str(artifact_dir/'automatic-port-desktop.png'),full_page=True)
         alice.set_viewport_size(dict(width=390,height=844))
@@ -249,7 +251,7 @@ def test_opening_round_wakes_official_room_once_and_connects_to_new_port(actors,
         assert [json.loads(line)['identifier'] for line in calls if json.loads(line)['endpoint'] == 'wake'] == [
             'AAECAwQFBgcICQoLDA0ODw']
         login, = [packet for packet in server.packets if packet['cmd'] == 'Connect']
-        assert set(login['tags']) == {'Tracker', 'ArchipeMANU-Reader', 'DeathLink'}
+        assert set(login['tags']) == {'Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'}
 
 
 def test_missing_login_shows_recovery_and_returns_to_round(actors,artifact_dir):

@@ -61,7 +61,7 @@ def permitted(conn, row):
 
 
 class Recorder(ap_console.Client):
-    connect_tags = (*ap_console.READER_TAGS, 'DeathLink')
+    connect_tags = (*ap_console.READER_TAGS, ap_console.READER_NAME, 'DeathLink')
     report_connection_events = False  # Coverage transitions are journaled separately.
     coverage_recovery_seconds = 8
 
@@ -409,5 +409,6 @@ def status(build_id, endpoint):
         state='reconnecting'
     return dict(state='active' if active else 'interrupted' if started else 'not_started',last_event=last,
                 enabled=bool(row and row['enabled']),console_state=state,
+                reader_name=ap_console.READER_NAME,
                 automatic=bool(row and row['automatic']),
                 error=i18n.t(row['error']) if row else '',password_required=bool(row and row['password_required']))

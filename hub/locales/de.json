@@ -2264,5 +2264,6 @@
   "m2149": "Noch keine eindeutig zugeordneten DeathLinks aufgezeichnet.",
   "m2150": "Noch keine DeathLinks beobachtet. Ohne DeathLink-fähige, aktivierte Spielclients bleibt diese Ansicht leer. Ob DeathLink unterstützt wird, lässt sich daraus nicht erkennen.",
   "m2151": "bis jetzt",
-  "m2152": "DeathLink-Daten derzeit nicht erreichbar. Angezeigte Werte können veraltet sein."
+  "m2152": "DeathLink-Daten derzeit nicht erreichbar. Angezeigte Werte können veraltet sein.",
+  "m2153": "Hintergrundleser"
 }

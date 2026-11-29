@@ -285,10 +285,11 @@ class RealProgressionTests(unittest.TestCase):
                                 if ap_console.reader_presence(packet):
                                     presence[packet['type']] = packet
                         self.assertEqual(set(presence), {'Join', 'Part'})
-                        self.assertCountEqual(presence['Join']['tags'], ['Tracker', 'ArchipeMANU-Reader', 'DeathLink'])
+                        self.assertCountEqual(presence['Join']['tags'], ['Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'])
                         self.assertIn('NativeA (Team #1) tracking ChecksFinder has joined', presence['Join']['data'][0]['text'])
                         self.assertNotIn('tags', presence['Part'])
                         self.assertIn('NativeA (Team #1) has stopped tracking the game', presence['Part']['data'][0]['text'])
+                        self.assertIn('ArchipeMANU-Hintergrundleser', presence['Part']['data'][0]['text'])
                         wait(lambda: reader.catalog_ready and reader.connected_at > previous and reader.hint_seen is not None)
                     wait(lambda:any('NativeA (Team #1) has left the game' in row['text'] for row in events()))
                     self.assertFalse(any(ap_console.READER_TAGS[1] in row['text'] or row.get('connection_role') == 'reader'
