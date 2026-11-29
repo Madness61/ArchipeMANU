@@ -2373,5 +2373,7 @@
   "ux_png_title": "Round recap · ArchipeMANU",
   "ux_saved_journal": "Saved message log",
   "ux_recording_sources": "Data sources and recording gaps",
-  "ux_deathlink_multiple_segments": "DeathLink counts span multiple recorded segments of this seed."
+  "ux_deathlink_multiple_segments": "DeathLink counts span multiple recorded segments of this seed.",
+  "ux_older_snapshot": "Older snapshot",
+  "ux_snapshot_label": "Snapshot"
 }
