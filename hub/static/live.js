@@ -117,7 +117,8 @@
           const v = series.get(point);
           if (v == null) { previous = null; return; }
           const x = this.x(index), y = 180 - Math.min(maximum, Math.max(0, v)) / maximum * 160;
-          path += (!previous || previous.segment !== point.segment ? "M" : "L") + x + "," + y + " ";
+          path += (!previous || previous.segment !== point.segment ? "M" + x + "," + y
+            : series.step ? "H" + x + "V" + y : "L" + x + "," + y) + " ";
           previous = point;
           if (this.points.length === 1) this.paths.append(svgNode("circle", { cx: x, cy: y, r: 4, fill: series.color }));
         });
@@ -137,6 +138,7 @@
       this.range.setAttribute("aria-valuetext", lines.join(", "));
     }
   }
+  window.HUB_UI.Chart = Chart;
   const chart = (id, points, series, percentage = false, ceiling = null) => {
     if (!charts.has(id)) charts.set(id, new Chart($(id)));
     charts.get(id).update(points, series, percentage, ceiling);
@@ -145,6 +147,8 @@
     get: point => point.players.find(v => v.key === p.key)?.progress ?? null }));
 
   function tab(name, changeHash = true) {
+    const requested = name;
+    name = ({events:'history', deathlinks:'history', comparisons:'players'})[name] || name;
     if (!$("tab-" + name)) name = "overview";
     root.querySelectorAll("[role=tab]").forEach(button => {
       const selected = button.dataset.tab === name;
@@ -152,6 +156,7 @@
     });
     root.querySelectorAll("[role=tabpanel]").forEach(panel => { panel.hidden = panel.id !== "live-" + name; });
     if (changeHash) history.replaceState(null, "", "#live-" + name);
+    if (requested !== name) requestAnimationFrame(() => $('live-' + requested)?.scrollIntoView({block:'start'}));
   }
   root.querySelectorAll("[data-tab]").forEach(button => {
     button.addEventListener("click", () => tab(button.dataset.tab));
@@ -324,6 +329,11 @@
     rankings("live-help-ranking", data.players.map((p, i) => ({ name: p.name, value: p.sent_to_others, color: window.HUB_UI.playerColor(p.name) })));
   }
   function render(payload) {
+    if (payload.recap_html) {
+      const recap = new DOMParser().parseFromString(payload.recap_html, 'text/html').getElementById('round-recap');
+      if (recap) $('round-recap')?.replaceWith(recap);
+    }
+    if (payload.state === 'not_linked') return;
     if (payload.player_colors) window.HUB_UI.setPlayerColors(payload.player_colors);
     if (state && state.connection_id !== payload.connection_id) {
       ["checks", "progress", "players", "received", "goals", "games"].forEach(id => {
@@ -432,13 +442,13 @@
     }
   }
   async function load(manual = false) {
-    if (inflight || root.dataset.linked !== "1") return;
+    if (inflight || root.dataset.linked !== "1" && !manual) return;
     clearTimeout(timer); inflight = true; $("live-refresh").disabled = true;
     $("live-refresh").textContent = window.HUB_I18N.t("Wird aktualisiert …");
     const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      const windowValue = $("live-window").value;
-      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?window=" + encodeURIComponent(windowValue), {
+      const windowValue = $("live-window")?.value || 'all';
+      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?window=" + encodeURIComponent(windowValue) + (manual ? '&recap=1' : ''), {
         method: manual ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: { "Accept": "application/json", ...(manual ? { "X-CSRF-Token": root.dataset.csrf } : {}) },
       });

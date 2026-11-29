@@ -94,12 +94,16 @@ def session_view(sid, selection=None, build_id=None):
     generation = chosen or (history[0] if history else None)
     play = mvp.play_context(sid, chosen["id"]) if chosen else {}
     phase, phase_label = rounds.phase(row, chosen)
+    recap = None
+    if chosen and chosen['completed_at'] and (is_member or own_entry or can_manage_session(row)):
+        from hub.services import round_recap
+        recap = round_recap.presentation(chosen)
     round_ready = bool(play and chosen["status"] == "succeeded")
     live_access = is_member or bool(own_entry) or can_manage_session(row)
     console_primary = round_ready and live_access and not play["race"]
     if round_ready and live_access and request.method == "GET" and play["live_connection"]:
         live_routes.open_room(chosen)
-    return render_template("round.html", round_phase=phase, phase_label=phase_label,
+    return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap,
                            generation=generation, generation_settings=db.loads(generation['snapshot']) if generation else {},
                            generation_error=rounds.generation_error(generation['log']) if generation and generation['status'] == 'failed' else '',
                            participants=rounds.participants(sid, entries),
@@ -250,6 +254,16 @@ def session_lock(sid):
 def session_clone(sid):
     row = get_session(sid)
     mvp._assert_access(row)
+    if 'build_id' in request.form:
+        build_id = request.form.get('build_id', type=int)
+        if not build_id or build_id < 0:
+            abort(400)
+        _, build = live_routes.access(sid, build_id)
+        try:
+            new_id = mvp.clone_from_build(row, build, g.user['id'])
+        except ValueError as exc:
+            abort(409, str(exc))
+        return redirect(url_for('session_view', sid=new_id))
     new_id = db.execute("INSERT INTO sessions (name, created_by, spoiler, race) VALUES (?, ?, ?, ?)",
                         (f"{row['name']} (neu)", g.user["id"], row["spoiler"], row["race"]))
     db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)", (new_id,g.user["id"]))

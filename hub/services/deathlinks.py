@@ -1,5 +1,6 @@
 """Observed DeathLink bounces; source is client supplied, never a sender ID."""
 import hashlib
+import math
 import time
 from datetime import datetime, timezone
 
@@ -97,7 +98,7 @@ def presentation(build, now=None):
         except (ValueError, TypeError):
             pass
     if db.loads(build['snapshot']).get('race'):
-        return dict(state='race', total=None, ranking=[], unresolved=[], recent=[], gaps=[])
+        return dict(state='race', total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
     conn = db.get()
     args = (build['id'],)
     total = conn.execute('SELECT COUNT(*) FROM deathlink_events WHERE build_id=?', args).fetchone()[0]
@@ -120,7 +121,35 @@ def presentation(build, now=None):
     active = any(p['ended_at'] is None and p['heartbeat'] >= now - STALE_SECONDS for p in periods)
     if until is not None and not active and (completed_at is None or until < now):
         gaps.append(dict(start=until, end=completed_at))
+    counts = {row['slot']: row['count'] for row in ranking}
+    colors = {row['slot']: row['color'] for row in conn.execute('SELECT slot,color FROM console_slot_colors WHERE build_id=?', args)}
+    players = [dict(slot=slot['slot'], count=counts.get(slot['slot'], 0), color=colors.get(slot['slot']))
+               for slot in db.loads(build['snapshot']).get('slots', [])]
+    players.sort(key=lambda row: (-row['count'], row['slot']))
+    stamps = conn.execute('SELECT slot,observed_at FROM deathlink_events WHERE build_id=? AND slot IS NOT NULL ORDER BY observed_at,id', args).fetchall()
+    stride = max(1, math.ceil(len(stamps) / 400))
+    running = {row['slot']: 0 for row in players}
+    since = periods[0]['started_at'] if periods else None
+    times = {event['observed_at'] for index, event in enumerate(stamps)
+             if index % stride == 0 or index == len(stamps) - 1}
+    if since is not None:
+        times.add(since)
+    if stamps or since is not None:
+        times.add(max(now, stamps[-1]['observed_at'] if stamps else since))
+    for gap in gaps:
+        times.add(gap['start'])
+        if gap['end'] is not None:
+            times.add(gap['end'])
+    timeline, index = [], 0
+    for stamp in sorted(times):
+        while index < len(stamps) and stamps[index]['observed_at'] <= stamp:
+            if stamps[index]['slot'] in running:
+                running[stamps[index]['slot']] += 1
+            index += 1
+        timeline.append(dict(at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(), counts=dict(running),
+                             segment=sum(stamp > gap['start'] for gap in gaps)))
     return dict(state='completed' if build['completed_at'] else 'recording' if active else 'waiting',
                 total=total, ranking=ranking, unresolved=unresolved, recent=recent,
+                players=players, timeline=timeline, timeline_sampled=stride > 1,
                 since=periods[0]['started_at'] if periods else None,
                 gaps=gaps[-10:], gap_count=len(gaps), invalid_events=sum(p['invalid_events'] for p in periods))

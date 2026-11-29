@@ -384,6 +384,33 @@ def completion_state(build):
                 own=own, completed_at=build["completed_at"])
 
 
+def clone_from_build(room, build, user_id):
+    """Use frozen seed settings; a reopened lobby may describe another evening."""
+    snapshot = db.loads(build['snapshot'])
+    slots = snapshot.get('slots', [])
+    if not slots or any(not isinstance(slot.get('values'), dict) for slot in slots):
+        raise ValueError('Für diesen historischen Seed fehlen eingefrorene Spieleinstellungen.')
+    with db.transaction() as conn:
+        users = {row['id'] for row in conn.execute('SELECT id FROM users')}
+        sid = conn.execute('INSERT INTO sessions(name,created_by,spoiler,race) VALUES (?,?,?,?)',
+                           (room['name'] + ' (neu)', user_id, snapshot.get('spoiler', 0),
+                            int(bool(snapshot.get('race'))))).lastrowid
+        conn.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)', (sid, user_id))
+        for slot in slots:
+            if slot.get('player_id') not in users:
+                continue
+            uid = slot['player_id']
+            conn.execute('INSERT OR IGNORE INTO lobby_members(session_id,user_id) VALUES (?,?)', (sid, uid))
+            frozen = dict(game=slot['game'], ref='default', label='Seed #' + str(build['id']),
+                          values=slot['values'], requires=slot.get('requires', {}))
+            conn.execute("""INSERT INTO entries(session_id,user_id,game,template_ref,
+                            selected_apworld_sha,option_overrides,template_snapshot)
+                            VALUES (?,?,?,'default',?,?,?)""",
+                         (sid, uid, slot['game'], slot.get('apworld_sha256') or '',
+                          db.dumps(slot['values']), db.dumps(frozen)))
+    return sid
+
+
 def artifact_files(build_id: int, zip_name: str) -> list[dict]:
     """List only files actually present in the generated Archipelago package."""
     archive_path = config.SESSIONS / "_seeds" / str(build_id) / "output" / zip_name

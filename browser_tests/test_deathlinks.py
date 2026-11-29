@@ -36,6 +36,9 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         expect(a.locator('#deathlink-unresolved')).to_contain_text('Unknown character')
         expect(a.locator('#deathlink-history')).to_contain_text('<img src=x onerror=alert(1)> Bob fell')
         expect(a.locator('#deathlink-history img')).to_have_count(0)
+        a.get_by_role('button', name='Jetzt aktualisieren', exact=True).click()
+        expect(a.locator('[data-record="deathlinks"]')).to_contain_text('Bob')
+        expect(a.locator('#deathlink-chart .chart-legend button')).to_have_count(2)
         b.goto(dashboard)
         expect(b.locator('#deathlink-total')).to_have_text('2')
         for language in ('de','en'):
