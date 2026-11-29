@@ -2,14 +2,21 @@
 {% block title %}{{ _("Admin ·") }} {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ _("Admin") }}</h1>
-<p class="row"><a href="#accounts">{{ _("Accounts verwalten") }}</a><a href="#rounds">{{ _("Runden verwalten") }}</a><a href="#seeds">{{ _("Seeds verwalten") }}</a></p>
+<p class="row"><a href="#admin-system">{{ _("Systemstatus") }}</a><a href="#admin-games">{{ _("Spiele & APWorlds") }}</a><a href="#accounts">{{ _("Benutzer") }}</a><a href="#rounds">{{ _("Runden & Daten") }}</a></p>
+<section id="admin-system" class="panel"><h2>{{ _("Systemstatus") }}</h2>
+{% if pending_worlds %}<p class="status-note warn"><a href="#admin-games">{{ _('Ausstehende APWorld-Freigaben') }}: {{ pending_worlds|length }}</a></p>{% endif %}
+{% if status.status == 'error' or failed %}<p class="status-note warn"><a href="#admin-games">{{ _('Fehlgeschlagene Extraktionen prüfen') }}</a></p>{% endif %}
+{% if connection_issues %}<aside class="status-note warn"><strong>{{ _('Aufzeichnungen mit Verbindungsproblemen oder älterem Stand') }}</strong><ul>{% for issue in connection_issues %}<li><a href="{{ url_for('mvp.play_page',sid=issue.session_id,build_id=issue.build_id) }}">{{ issue.name }} · {{ _('Seed #') }}{{ issue.build_id }}</a></li>{% endfor %}</ul></aside>{% endif %}
+
 <p class="muted small">{{ _("Archipelago") }} {{ ap_version }} {{ _("· Optionen eingelesen:") }} <span id="extract-status" data-url="{{ url_for('admin_status') }}" data-status="{{ status.status }}">
   {% if status.status == _('ok') %}<span class="chip ok">{{ _("ok") }}</span>
   {% elif status.status in ('queued', 'running') %}<span class="chip warn">{{ _("läuft …") }}</span>
   {% elif status.status == 'error' %}<span class="chip err">{{ _("Fehler") }}</span>
   {% else %}<span class="chip">{{ _("noch nie") }}</span>{% endif %}</span></p>
 
-<h2>{{ _("APWorlds") }}</h2>
+</section>
+<details class="panel" id="admin-games" {% if pending_worlds or failed or status.status == 'error' %}open{% endif %}><summary><h2>{{ _("Spiele & APWorlds") }}</h2></summary>
+<h3>{{ _("APWorlds") }}</h3>
 {% if pending_worlds %}<section class="panel" id="pending-worlds"><h3>{{ _('Zur Freigabe eingereicht') }}</h3>
 {% for world in pending_worlds %}<div class="row spread"><p><strong>{{ world.display_name }}</strong> · {{ world.version }} · {{ world.username }}</p><a href="{{ url_for('admin_download_apworld',sha256=world.sha256) }}">{{ _('APWorld herunterladen') }}</a>
 <form method="post" action="{{ url_for('admin_activate_apworld',sha256=world.sha256) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button>{{ _('Aktivieren') }}</button></form></div>{% endfor %}</section>{% endif %}
@@ -95,10 +102,11 @@
 {% endif %}
 
 {% if status.log %}
-<details style="margin-top:12px"><summary class="small muted">{{ _("Log vom letzten Einlesen") }}</summary><pre class="log">{{ status.log }}</pre></details>
+<details style="margin-top:12px" {% if status.status == 'error' %}open{% endif %}><summary class="small muted">{{ _("Log vom letzten Einlesen") }}</summary><pre class="log">{{ status.log }}</pre></details>
 {% endif %}
 
-<h2 id="accounts">{{ _("Accounts verwalten") }}</h2>
+</details>
+<section class="admin-group"><h2>{{ _("Benutzer") }}</h2><h3 id="accounts">{{ _("Accounts verwalten") }}</h3>
 <p class="small muted">{{ _('Die Vertrauensberechtigung erlaubt die Aktivierung von APWorld-Code.') }}</p>
 <p class="muted small">{{ _("Beim Löschen werden Anmeldung und Teilnahme entfernt. Gemeinsame Runden, Seeds, Vorlagen, Anleitungen und Spiel-Uploads bleiben erhalten und werden dir übertragen. Bereits exportierte Seeds behalten ihre bisherigen Slotnamen. Dein eigenes Admin-Konto kannst du hier nicht löschen.") }}</p>
 <p class="muted small">{{ _("Neue Spieler erstellen ihr Konto selbst mit Benutzername und Passwort.") }}</p>
@@ -125,7 +133,8 @@
     {% endfor %}
   </table>
 </div>
-<h2 id="rounds">{{ _("Runden verwalten") }}</h2>
+</section>
+<section class="admin-group"><h2>{{ _("Runden & Daten") }}</h2><h3 id="rounds">{{ _("Runden verwalten") }}</h3>
 <p class="muted small">{{ _("Eine Runde zu löschen entfernt auch alle zugehörigen Seeds, Analysen, Einladungen, Verbindungsdaten und lokalen Dateien. Auf externen Servern gehostete Räume werden dadurch nicht beendet.") }}</p>
 <div class="panel table-wrap"><table><thead><tr><th>{{ _("Runde") }}</th><th>{{ _("Host") }}</th><th>{{ _("Seeds") }}</th><th>{{ _("Aktion") }}</th></tr></thead><tbody>
 {% for room in admin_rounds %}<tr><td><a href="{{ url_for('session_view', sid=room.id) }}">{{ room.name }} (#{{ room.id }})</a></td><td>{{ room.owner or _('Kein Host') }}</td><td>{{ room.seed_count }}</td><td><form method="post" action="{{ url_for('admin_delete_round', sid=room.id) }}" class="inline" data-confirm="{{ _("Runde {v0} samt allen {v1} Seeds und Dateien dauerhaft löschen?",v0=(room.name),v1=(room.seed_count)) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="danger small" {% if room.busy or room.gen_status == 'running' %}disabled{% endif %}>{{ _("Runde löschen") }}</button>{% if room.busy or room.gen_status == 'running' %}<span class="muted small">{{ _("Generierung läuft") }}</span>{% endif %}</form></td></tr>{% else %}<tr><td colspan="4" class="muted">{{ _("Keine Runden vorhanden.") }}</td></tr>{% endfor %}
@@ -135,4 +144,5 @@
 <div class="panel table-wrap"><table><thead><tr><th>{{ _("Seed") }}</th><th>{{ _("Runde") }}</th><th>{{ _("Status") }}</th><th>{{ _("Aktion") }}</th></tr></thead><tbody>
 {% for seed in admin_seeds %}<tr><td><a href="{{ url_for('mvp.build_stats', sid=seed.session_id, build_id=seed.id) }}">{{ _("Seed #") }}{{ seed.id }}</a></td><td>{{ seed.session_name }}</td><td>{{ _(status_labels.get(seed.status, seed.status)) }}</td><td><form method="post" action="{{ url_for('admin_delete_seed', bid=seed.id) }}" class="inline" data-confirm="{{ _("Seed #{v0} samt Analyse, Verbindungsdaten und Dateien dauerhaft löschen? Die Lobby bleibt erhalten.",v0=(seed.id)) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="danger small" {% if seed.status in ['queued','running'] %}disabled{% endif %}>{{ _("Seed löschen") }}</button></form></td></tr>{% else %}<tr><td colspan="4" class="muted">{{ _("Keine Seeds vorhanden.") }}</td></tr>{% endfor %}
 </tbody></table></div>
+</section>
 {% endblock %}

@@ -35,4 +35,6 @@ def profile():
         flash("Profil gespeichert.", "info")
         return redirect(url_for("profile"))
     mine = db.query("SELECT * FROM templates WHERE created_by = ? ORDER BY game, name", (g.user["id"],))
-    return render_template("profile.html", overrides=overrides, mine=mine)
+    from hub.services import round_recap
+    return render_template("profile.html", overrides=overrides, mine=mine,
+                           personal_history=round_recap.personal_history(g.user))

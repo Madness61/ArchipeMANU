@@ -91,6 +91,17 @@ class LobbySelectionTests(unittest.TestCase):
         page = self.client.get(self.url).get_data(as_text=True)
         self.assertIn('<details id="selection-settings" >', page)
 
+    def test_quick_ready_preserves_saved_options_for_the_same_game_and_template(self):
+        token, _ = self.draft()
+        self.assertEqual(self.apply(token, difficulty='7').status_code, 302)
+        response = self.post(self.url + '/selection/start', {'game': 'test_world', 'ref': 'default', '_action': 'ready'})
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            selected = session_entries(self.sid)[0]
+            self.assertEqual(selected['values']['difficulty'], 7)
+            self.assertEqual(selected['values']['goal'], 'collect')
+            self.assertTrue(selected['ready_valid'])
+
     def test_base_and_ready_keeps_world_validation(self):
         response = self.post(self.url + '/selection/start', {'game': 'test_world', 'ref': 'default', '_action': 'ready'})
         self.assertEqual(response.status_code, 302)

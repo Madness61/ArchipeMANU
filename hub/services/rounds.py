@@ -9,7 +9,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
-from flask import abort, flash, g, redirect, url_for
+from flask import abort, flash, g, redirect, session, url_for
 from hub import ap_bridge, config, db, stats, yamlgen
 from hub.routes.registry import rounds as bp
 from hub.services.selection import slot_fingerprint
@@ -182,6 +182,7 @@ def invite_create(sid: int):
     expires = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(timespec="seconds")
     db.execute("INSERT INTO lobby_invites(token_hash,session_id,expires_at,created_by) VALUES (?,?,?,?)",
                (digest, sid, expires, g.user["id"]))
+    session['lobby_invite_token'] = token
     flash("Einladungslink (7 Tage gültig): " + _join_url(token), "info")
     return redirect(url_for("session_view", sid=sid))
 

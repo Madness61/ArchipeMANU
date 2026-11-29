@@ -1,0 +1,16 @@
+<section class="panel" id="profile-history">
+  <div class="row spread"><h2>{{ _('Meine Spielhistorie') }}</h2><a class="small" href="{{ url_for('mvp.seed_list') }}">{{ _('Alle historischen Seeds und Analysen') }}</a></div>
+  <p class="small muted">{{ _('Letzte {v0} von {v1} zugänglichen Runden mit eigenem Seed-Slot.',v0=personal_history.rounds|length,v1=personal_history.total) }}</p>
+  {% if personal_history.rounds %}<ul class="profile-history">
+    {% for round in personal_history.rounds %}<li>
+      <div><strong>{{ round.name }}</strong> <span class="chip">{{ _('Abgeschlossen') if round.completed else _('Generiert') }}</span>
+      <p class="small muted">{{ round.games|join(' · ') }} · {{ round.created_at|localdate }}</p>
+      <p class="small">{{ _('Bestätigte Spielziele') }} {{ round.goals }} / {{ round.slots }}{% if round.unknown_goals %} · {{ _('Unbekannt') }}: {{ round.unknown_goals }}{% endif %} · {{ _('Persönlich bestätigt') if round.finished else _('Persönlich noch nicht bestätigt') }}</p>
+      {% if round.records %}<p class="small">{{ _('Rundenrekorde') }}: {% for record in round.records %}{{ _(record.title) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</p>{% endif %}</div>
+      <a class="btn small" href="{{ url_for('mvp.play_page',sid=round.session_id,build_id=round.id) }}">{{ _('Rückblick öffnen') if round.completed else _('Runde öffnen') }}</a>
+    </li>{% endfor %}
+  </ul>{% else %}<p class="muted">{{ _('Noch keine generierte Runde mit eigenem Slot vorhanden.') }}</p>{% endif %}
+</section>
+<section class="panel" id="profile-records"><h2>{{ _('Bisherige Rundenrekorde') }}</h2><p class="small muted">{{ _('Aus deinen zugänglichen Seeds, einschließlich Gleichständen. Gezählt werden nur gespeicherte Beobachtungen.') }}</p>
+  {% if personal_history.awards %}<div class="row">{% for award in personal_history.awards %}<span class="chip">{{ _(award.title) }} · {{ award.count }}</span>{% endfor %}</div>{% else %}<p class="muted">{{ _('Noch keine persönlichen Rundenrekorde aufgezeichnet.') }}</p>{% endif %}
+</section>

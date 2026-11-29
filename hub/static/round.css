@@ -177,3 +177,13 @@
 .recap-record p { margin:5px 0; }
 .recap-totals { margin-bottom:12px; }
 .round-recap { margin:18px 0; }
+
+.profile-history { list-style:none; padding:0; }
+#profile-history, #profile-records { margin-top:20px; }
+.profile-history>li { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:12px; padding:16px 0; border-bottom:1px solid var(--line); }
+.profile-history>li>div { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+.profile-history p { margin:5px 0; }
+.admin-group { margin:24px 0; }
+#admin-games>summary h2 { display:inline; }
+.lobby-invite { display:grid; gap:6px; max-width:min(100%,380px); }
+.lobby-invite input { min-width:0; width:100%; }

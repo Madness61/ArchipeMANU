@@ -1,8 +1,9 @@
 """Lobbies HTTP handlers. Stable public endpoints."""
 import io
+import hashlib
 import shutil
 import zipfile
-from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
+from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from hub import ap_bridge, config, db, yamlgen, mvp, live_routes, live_store, ap_console
 from hub import game_catalog
 from hub.web import app
@@ -94,6 +95,13 @@ def session_view(sid, selection=None, build_id=None):
     generation = chosen or (history[0] if history else None)
     play = mvp.play_context(sid, chosen["id"]) if chosen else {}
     phase, phase_label = rounds.phase(row, chosen)
+    invite_url = None
+    token = session.get('lobby_invite_token')
+    if not row['locked'] and can_manage_session(row) and isinstance(token, str):
+        invite = db.query('SELECT 1 FROM lobby_invites WHERE token_hash=? AND session_id=? AND created_by=? AND expires_at>?',
+                          (hashlib.sha256(token.encode()).hexdigest(), sid, g.user['id'], mvp.utc_now()), one=True)
+        if invite:
+            invite_url = url_for('mvp.invite_accept', token=token, _external=True)
     recap = None
     if chosen and chosen['completed_at'] and (is_member or own_entry or can_manage_session(row)):
         from hub.services import round_recap
@@ -103,7 +111,7 @@ def session_view(sid, selection=None, build_id=None):
     console_primary = round_ready and live_access and not play["race"]
     if round_ready and live_access and request.method == "GET" and play["live_connection"]:
         live_routes.open_room(chosen)
-    return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap,
+    return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap, invite_url=invite_url,
                            generation=generation, generation_settings=db.loads(generation['snapshot']) if generation else {},
                            generation_error=rounds.generation_error(generation['log']) if generation and generation['status'] == 'failed' else '',
                            participants=rounds.participants(sid, entries),

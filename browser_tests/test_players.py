@@ -64,6 +64,7 @@ def trust_uploader(page):
 def upload_world(page):
     trust_uploader(page)
     page.goto("/games")
+    page.get_by_role("link",name="APWorlds & Versionen",exact=True).click()
     page.get_by_role("link",name="+ Spiel hinzufügen",exact=True).click()
     page.get_by_label("Custom APWorld *",exact=True).set_input_files({
         "name":"browser_test_world.apworld","mimeType":"application/octet-stream","buffer":world_bytes()})
@@ -185,9 +186,12 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     # Uploads already activate automatically. Also exercise explicit host activation.
     login(admin,"TestAdmin")
     admin.locator("header").get_by_role("link",name="Admin",exact=True).click()
+    admin.get_by_role("link",name="Spiele & APWorlds",exact=True).click()
     admin.get_by_role("button",name="Deaktivieren",exact=True).click()
+    admin.get_by_role("link",name="Spiele & APWorlds",exact=True).click()
     admin.get_by_role("button",name="Aktivieren",exact=True).click()
     expect(admin.locator("#extract-status")).to_have_text("ok",timeout=15000)
+    admin.get_by_role("link",name="Spiele & APWorlds",exact=True).click()
     expect(admin.get_by_text("geladen",exact=True)).to_be_visible()
 
     lobby_url = create_lobby(alice,"Browser-Runde")
@@ -434,7 +438,7 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     expect(page.locator("#game-guide a[href*='Aquaria_Randomizer']")).to_have_count(1)
 
 
-def test_admin_deletes_accounts_rounds_and_seeds(actors, live_server):
+def test_admin_deletes_accounts_rounds_and_seeds(actors, live_server, artifact_dir):
     alice, admin = actors.alice, actors.admin
     register(alice, "Alice")
     upload_world(alice)
@@ -447,6 +451,18 @@ def test_admin_deletes_accounts_rounds_and_seeds(actors, live_server):
     login(admin, "TestAdmin")
     admin.goto("/admin")
     expect(admin.get_by_role("heading", name="Accounts verwalten", exact=True)).to_be_visible()
+    from .test_preferences import set_preference
+    for language in ('de', 'en'):
+        set_preference(admin, 'language', language)
+        for theme in ('light', 'dark'):
+            set_preference(admin, 'theme', theme)
+            for width in (390, 1440):
+                admin.set_viewport_size(dict(width=width, height=950))
+                expect(admin.locator('#admin-system')).to_be_visible()
+                assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                admin.screenshot(path=str(artifact_dir / f'admin-groups-{language}-{theme}-{width}.png'), full_page=True)
+    set_preference(admin, 'language', 'de')
+    admin.set_viewport_size(dict(width=1440, height=950))
     # Dismiss confirmation: nothing is removed. Accept it on the next attempt.
     admin.evaluate("window.confirm = () => false")
     admin.get_by_role("button", name="Seed löschen", exact=True).click()

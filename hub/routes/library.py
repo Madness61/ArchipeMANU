@@ -16,6 +16,13 @@ def games():
     from hub import game_catalog
     q = request.args.get("q", "").strip()
     library = game_catalog.enrich(community.all_games())
+    from hub.services import round_recap
+    experience = round_recap.group_experience(g.user)
+    for item in library:
+        schema = ap_bridge.schema(item['slug']) if item['installed'] else None
+        item['template_count'] = sum(not t['errors'] for t in templates_for(schema)) if schema else None
+        item['deathlink_setting'] = bool(schema and any(option['key'] == 'death_link' for option in schema['options']))
+        item['experience'] = experience.get(item['slug'], dict(rounds=0, completed=0))
     kind = request.args.get("kind", "all")
     state = request.args.get("state", "all")
     # Preserve old bookmarks without continuing to call installed options 'ready'.
