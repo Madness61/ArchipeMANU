@@ -241,7 +241,7 @@
           status.textContent = window.HUB_I18N.t("Der Rundenstatus hat sich geändert. Deine Eingaben bleiben hier erhalten. Öffne die Runde erneut, um den neuen Stand zu sehen.");
           return;
         }
-        history.replaceState(null, "", response.url + "#play");
+        history.replaceState(null, "", response.url);
         location.reload();
         return;
       }
