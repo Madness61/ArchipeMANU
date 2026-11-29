@@ -55,7 +55,7 @@ def dashboard(sid, build_id):
 
 @bp.route("/sessions/<int:sid>/builds/<int:build_id>/live/data")
 def data(sid, build_id):
-    _, build = access(sid, build_id)
+    room, build = access(sid, build_id)
     linked = live_store.current(build_id)
     if request.args.get("summary") == "1":
         if linked:
@@ -66,13 +66,34 @@ def data(sid, build_id):
         response.headers["Cache-Control"] = "no-store"
         return response
     if not linked:
+        if request.args.get('recap') == '1':
+            with db.get() as conn:
+                conn.execute('BEGIN')
+                response = jsonify(state='not_linked', completed=bool(build['completed_at']), **recap_payload(room, build))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
         return jsonify({"state": "not_linked", "error": "Noch kein Archipelago-Raum verbunden."}), 404
     collector()
     from .services.console_journal import identities
-    response = jsonify(**live_store.presentation(linked, build, request.args.get("window", "6h")),
-                       player_colors=identities(build_id))
+    with db.get() as conn:
+        conn.execute('BEGIN')
+        linked = live_store.current(build_id)
+        extra = recap_payload(room, build) if request.args.get('recap') == '1' else dict(player_colors=identities(build_id))
+        response = jsonify(**live_store.presentation(linked, build, request.args.get("window", "6h")), **extra)
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def recap_payload(room, build):
+    from .services import deathlinks, round_recap
+    from .services.console_journal import identities
+    deaths = deathlinks.presentation(build)
+    version = round_recap.revision(build)
+    result = dict(deathlinks=deaths, recap_version=version, player_colors=identities(build['id']))
+    if request.args.get('recap_version') != version or request.method == 'POST':
+        result['recap_html'] = render_template('round_recap.html', room=room, build=build,
+            recap=round_recap.presentation(build, deaths))
+    return result
 
 
 @bp.get('/sessions/<int:sid>/builds/<int:build_id>/live/deathlinks')
@@ -111,10 +132,10 @@ def refresh(sid, build_id):
     # Manual refresh re-reads the shared cache. It never bypasses upstream TTLs.
     if linked:
         collector()
-    from .services import round_recap
-    payload = live_store.presentation(linked, build, request.args.get("window", "6h")) if linked else {'state': 'not_linked'}
-    response = jsonify(**payload,
-                       recap_html=render_template('round_recap.html', room=room, build=build,
-                                                  linked=linked, recap=round_recap.presentation(build)))
+    with db.get() as conn:
+        conn.execute('BEGIN')
+        linked = live_store.current(build_id)
+        payload = live_store.presentation(linked, build, request.args.get("window", "6h")) if linked else {'state': 'not_linked', 'completed': bool(build['completed_at'])}
+        response = jsonify(**payload, **recap_payload(room, build))
     response.headers['Cache-Control'] = 'no-store'
     return response

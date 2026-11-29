@@ -1,11 +1,32 @@
 """Shared retrospective from existing, attributed observations. No new event store."""
 from collections import Counter, defaultdict
+import hashlib
+import time
 
-from hub import db, live_store
+from hub import config, db, live_store
 from hub.services import deathlinks, item_finder
 
 
-def presentation(build):
+def revision(build):
+    """Cheap invalidation from existing observation cursors, scoped to this seed."""
+    bid = build['id']
+    values = [build['snapshot'], build['stats_json'], build['completed_at'], 0 if build['completed_at'] else int(time.time() // 60)]
+    for table in ('console_events', 'deathlink_events', 'hosted_rooms', 'console_slot_colors'):
+        rows = db.query(f'SELECT * FROM {table} WHERE build_id=?', (bid,)) if table == 'console_slot_colors' else db.query(
+            f'SELECT COUNT(*),MAX(id) FROM {table} WHERE build_id=?', (bid,))
+        values.append([tuple(row) for row in rows])
+    values.append([tuple(row) for row in db.query('SELECT id,active,last_success,tracker_id FROM live_rooms WHERE build_id=?', (bid,))])
+    values.append(tuple(db.query('''SELECT COUNT(*),MAX(s.id) FROM live_snapshots s
+        JOIN live_rooms l ON l.id=s.live_id WHERE l.build_id=?''', (bid,), one=True)))
+    values.append([tuple(row) for row in db.query('SELECT hosted_id,slot_name,observed_at FROM progression_live WHERE build_id=?', (bid,))])
+    values.append([tuple(row) for row in db.query('''SELECT c.endpoint,c.fetched_at FROM live_api_cache c
+        JOIN live_rooms l ON l.tracker_id=c.identifier WHERE l.build_id=?''', (bid,))])
+    path = config.SESSIONS / '_seeds' / str(bid) / 'output' / 'item_placements.json'
+    values.append((path.stat().st_mtime_ns, path.stat().st_size) if path.is_file() else None)
+    return hashlib.sha256(repr(values).encode()).hexdigest()
+
+
+def presentation(build, death_data=None):
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     names = {slot['slot'] for slot in slots}
@@ -76,7 +97,7 @@ def presentation(build):
                 progression[sender] += 1
             if kind == 'trap':
                 traps[sender] += 1
-    deaths = deathlinks.presentation(build)
+    deaths = death_data if death_data is not None else deathlinks.presentation(build)
     death_counts = Counter({row['slot']: row['count'] for row in deaths['ranking'] if row['slot'] in names})
     gains = Counter()
     previous = {}
@@ -97,6 +118,12 @@ def presentation(build):
                 gains[name] = max(gains[name], count - old[name])
         previous[context] = current
 
+    # A counter reset or a different room can be a new playthrough of the same
+    # seed. Preserve journals, but don't award combined records across runs.
+    endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'])
+                 for row in db.query('SELECT room_url,host,port FROM hosted_rooms WHERE build_id=?', (build['id'],))}
+    history_notice = len(previous) > 1 or len(endpoints) > 1
+
     def record(key, title, counts, explanation):
         best = max(counts.values(), default=0)
         winners = sorted(name for name, count in counts.items() if best > 0 and count == best)
@@ -112,17 +139,18 @@ def presentation(build):
         record('trap_magnet', 'Trap-Magnet', trap_magnets, 'Beobachtete Trap-Sendungen an diesen Slot.'),
         record('magnet', 'Item-Magnet', magnets, 'Beobachtete Item-Sendungen an diesen Slot.'),
         record('duo', 'Bestes Duo', duos, 'Beobachtete Sendungen zwischen diesen beiden Slots, in beide Richtungen.'),
-        record('hints', 'Hinweis-Sammler', Counter({name: len(values) for name, values in hints.items()}),
+        record('hints', 'Meiste erhaltene Hinweise', Counter({name: len(values) for name, values in hints.items()}),
                'Eindeutige, öffentlich aufgezeichnete Hinweise für diesen Slot.'),
         record('check_gain', 'Größter beobachteter Check-Zuwachs', gains,
-               'Größter Zuwachs zwischen zwei gespeicherten Tracker-Ständen desselben Verlaufabschnitts.'),
+               'Größter Zuwachs zwischen zwei gespeicherten Tracker-Ständen desselben Verlaufabschnitts. Unterschiedlich lange Messintervalle erlauben keinen Geschwindigkeitsvergleich.'),
     ]
     first = min(goals.values(), default=None)
     records.append(dict(key='first_goal', title='Erster Zieleinlauf', value=first, at=live_store.iso(first) if first else None,
                         winners=[[name] for name in sorted(goals) if goals[name] == first],
                         explanation='Zuerst vom Hub aufgezeichnetes Serverziel; der tatsächliche Zieleinlauf kann früher gewesen sein.'))
-    return dict(players=summary['players'], summary=summary, records=records, sends=len(deliveries),
-                deaths=deaths['total'], highlights=highlights[-8:], race=False)
+    return dict(players=summary['players'], summary=summary, records=[] if history_notice else records,
+                sends=None if history_notice else len(deliveries), deaths=None if history_notice else deaths['total'],
+                highlights=[] if history_notice else highlights[-8:], race=False, history_notice=history_notice)
 
 
 def accessible_builds(user):

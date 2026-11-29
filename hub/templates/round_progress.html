@@ -40,7 +40,12 @@
         <p id="round-analysis-suggestion" role="status"></p>
         <p id="round-analysis-context" class="small muted"></p>
       </div>
-      <button type="button" id="round-analysis-open" data-progression-open="next" data-round-analysis>{{ _("Was bringt mich weiter?") }}</button>
+      <div class="round-question-actions">
+        <button type="button" data-progression-open="next" data-round-analysis data-progression-reachable>{{ _('Was kann ich gerade machen?') }}</button>
+        <button type="button" id="round-analysis-open" data-progression-open="next" data-round-analysis>{{ _("Was bringt mich weiter?") }}</button>
+        <button type="button" data-round-item-question="others">{{ _('Wer hat etwas für mich?') }}</button>
+        <button type="button" data-round-item-question="help">{{ _('Wem kann ich helfen?') }}</button>
+      </div>
     </section>{% endif %}
     <section id="round-player-items" aria-labelledby="round-item-title">
       <div class="round-item-heading">
@@ -53,6 +58,7 @@
           <button type="button" data-round-item-view="{{ value }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" aria-controls="round-item-list">{{ label }} <span></span></button>
           {% endfor %}
           <button type="button" data-round-item-view="help" aria-pressed="false" aria-controls="round-item-list" hidden>{{ _('Für andere') }} <span></span></button>
+          <button type="button" data-round-item-view="others" aria-pressed="false" aria-controls="round-item-list" hidden>{{ _('In anderen Welten') }} <span></span></button>
           {% if own %}<button type="button" data-round-item-view="useful" aria-pressed="false" aria-controls="round-item-list" hidden>{{ _('Hilft jetzt') }} <span></span></button>{% endif %}
         </div>
         <form id="round-item-filters" role="search">

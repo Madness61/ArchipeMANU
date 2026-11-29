@@ -2346,5 +2346,15 @@
   "ux_filter_more": "Weitere Filter",
   "ux_notification_unavailable": "Browserbenachrichtigungen sind hier nicht verfügbar.",
   "ux_notification_denied": "Benachrichtigungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.",
-  "ux_quick_filters": "Schnellfilter"
+  "ux_quick_filters": "Schnellfilter",
+  "ux_can_do": "Was kann ich gerade machen?",
+  "ux_who_has": "Wer hat etwas für mich?",
+  "ux_can_help": "Wem kann ich helfen?",
+  "ux_other_worlds": "In anderen Welten",
+  "ux_other_worlds_empty": "Keine offenen Progression-Items in anderen Welten bestätigt.",
+  "ux_records_provisional": "Vorläufige Rekorde · werden automatisch aktualisiert.",
+  "ux_records_history": "Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.",
+  "ux_deathlink_details": "DeathLink-Rangliste & Verlauf",
+  "ux_most_hints": "Meiste erhaltene Hinweise",
+  "ux_check_gain_interval": "Größter Zuwachs zwischen zwei gespeicherten Tracker-Ständen desselben Verlaufabschnitts. Unterschiedlich lange Messintervalle erlauben keinen Geschwindigkeitsvergleich."
 }

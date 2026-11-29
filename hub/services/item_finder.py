@@ -187,6 +187,8 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
     query = query.casefold()
     for row in result['rows']:
         state = player_item_state(row)
+        if focus == 'others' and (row['finder_player']['name'] == recipient or row['recipient_player']['name'] != recipient or state == 'received'):
+            continue
         view = 'open' if state in ('found', 'unchecked', 'unreceived') else state
         owner = row['recipient_player']['name']
         name = row['item']
@@ -199,7 +201,7 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
         else:
             counts[view] += 1
             if focus not in ('all', view) and not (
-                    (focus == 'needed' and state != 'received')
+                    (focus in ('needed', 'others') and state != 'received')
                     or (focus == 'found' and state == 'found')
                     or (focus == 'useful' and state != 'received' and name in effects)):
                 continue

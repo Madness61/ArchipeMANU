@@ -1,7 +1,9 @@
 <section class="panel round-recap" id="round-recap">
   <p class="eyebrow">{{ _('Euer gemeinsames Abenteuer') }}</p>
   <h2>{{ _('Rundenrückblick') if build.completed_at else _('Rundenrekorde') }}</h2>
-  {% if not build.completed_at %}<p class="small muted">{{ _('Rekorde werden beim Öffnen dieser Ansicht und mit „Jetzt aktualisieren“ neu gelesen.') }}</p>{% endif %}
+  {% if not build.completed_at %}<p class="small muted">{{ _('Vorläufige Rekorde · werden automatisch aktualisiert.') }}</p>{% endif %}
+  {% if recap.history_notice %}<p class="status-note warn">{{ _('Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.') }}</p>{% endif %}
+  <p><a class="small" href="{{ url_for('live.dashboard',sid=room.id if room is defined else s.id,build_id=build.id,_anchor='live-deathlinks') }}">{{ _('DeathLink-Rangliste & Verlauf') }}</a></p>
   <p class="small muted">{{ _('Nur gespeicherte Beobachtungen: Lücken und nachträglich bestätigte Items erlauben keine Aussage über vollständige Spielzeiten oder tatsächliche Ereignisreihenfolgen.') }}</p>
   {% if build.completed_at %}<div class="row recap-totals">
     <span class="chip">{{ _('Checks') }} {{ recap.summary.checks if recap.summary.checks is not none else '—' }} / {{ recap.summary.total if recap.summary.total is not none else '—' }}</span>
@@ -14,10 +16,10 @@
   {% endif %}
   {% if recap.race %}<p class="small muted">{{ _('Im Race-Modus bleiben Item- und DeathLink-Rekorde ausgeblendet.') }}</p>{% else %}
   <div class="recap-records">
-    {% for record in recap.records if record.winners %}<article class="recap-record" data-record="{{ record.key }}"><h3>{{ _(record.title) }}</h3>
-      <strong>{% for winners in record.winners %}{{ winners|join(' & ') }}{{ ' · ' if not loop.last else '' }}{% endfor %}</strong>
+    {% for record in recap.records if record.winners %}<article class="recap-record" data-record="{{ record.key }}"><a class="recap-record-link" href="{{ url_for('live.dashboard',sid=room.id if room is defined else s.id,build_id=build.id,_anchor='live-deathlinks' if record.key == 'deathlinks' else 'live-comparisons' if record.key == 'check_gain' else 'live-history' if record.key == 'first_goal' else 'live-interactions') }}"><h3>{{ _(record.title) }}</h3>
+      <strong>{% for winners in record.winners %}{% for name in winners %}<span class="recap-player" data-player-name="{{ name }}">{{ name }}</span>{{ ' & ' if not loop.last else '' }}{% endfor %}{{ ' · ' if not loop.last else '' }}{% endfor %}</strong>
       <p>{% if record.key == 'first_goal' %}{{ record.at|localdate }}{% else %}{{ record.value|localnumber }}{% endif %}{% if record.winners|length > 1 %} · {{ _('Gleichstand') }}{% endif %}</p>
-      <small class="muted">{{ _(record.explanation) }}</small>
+      <small class="muted">{{ _(record.explanation) }}</small></a>
     </article>{% endfor %}
   </div>
   {% set missing=recap.records|rejectattr('winners')|list %}

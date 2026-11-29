@@ -311,7 +311,12 @@ def save_hosting(sid, build_id):
             if not current or current['completed_at']:
                 abort(409, 'Dieser Seed ist abgeschlossen. Für eine neue Runde einen neuen Seed generieren.')
             if port is not None:
-                conn.execute('INSERT INTO hosted_rooms(build_id,room_url,host,port,confirmed,entered_by,created_at)\n                         VALUES (?,?,?,?,?,?,?)', (build_id, link, host, port, int(request.form.get('confirmed') == '1'), g.user['id'], mvp.utc_now()))
+                previous = conn.execute('SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1', (build_id,)).fetchone()
+                confirmed = int(request.form.get('confirmed') == '1')
+                if previous and (previous['room_url'], previous['host'], previous['port']) == (link, host, port):
+                    conn.execute('UPDATE hosted_rooms SET confirmed=?,entered_by=? WHERE id=?', (confirmed, g.user['id'], previous['id']))
+                else:
+                    conn.execute('INSERT INTO hosted_rooms(build_id,room_url,host,port,confirmed,entered_by,created_at)\n                         VALUES (?,?,?,?,?,?,?)', (build_id, link, host, port, confirmed, g.user['id'], mvp.utc_now()))
             try:
                 live_api.room_id(link)
             except ValueError:
