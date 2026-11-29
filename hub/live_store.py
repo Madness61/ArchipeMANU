@@ -99,8 +99,7 @@ def attach(build_id, url, actor, auto_host=False, *, connection=None):
     conn.execute("UPDATE live_rooms SET active=0 WHERE build_id=?", (build_id,))
     conn.execute("""INSERT INTO live_rooms(build_id,room_id,entered_by,auto_host,created_at)
         VALUES (?,?,?,?,?) ON CONFLICT(build_id,room_id) DO UPDATE SET
-        active=1,entered_by=excluded.entered_by,auto_host=excluded.auto_host,
-        created_at=excluded.created_at,next_poll=0""",
+        active=1,entered_by=excluded.entered_by,auto_host=excluded.auto_host,next_poll=0""",
                  (build_id, identifier, actor, int(auto_host), now))
     return conn.execute("SELECT id FROM live_rooms WHERE build_id=? AND active=1", (build_id,)).fetchone()["id"]
 

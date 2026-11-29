@@ -68,6 +68,7 @@
         }
       }
     }
+    if (button.dataset.progressionOpen === 'next') $('progression-reachable-details').open = button.hasAttribute('data-progression-reachable');
     open(button.dataset.progressionOpen);
   }));
   root.querySelectorAll('[data-progression-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.progressionTab)));
@@ -182,11 +183,13 @@
       open: t('Keine offenen Progression-Items bestätigt.'),
       received: t('Noch kein Empfang eines Progression-Items bestätigt.'),
       unknown: t('Für alle Progression-Items liegt ein bestätigter Fund- oder Empfangsstand vor.'),
-      help: t('Keine offenen Progression-Items für andere Spieler in dieser Welt.')
+      help: t('Keine offenen Progression-Items für andere Spieler in dieser Welt.'),
+      others: t('Keine offenen Progression-Items in anderen Welten bestätigt.')
     };
     let focus = 'open', playerPage = 1, chooseInitialView = true, version = '', itemKey = '', queryTimer;
     let itemRequest = 0, overviewRequest = 0, overviewTimer, expires = Infinity, moveToResults = false;
     let overviewState;
+    let pendingQuestion = null;
     const visible = () => !panel.closest('[data-round-panel]').hidden && !document.hidden;
 
     function formatFinders(finders) {
@@ -267,6 +270,18 @@
       pagination.hidden = true;
       message.textContent = t('Progression-Items werden geladen …');
     }
+    document.querySelectorAll('[data-round-item-question]').forEach(button => button.addEventListener('click', () => {
+      pendingQuestion = button.dataset.roundItemQuestion;
+      if (!revealed) {
+        message.textContent = t('Bitte die Fundort-Spoiler zuerst bewusst freigeben.');
+        spoiler.focus();
+        return;
+      }
+      chooseInitialView = false;
+      setFocus(pendingQuestion); pendingQuestion = null;
+      moveToResults = true;
+      loadPlayerItems();
+    }));
 
     async function loadPlayerItems() {
       if (!visible() || !sheet.dataset.slot) return;
@@ -298,9 +313,10 @@
         if (focused) [...results.children].find(row => row.dataset.item === focused)?.querySelector('summary')?.focus({preventScroll:true});
         for (const button of views) {
           const view = button.dataset.roundItemView;
-          const count = view === 'useful' ? data.helpful : data.counts[view];
+          const count = view === 'useful' ? data.helpful : view === 'others' ? null : data.counts[view];
           button.firstElementChild.textContent = count == null || (view === 'useful' && focus !== view) ? '' : number.format(count);
           if (view === 'help') button.hidden = !revealed || (!count && focus !== view);
+          if (view === 'others') button.hidden = !revealed || !sheet.dataset.own;
           if (view === 'useful') button.hidden = !revealed || !sheet.dataset.own;
         }
         playerPage = data.page;
@@ -361,7 +377,7 @@
           expires = data.observed_at * 1000 + 300000;
         }
         context.textContent = notes.join(' · ');
-        analysisButton.textContent = t('Analyse ansehen');
+        analysisButton.textContent = t('Was bringt mich weiter?');
       } else if (data.state === 'loading') {
         suggestion.textContent = t('Die Spielregeln werden im Hintergrund geprüft …');
       } else if (data.state === 'unsupported') {
@@ -431,6 +447,7 @@
     previous.addEventListener('click', () => turnPage(-1));
     next.addEventListener('click', () => turnPage(1));
     document.addEventListener('hub:round-player', () => {
+      pendingQuestion = null;
       clearTimeout(queryTimer);
       playerForm.reset();
       chooseInitialView = true;
@@ -448,15 +465,19 @@
     });
     document.addEventListener('hub:progression-consent', () => {
       if (!revealed) {
-        if (focus === 'help' || focus === 'useful') {
+        if (['help', 'useful', 'others'].includes(focus)) {
           setFocus('open');
           chooseInitialView = true;
           clearItems();
         } else {
           results.querySelectorAll('details, .round-item-source').forEach(details => details.remove());
         }
-        views.filter(button => ['help', 'useful'].includes(button.dataset.roundItemView)).forEach(button => { button.hidden = true; });
+        views.filter(button => ['help', 'useful', 'others'].includes(button.dataset.roundItemView)).forEach(button => { button.hidden = true; });
         spoiler.textContent = t('Fundorte zeigen (Spoiler)');
+      }
+      if (revealed && pendingQuestion) {
+        chooseInitialView = false;
+        setFocus(pendingQuestion); pendingQuestion = null;
       }
       itemKey = '';
       itemRequest++;

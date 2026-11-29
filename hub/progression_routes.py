@@ -76,9 +76,11 @@ def items(sid,build_id):
         focus = request.args.get('focus', 'all')
         if (recipient not in {slot['slot'] for slot in db.loads(build['snapshot']).get('slots', [])}
                 or receipt not in ('all', 'received', 'not_received', 'unknown')
-                or focus not in ('all', 'open', 'received', 'unknown', 'needed', 'found', 'help', 'useful')):
+                or focus not in ('all', 'open', 'received', 'unknown', 'needed', 'found', 'help', 'useful', 'others')):
             abort(400)
         reveal = build_id in session.get('progression_spoilers', [])
+        if focus == 'others' and not reveal:
+            abort(403, 'Bitte die Fundort-Spoiler zuerst bewusst freigeben.')
         cached = None
         if focus == 'useful':
             if not reveal:

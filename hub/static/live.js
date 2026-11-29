@@ -22,7 +22,7 @@
     Object.entries(attributes).forEach(([k, v]) => node.setAttribute(k, v));
     return node;
   };
-  let state = null, selectedPlayer = null, timer, inflight = false, lastChartStamp = "";
+  let state = null, selectedPlayer = null, timer, inflight = false, lastChartStamp = "", recapVersion = '';
   const playerNodes = new Map(), overviewNodes = new Map(), charts = new Map();
 
   class Chart {
@@ -329,12 +329,14 @@
     rankings("live-help-ranking", data.players.map((p, i) => ({ name: p.name, value: p.sent_to_others, color: window.HUB_UI.playerColor(p.name) })));
   }
   function render(payload) {
+    if (payload.recap_version) recapVersion = payload.recap_version;
+    document.dispatchEvent(new CustomEvent('hub:live-statistics', {detail:payload}));
     if (payload.recap_html) {
       const recap = new DOMParser().parseFromString(payload.recap_html, 'text/html').getElementById('round-recap');
       if (recap) $('round-recap')?.replaceWith(recap);
     }
-    if (payload.state === 'not_linked') return;
     if (payload.player_colors) window.HUB_UI.setPlayerColors(payload.player_colors);
+    if (payload.state === 'not_linked') { state = payload; return; }
     if (state && state.connection_id !== payload.connection_id) {
       ["checks", "progress", "players", "received", "goals", "games"].forEach(id => {
         kpi(id, "—"); set("kpi-" + id + "-detail", window.HUB_I18N.t("Warte auf den neuen Raum."));
@@ -442,13 +444,13 @@
     }
   }
   async function load(manual = false) {
-    if (inflight || root.dataset.linked !== "1" && !manual) return;
+    if (inflight) return;
     clearTimeout(timer); inflight = true; $("live-refresh").disabled = true;
     $("live-refresh").textContent = window.HUB_I18N.t("Wird aktualisiert …");
     const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15000);
     try {
       const windowValue = $("live-window")?.value || 'all';
-      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?window=" + encodeURIComponent(windowValue) + (manual ? '&recap=1' : ''), {
+      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?window=" + encodeURIComponent(windowValue) + '&recap=1&recap_version=' + encodeURIComponent(recapVersion), {
         method: manual ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal,
         headers: { "Accept": "application/json", ...(manual ? { "X-CSRF-Token": root.dataset.csrf } : {}) },
       });
@@ -457,12 +459,13 @@
       const payload = await response.json();
       render(payload);
     } catch (error) {
-      $("live-warning").hidden = false;
-      $("live-warning").textContent = (error.name === "AbortError" ? window.HUB_I18N.t("Der Abruf dauert zu lange.") : error.message) + (state?.metrics ? window.HUB_I18N.t(" Der letzte Datenstand bleibt sichtbar.") : "");
+      const warning = $("live-warning") || $('deathlink-status');
+      warning.hidden = false;
+      warning.textContent = (error.name === "AbortError" ? window.HUB_I18N.t("Der Abruf dauert zu lange.") : error.message) + (state?.metrics ? window.HUB_I18N.t(" Der letzte Datenstand bleibt sichtbar.") : "");
       set("live-status-chip", window.HUB_I18N.t("Verbindung unterbrochen"));
     } finally {
       clearTimeout(timeout); inflight = false; $("live-refresh").disabled = false; $("live-refresh").textContent = window.HUB_I18N.t("Jetzt aktualisieren");
-      if (!state?.completed) timer = setTimeout(() => load(), state?.refresh_pending ? 1200 : state?.metrics ? 30000 : 5000);
+      if (!state?.completed) timer = setTimeout(() => load(), state?.refresh_pending ? 1200 : 5000);
     }
   }
   $("live-refresh")?.addEventListener("click", () => load(true));
@@ -484,5 +487,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   window.addEventListener("pagehide", () => clearTimeout(timer));
-  if (root.dataset.linked === "1") load();
+  load();
 })();

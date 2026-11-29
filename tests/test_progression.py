@@ -41,6 +41,18 @@ class FinderTests(unittest.TestCase):
     def grant(self,client=None):
         self.assertEqual(self.post(self.url+'/consent',{'reveal':'1'},client=client).status_code,200)
 
+    def test_other_worlds_question_reuses_items_and_requires_explicit_consent(self):
+        url = self.url + '/items?recipient=Host&focus=others'
+        self.assertEqual(self.client.get(url).status_code, 403)
+        with patch.object(progression._pool, 'submit') as submit:
+            self.grant()
+            result = self.client.get(url).json
+            self.assertEqual([row['name'] for row in result['rows']], ['Sword'])
+            self.assertEqual(result['rows'][0]['total'], 2)
+            self.assertEqual({copy['finder'] for copy in result['rows'][0]['copies']}, {'Friend'})
+            self.assertEqual(self.friend.get(url).status_code, 403)
+            submit.assert_not_called()
+
     def test_global_search_all_fields_filters_copies_and_no_implicit_spoilers(self):
         with patch.object(progression._pool,'submit') as submit:
             page=self.client.get(self.url)

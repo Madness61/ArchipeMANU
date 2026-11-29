@@ -2346,5 +2346,15 @@
   "ux_filter_more": "More filters",
   "ux_notification_unavailable": "Browser notifications are not available here.",
   "ux_notification_denied": "Notifications are blocked in your browser. Allow them in the site settings.",
-  "ux_quick_filters": "Quick filters"
+  "ux_quick_filters": "Quick filters",
+  "ux_can_do": "What can I do now?",
+  "ux_who_has": "Who has something for me?",
+  "ux_can_help": "Who can I help?",
+  "ux_other_worlds": "In other worlds",
+  "ux_other_worlds_empty": "No outstanding progression items confirmed in other worlds.",
+  "ux_records_provisional": "Provisional records · updated automatically.",
+  "ux_records_history": "Multiple rooms or tracker segments recorded. Round records are hidden to avoid combining different playthroughs. The recorded history is preserved.",
+  "ux_deathlink_details": "DeathLink ranking & history",
+  "ux_most_hints": "Most hints received",
+  "ux_check_gain_interval": "Largest increase between two recorded tracker snapshots in the same segment. Different observation intervals cannot be used to compare speed."
 }

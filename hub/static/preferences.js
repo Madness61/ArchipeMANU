@@ -16,6 +16,7 @@
     const next = new Map(values.filter(p => p.color >= 1 && p.color <= 8).map(p => [p.slot, p.color]));
     const changed = JSON.stringify([...slotColors]) !== JSON.stringify([...next]);
     slotColors.clear(); next.forEach((color, name) => slotColors.set(name, color));
+    document.querySelectorAll('[data-player-name]').forEach(node => node.style.setProperty('--player', window.HUB_UI.playerColor(node.dataset.playerName)));
     if (changed) document.dispatchEvent(new Event('hub:player-colors'));
   };
   window.HUB_UI.consoleStates={connecting:t('Verbindung wird aufgebaut'),authenticating:t('Slot wird angemeldet'),connected:t('Mit Archipelago verbunden'),reconnecting:t('Verbindung wird wiederhergestellt'),temporarily_unavailable:t('Vorübergehend nicht erreichbar'),action_required:t('Erneutes Verbinden erforderlich'),disconnected:t('Nicht verbunden'),not_started:t('Aufzeichnung nicht gestartet'),error:t('Verbindung fehlgeschlagen')};

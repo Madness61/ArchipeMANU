@@ -20,6 +20,7 @@
     if (data.players) window.HUB_UI.setPlayerColors(data.players);
     $("deathlink-ranking").replaceChildren(...(data.players || data.ranking).map(row => {
       const li = node("li", ""), label = node("div", ""); label.className = "ranking-label";
+      li.style.setProperty('--player', window.HUB_UI.playerColor(row.slot));
       label.append(node("span", row.slot), node("strong", count(row.count))); li.append(label); return li;
     }));
     if (!(data.players || data.ranking).length) $("deathlink-ranking").append(node("li", t("Noch keine eindeutig zugeordneten DeathLinks aufgezeichnet.")));
@@ -61,6 +62,12 @@
       clearTimeout(timeout); inflight = false;
       if (!stopped) timer = setTimeout(load, 5000);
     }
+  }
+  if (root.closest('#live-dashboard')) {
+    document.addEventListener('hub:live-statistics', event => {
+      if (event.detail.deathlinks) render(event.detail.deathlinks);
+    });
+    return;
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && !stopped) load(); });
   window.addEventListener("pagehide", () => clearTimeout(timer));

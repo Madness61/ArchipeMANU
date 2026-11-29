@@ -211,6 +211,23 @@ class RoundTests(unittest.TestCase):
         page = self.client.get('/sessions/1').get_data(as_text=True)
         self.assertIn('name="host" value="my-server.example"', page)
 
+    def test_saving_same_server_keeps_journal_identity_but_new_server_is_distinct(self):
+        bid, _ = self.seed()
+        url = f'/sessions/1/builds/{bid}/hosting'
+        form = dict(host='custom.example', port='1234')
+        self.post(url, form)
+        with self.app.app_context():
+            first = db.query('SELECT id FROM hosted_rooms', one=True)['id']
+            db.execute("INSERT INTO progression_live(build_id,hosted_id,slot_name,user_id,payload,observed_at) VALUES (?,?,?,1,'{}',1)", (bid, first, 'Host'))
+        self.post(url, dict(form, confirmed='1'))
+        with self.app.app_context():
+            rows = db.query('SELECT id,confirmed FROM hosted_rooms')
+            self.assertEqual([(r['id'], r['confirmed']) for r in rows], [(first, 1)])
+            self.assertEqual(db.query('SELECT hosted_id FROM progression_live', one=True)['hosted_id'], first)
+        self.post(url, dict(form, port='4321'))
+        with self.app.app_context():
+            self.assertEqual(len(db.query('SELECT id FROM hosted_rooms')), 2)
+
     def test_room_link_can_automatically_resolve_port_without_inventing_one(self):
         bid, _ = self.seed()
         link = 'https://archipelago.gg/room/AAECAwQFBgcICQoLDA0ODw'

@@ -70,7 +70,7 @@ class RoundRecapTests(unittest.TestCase):
         with self.app.app_context():
             lid = db.execute("INSERT INTO live_rooms(build_id,room_id,created_at,room_json) VALUES (?,'test',1,?)",
                              (self.bid, db.dumps({'players': [['Host', 'Test World'], ['Friend', 'Test World']]})))
-            for stamp, segment, counts in [(1, 1, (1, 5)), (2, 1, (5, 7)), (3, 2, (100, 100)), (4, 2, (100, 101))]:
+            for stamp, segment, counts in [(1, 1, (1, 5)), (2, 1, (5, 7))]:
                 players = [dict(name=name, checks=count) for name, count in zip(('Host', 'Friend'), counts)]
                 db.execute('INSERT INTO live_snapshots(live_id,observed_at,source_at,segment,payload) VALUES (?,?,?,?,?)',
                            (lid, stamp, stamp, segment, db.dumps({'players': players})))
@@ -78,6 +78,14 @@ class RoundRecapTests(unittest.TestCase):
             gain = next(row for row in result['records'] if row['key'] == 'check_gain')
             self.assertEqual(gain['value'], 4)
             self.assertEqual(gain['winners'], [['Host']])
+            for stamp, counts in [(3, (100, 100)), (4, (100, 101))]:
+                players = [dict(name=name, checks=count) for name, count in zip(('Host', 'Friend'), counts)]
+                db.execute('INSERT INTO live_snapshots(live_id,observed_at,source_at,segment,payload) VALUES (?,?,?,?,?)',
+                           (lid, stamp, stamp, 2, db.dumps({'players': players})))
+            reset = round_recap.presentation(self.build())
+            self.assertTrue(reset['history_notice'])
+            self.assertEqual(reset['records'], [])
+            self.assertEqual(len(db.query('SELECT id FROM live_snapshots')), 4)
             db.execute("UPDATE live_rooms SET room_json='{}' WHERE id=?", (lid,))
             self.assertIsNone(next(row for row in round_recap.presentation(self.build())['records'] if row['key'] == 'check_gain')['value'])
 
@@ -142,3 +150,21 @@ class RoundRecapTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertNotIn('id="round-recap"', page.text)
         self.assertEqual(self.post('/sessions/1/clone', {'build_id': self.bid}, client=outsider).status_code, 403)
+
+    def test_live_records_share_deathlink_counts_and_skip_unchanged_rendering(self):
+        self.prepare()
+        url = f'/sessions/1/builds/{self.bid}/live/data?recap=1'
+        first = self.client.get(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.headers['Cache-Control'], 'no-store')
+        version = first.json['recap_version']
+        same = self.client.get(url + '&recap_version=' + version).json
+        self.assertNotIn('recap_html', same)
+        with self.app.app_context():
+            db.execute('INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,observed_at) VALUES (?,?,?,?,?,?)',
+                       (self.bid, 'new', 'Host', 'Host', 100, 200))
+        changed = self.client.get(url + '&recap_version=' + version).json
+        self.assertNotEqual(changed['recap_version'], version)
+        self.assertEqual(changed['deathlinks']['total'], 1)
+        self.assertIn('data-record="deathlinks"', changed['recap_html'])
+        self.assertIn('#live-deathlinks', changed['recap_html'])
