@@ -548,6 +548,7 @@ def test_direct_defaults_template_explanation_and_single_value_reset(actors, liv
     expect(slot_row(page, "Alice")).to_contain_text(GAME)
     expect(slot_row(page, "Alice")).to_contain_text("Nicht bereit")
     mark_ready(page, "Alice")
+    page.locator('#selection-settings > summary').click()
     page.get_by_role("button", name="Einstellungen anpassen", exact=True).click()
     editor = page.locator("#selection-editor")
     expect(editor.locator("details.group[open]")).to_have_count(0)
