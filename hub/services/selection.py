@@ -144,7 +144,10 @@ def templates_for(schema: dict) -> list[dict]:
         t["errors"].update(yamlgen.validate_requirements(schema,t.get("requires",{}),ap_bridge.index().get("ap_version","0.0.0")))
         if t.get("unavailable"):
             t["errors"]["_source"] = "Die Originalvorlage fehlt, wurde verändert oder passt nicht zum APWorld-Schema."
-    result.sort(key=lambda t: not t["is_default"])
+    recent = {r['template_ref']: r['last_used'] for r in db.query(
+        'SELECT template_ref,MAX(id) AS last_used FROM entries WHERE user_id=? AND game=? GROUP BY template_ref',
+        (g.user['id'], slug))}
+    result.sort(key=lambda t: (-recent.get(t['ref'], 0), not t['is_default']))
     return result
 
 

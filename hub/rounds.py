@@ -33,9 +33,34 @@ def catalog():
         games = ap_bridge.index()["games"]
         room["game_names"] = [games.get(r["game"], {}).get("game", r["game"]) for r in db.query(
             "SELECT DISTINCT game FROM entries WHERE session_id=?", (room["id"],))]
-        room['participants'] = participants(room['id'])
+        from .services.selection import session_entries, can_manage_session
+        entries = session_entries(room['id'])
+        room['participants'] = participants(room['id'], entries)
+        own = [e for e in entries if e['user_id'] == uid]
+        room['needs_selection'] = bool(not room['locked'] and (not own or any(not e['ready_valid'] for e in own)))
+        ready = bool(entries) and all(p['ready'] for p in room['participants'])
+        manager = can_manage_session(room)
+        action, anchor = 'Zur Runde', 'play'
+        if state == 'completed':
+            action = 'Rückblick öffnen'
+        elif state == 'generating':
+            action, anchor = 'Generierung ansehen', 'manage'
+        elif state == 'setup':
+            action, anchor = ('Verbindung einrichten', 'round-host-connection') if manager else ('Spiel vorbereiten', 'setup')
+        elif state == 'running':
+            action = 'Konsole öffnen' if not db.loads(build['snapshot']).get('race') else 'Jetzt spielen'
+        elif not own:
+            action, anchor = 'Spiel auswählen', 'game-selection'
+        elif room['needs_selection']:
+            action, anchor = 'Bereit melden', 'game-selection'
+        elif manager and ready:
+            action, anchor = 'Seed generieren', 'host-controls'
+        room.update(next_action=action, action_anchor=anchor)
+        room['priority'] = (0 if room['needs_selection'] else 1 if manager and state == 'setup'
+                            or manager and ready and state == 'preparation' else
+                            {'running': 2, 'setup': 3, 'generating': 4, 'preparation': 5, 'completed': 6}[state])
         result.append(room)
-    return result
+    return sorted(result, key=lambda r: (not r['is_member'], r['priority'], -r['id']))
 
 
 def participants(sid, entries=None):
@@ -54,10 +79,10 @@ def phase(room, build):
         return "completed", "Abgeschlossen"
     if build:
         if build["status"] in ("queued", "running"):
-            return "preparation", "Wird generiert"
+            return "generating", "Generierung"
         if build["status"] == "succeeded":
             configured = db.query("SELECT 1 FROM hosted_rooms WHERE build_id=?", (build["id"],), one=True)
-            return "running", "Verbindung hinterlegt" if configured else "Spiel einrichten"
+            return ("running", "Laufend") if configured else ("setup", "Server einrichten")
         return "preparation", "Generierung fehlgeschlagen"
     return "preparation", "Vorbereitung" if not room["locked"] else "Lobby geschlossen"
 
@@ -77,7 +102,6 @@ def generation_error(log):
 def dashboard():
     rooms = catalog()
     own = [r for r in rooms if r["is_member"]]
-    own.sort(key=lambda r: ({"running": 0, "preparation": 1, "completed": 2}[r["phase"]], -r["id"]))
     focus = own[0] if own else None
     others = [r for r in rooms if (r["is_member"] or not r["locked"]) and (not focus or r["id"] != focus["id"])]
     return focus, others[:8]

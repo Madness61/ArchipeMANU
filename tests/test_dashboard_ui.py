@@ -28,7 +28,7 @@ class DashboardUITests(unittest.TestCase):
             bid = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at)
                 VALUES (1,'succeeded','{"slots":[]}',CURRENT_TIMESTAMP)""")
             db.execute("UPDATE sessions SET locked=1 WHERE id=1")
-        self.assertIn("Jetzt spielen", self.action())
+        self.assertIn("Verbindung einrichten", self.action())
         self.post(f"/sessions/1/builds/{bid}/hosting", {"host": "archipelago.gg", "port": "38281"})
         live_store.attach(bid, "https://archipelago.gg/room/AAECAwQFBgcICQoLDA0ODw", 1)
         self.assertIn("Konsole öffnen", self.action())
@@ -45,6 +45,17 @@ class DashboardUITests(unittest.TestCase):
         self.assertNotIn('id="featured-action"', page)
         self.assertIn("Deine erste Runde wartet", page)
         self.assertIn("Noch keine weiteren Runden", page)
+
+    def test_unconfirmed_lobby_action_precedes_configured_round(self):
+        self.post('/login', {'username': 'Host'})
+        self.post('/sessions', {'name': 'Playing'})
+        with self.app.app_context():
+            bid = db.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (1,'succeeded','{\"slots\":[]}',CURRENT_TIMESTAMP)")
+            db.execute('UPDATE sessions SET locked=1 WHERE id=1')
+            db.execute("INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at) VALUES (?,'localhost',38281,1,CURRENT_TIMESTAMP)", (bid,))
+        self.post('/sessions', {'name': 'Next evening'})
+        self.assertIn('/sessions/2#game-selection', self.action())
+        self.assertIn('Spiel auswählen', self.action())
 
 
 if __name__ == "__main__":

@@ -260,6 +260,18 @@
     }
   });
 
+  function revealDetails() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target?.matches('details')) target.open = true;
+  }
+  window.addEventListener('hashchange', revealDetails);
+  revealDetails();
+  if (document.getElementById('round-center')?.dataset.phase === 'preparation') {
+    setInterval(() => {
+      if (!document.hidden && !sessionRefreshing) document.querySelector('[data-session-refresh]')?.click();
+    }, 8000);
+  }
+
   // Option docs: click to expand.
   $$(".opt .doc").forEach((el) => el.addEventListener("click", () => el.classList.toggle("open")));
 

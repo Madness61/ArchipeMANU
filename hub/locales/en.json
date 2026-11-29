@@ -2265,5 +2265,10 @@
   "m2150": "No DeathLinks observed yet. This view stays empty without active game clients with DeathLink enabled. This does not tell us whether DeathLink is supported.",
   "m2151": "until now",
   "m2152": "DeathLink data currently unavailable. Displayed values may be outdated.",
-  "m2153": "Background reader"
+  "m2153": "Background reader",
+  "round_ux_001": "Generation",
+  "round_ux_002": "Set up server",
+  "round_ux_004": "Change game & settings",
+  "round_ux_005": "Apply & ready up",
+  "round_ux_006": "The seed is ready. The host now sets up the server connection."
 }

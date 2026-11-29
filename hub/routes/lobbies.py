@@ -32,6 +32,9 @@ def session_view(sid, selection=None, build_id=None):
     for e in entries:
         e["summary"] = yamlgen.summarize(ap_bridge.schema(e["game"]), e["values"]) if e["installed"] else []
     games = sorted(ap_bridge.index()["games"].items(), key=lambda kv: kv[1]["game"].casefold())
+    recent_games = {r['game']: r['last_used'] for r in db.query(
+        'SELECT game,MAX(id) AS last_used FROM entries WHERE user_id=? GROUP BY game', (g.user['id'],))}
+    games.sort(key=lambda kv: -recent_games.get(kv[0], 0))
     history = [dict(build) for build in mvp.builds(sid)]
     hosting = {row["build_id"]: dict(row) for row in db.query("""SELECT h.* FROM hosted_rooms h
         JOIN seed_builds b ON b.id=h.build_id WHERE b.session_id=?

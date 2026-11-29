@@ -217,7 +217,7 @@ class CommunityTests(unittest.TestCase):
         self.assertNotIn(b'class="nav-count"', self.friend.get("/").data)
         self.assertEqual(self.post(self.host, f"/sessions/1/builds/{bid}/hosting", {
             "host": "archipelago.gg", "port": "38281", "room_url": "https://archipelago.gg/room/testroom"}).status_code, 302)
-        self.assertIn(b'Verbindung hinterlegt', self.friend.get("/").data)
+        self.assertIn(b'Laufend', self.friend.get("/").data)
         active = self.friend.get("/active-lobby")
         self.assertEqual(active.status_code, 302)
         self.assertEqual(active.location, f"/sessions/1/builds/{bid}/play")

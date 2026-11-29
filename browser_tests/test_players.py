@@ -78,6 +78,7 @@ def upload_world(page):
 
 def create_lobby(page,name):
     nav(page,"Lobbys").click()
+    page.locator('#new-lobby > summary').click()
     page.get_by_label("Neue Lobby",exact=True).fill(name)
     page.get_by_role("button",name="+ Lobby erstellen",exact=True).click()
     expect(page.get_by_role("heading",name=name,exact=True)).to_be_visible()
@@ -203,7 +204,7 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     alice.reload()
     alice.get_by_role("button",name="Seed generieren",exact=True).click()
     build = generated(alice)
-    expect(alice.locator("#session-overview")).to_contain_text("Spiel einrichten")
+    expect(alice.locator("#session-overview")).to_contain_text("Server einrichten")
     assert len(live_server.calls()) == 1
     assert build_count(live_server) == 1
     inputs = live_server.calls()[0]["yamls"]
