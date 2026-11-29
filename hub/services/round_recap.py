@@ -140,7 +140,7 @@ def _presentation(build, death_data=None):
 
     # A counter reset or a different room can be a new playthrough of the same
     # seed. Preserve journals, but don't award combined records across runs.
-    endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'])
+    endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'], row['room_url'])
                  for row in db.query('SELECT room_url,host,port FROM hosted_rooms WHERE build_id=?', (build['id'],))}
     history_notice = len(previous) > 1 or len(endpoints) > 1
 

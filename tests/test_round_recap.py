@@ -168,3 +168,19 @@ class RoundRecapTests(unittest.TestCase):
         self.assertEqual(changed['deathlinks']['total'], 1)
         self.assertIn('data-record="deathlinks"', changed['recap_html'])
         self.assertIn('#live-deathlinks', changed['recap_html'])
+
+    def test_changed_room_link_on_same_custom_address_does_not_merge_records(self):
+        self.prepare()
+        with self.app.app_context():
+            self.event(dict(type='item', sender='Host', recipient='Friend', location_id=1,
+                            item_id=1, flags=1, sender_game='Test World', recipient_game='Test World'), kind='items')
+            self.assertTrue(round_recap.presentation(self.build())['records'])
+            db.execute('UPDATE hosted_rooms SET room_url=? WHERE id=?',
+                       ('https://archipelago.gg/room/AAECAwQFBgcICQoLDA0ODw', self.hid))
+            db.execute('''INSERT INTO hosted_rooms(build_id,host,port,room_url,entered_by,created_at)
+                VALUES (?,'localhost',38281,?,1,CURRENT_TIMESTAMP)''',
+                       (self.bid, 'https://archipelago.gg/room/EBESExQVFhcYGRobHB0eHw'))
+            recap = round_recap.presentation(self.build())
+            self.assertTrue(recap['history_notice'])
+            self.assertEqual(recap['records'], [])
+            self.assertEqual(len(db.query('SELECT id FROM console_events')), 1)
