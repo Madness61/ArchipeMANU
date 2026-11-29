@@ -72,10 +72,16 @@ def test_language_theme_draft_filters_and_responsive_views(actors,artifact_dir):
         expect(a.locator('[data-round-view="manage"]')).to_have_text('Manage')
         expect(a.locator('#console-message')).to_have_value('Mein ungesendeter Entwurf')
         expect(a.locator('#console-log')).to_contain_text('Bob → Alice: Progression Key',timeout=15000)
+        if not a.locator('#console-more').get_attribute('open') == '':
+            a.locator('#console-more > summary').click()
         a.locator('#console-kind').select_option('for_me')
         expect(a.locator('.console-for-me')).to_have_count(1)
+        if not a.locator('#console-more').get_attribute('open') == '':
+            a.locator('#console-more > summary').click()
         a.locator('#console-kind').select_option('from_me')
         expect(a.locator('.console-items')).to_have_count(0)
+        if not a.locator('#console-more').get_attribute('open') == '':
+            a.locator('#console-more > summary').click()
         a.locator('#console-kind').select_option('all')
         expect(a.locator('.console-for-me')).to_have_count(1)
         expect(b.locator('html')).to_have_attribute('lang','de')

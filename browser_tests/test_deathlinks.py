@@ -55,6 +55,8 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         set_preference(a, 'language', 'de')
         a.goto(round_url.split('#')[0] + '#play')
         expect(a.locator('#console-log')).to_contain_text('DeathLink', timeout=15000)
+        if not a.locator('#console-more').get_attribute('open') == '':
+            a.locator('#console-more > summary').click()
         a.locator('#console-kind').select_option('deathlinks')
         expect(a.locator('.console-deathlinks')).to_have_count(2)
         expect(a.locator('#console-log img')).to_have_count(0)
@@ -66,6 +68,8 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         expect(a.locator('.console-deathlinks')).to_have_count(1)
         popout = a.locator('#ap-console').get_attribute('data-base') + '?popout=1'
         b.goto(popout)
+        if not b.locator('#console-more').get_attribute('open') == '':
+            b.locator('#console-more > summary').click()
         b.locator('#console-kind').select_option('deathlinks')
         expect(b.locator('.console-deathlinks')).to_have_count(2)
         for page in (a, b):

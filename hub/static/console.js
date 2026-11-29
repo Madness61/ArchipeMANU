@@ -66,6 +66,28 @@
     if (search && typeof saved.query === 'string') search.value = saved.query;
     if (notifications) notifications.checked = saved.notifications === true && window.Notification?.permission === 'granted';
   } catch {}
+  const quickFilters = [...root.querySelectorAll('[data-console-filter]')];
+  function syncFilters() {
+    quickFilters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.consoleFilter === kind.value)));
+  }
+  quickFilters.forEach(button => button.addEventListener('click', () => {
+    kind.value = button.dataset.consoleFilter;
+    kind.dispatchEvent(new Event('change'));
+  }));
+  kind.addEventListener('change', syncFilters);
+  syncFilters();
+  function notificationStatus() {
+    if (!notifications) return;
+    const unavailable = !window.isSecureContext || !window.Notification;
+    const denied = window.Notification?.permission === 'denied';
+    notifications.disabled = unavailable || denied;
+    if (notifications.disabled) notifications.checked = false;
+    const status = document.getElementById('console-notifications-status');
+    status.hidden = !notifications.disabled;
+    status.textContent = unavailable ? window.HUB_I18N.t('Browserbenachrichtigungen sind hier nicht verfügbar.')
+      : denied ? window.HUB_I18N.t('Benachrichtigungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.') : '';
+  }
+  notificationStatus();
   function savePreferences() {
     try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', notifications: notifications?.checked || false})); } catch {}
   }
@@ -74,6 +96,7 @@
       try { notifications.checked = !!window.Notification && await Notification.requestPermission() === 'granted'; }
       catch { notifications.checked = false; }
     }
+    notificationStatus();
     savePreferences();
   });
   log.addEventListener('scroll', () => { if (nearBottom()) { unseen = 0; notice.hidden = true; } });
@@ -207,7 +230,7 @@
   function append(entries, prepend=false, live=false) {
     if (!entries.length) return;
     let added = 0;
-    const fragment = document.createDocumentFragment();
+    const additions = [];
     entries.forEach(entry => {
       if (ids.has(entry.id)) return;
       ids.add(entry.id);
@@ -215,6 +238,7 @@
       const line = document.createElement('div');
       line.className = 'console-line console-' + entry.kind;
       line.dataset.at = entry.at;
+      line.dataset.eventId = String(entry.id);
       if (entry.flags & 1) line.classList.add('console-progression');
       if (entry.packet_type === 'Goal') line.classList.add('console-goal');
       if (live && entry.source === 'live' && entry.for_me && notifications?.checked && window.Notification?.permission === 'granted') {
@@ -267,16 +291,28 @@
         const privateLabel=document.createElement('small');privateLabel.className='console-private-label';privateLabel.textContent=window.HUB_I18N.t('Nur für dich')+(entry.actor?' · '+entry.actor.slot:'');text.append(privateLabel);
       }
       line.append(stamp,text);
-      fragment.append(line);
+      additions.push(line);
     });
     if (!added) return;
     const previousHeight = log.scrollHeight;
     const previousTop = log.scrollTop;
     const atBottom = nearBottom();
-    if (prepend) log.prepend(fragment); else log.append(fragment);
-    [...log.querySelectorAll('.console-line')].sort((a,b) => Number(a.dataset.at)-Number(b.dataset.at)).forEach(line => log.append(line));
+    const logTop = log.getBoundingClientRect().top;
+    const anchor = prepend ? [...log.querySelectorAll('.console-line')].find(line => line.getBoundingClientRect().bottom > logTop) : null;
+    const anchorTop = anchor?.getBoundingClientRect().top;
+    // Insert only new rows, preserving selections and existing DOM nodes.
+    const compare = (a, b) => Number(a.dataset.at) - Number(b.dataset.at)
+      || a.dataset.eventId.localeCompare(b.dataset.eventId, 'en', {numeric:true});
+    additions.sort(compare);
+    const existing = [...log.querySelectorAll('.console-line')];
+    let position = 0;
+    for (const line of additions) {
+      while (position < existing.length && compare(existing[position], line) <= 0) position++;
+      log.insertBefore(line, existing[position] || null);
+    }
     empty.hidden = ids.size > 0;
-    if (prepend) log.scrollTop = previousTop + log.scrollHeight - previousHeight;
+    if (prepend) log.scrollTop = anchor ? previousTop + anchor.getBoundingClientRect().top - anchorTop
+      : previousTop + log.scrollHeight - previousHeight;
     else if (atBottom) log.scrollTop = log.scrollHeight;
     else if (live && added) {
       unseen += added;

@@ -51,6 +51,23 @@ class RoundTests(unittest.TestCase):
         self.assertIn('data-phase="setup"',self.client.get(f'/sessions/1?build={bid}').get_data(as_text=True))
         self.assertEqual(self.client.get('/sessions/1?build=999').status_code,404)
 
+    def test_setup_default_and_frozen_directory_ignore_later_lobby_changes(self):
+        from flask import g
+        bid, _ = self.seed()
+        with self.app.app_context():
+            db.execute("INSERT INTO entries(session_id,user_id,game) VALUES (1,1,'missing_world')")
+            db.execute("UPDATE users SET slot_name='Changed' WHERE id=1")
+            g.user = db.query('SELECT * FROM users WHERE id=1', one=True)
+            room = rounds.catalog()[0]
+        self.assertEqual(room['game_names'], ['Test World'])
+        self.assertEqual(room['participants'], [dict(name='Host', game='Test World', ready=False)])
+        self.assertEqual(room['member_count'], 1)
+        page = self.client.get('/sessions/1').get_data(as_text=True)
+        self.assertIn('data-default-view="setup"', page)
+        directory = self.client.get('/rounds').get_data(as_text=True)
+        self.assertNotIn('<h2>Generierung</h2>', directory)
+        self.assertNotIn('<h2>Laufend</h2>', directory)
+
     def test_patch_identity_uses_manifest_or_exact_generator_name_never_substrings(self):
         bid,slots=self.seed()
         output=config.SESSIONS/'_seeds'/str(bid)/'output'
@@ -137,6 +154,7 @@ class RoundTests(unittest.TestCase):
         self.seed()
         self.post('/login', {'username':'Friend'}, client=self.app.test_client())
         with self.app.app_context():
+            db.execute('UPDATE sessions SET locked=0 WHERE id=1')
             db.execute("INSERT INTO entries(session_id,user_id,game,ready,ready_hash) VALUES (1,1,'test_world',1,'stale')")
             db.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,2)')
             people = rounds.participants(1)
@@ -168,13 +186,15 @@ class RoundTests(unittest.TestCase):
                     page = self.client.get(url).get_data(as_text=True)
                     people = re.search(r'<ul class="round-participants\b[^>]*>(.*?)</ul>', page, re.S).group(1)
                     self.assertIn('Host</strong>', people)
-                    self.assertIn('Friend</strong>', people)
                     self.assertIn('Test World', people)
-                    self.assertIn('Noch kein Spiel ausgewählt', people)
                     if preparing:
+                        self.assertIn('Friend</strong>', people)
+                        self.assertIn('Noch kein Spiel ausgewählt', people)
                         self.assertIn('>Bereit</span>', people)
                         self.assertIn('>Nicht bereit</span>', people)
                     else:
+                        self.assertNotIn('Friend</strong>', people)
+                        self.assertNotIn('Noch kein Spiel ausgewählt', people)
                         self.assertNotIn('class="chip ', people)
                         self.assertNotIn('bereit', people.lower())
                 with self.app.app_context():

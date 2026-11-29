@@ -2342,5 +2342,9 @@
   "library_ux_18": "Fehlgeschlagene Extraktionen prüfen",
   "library_ux_19": "Aufzeichnungen mit Verbindungsproblemen oder älterem Stand",
   "library_ux_20": "Einladungslink",
-  "library_ux_21": "Einladung kopieren"
+  "library_ux_21": "Einladung kopieren",
+  "ux_filter_more": "Weitere Filter",
+  "ux_notification_unavailable": "Browserbenachrichtigungen sind hier nicht verfügbar.",
+  "ux_notification_denied": "Benachrichtigungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.",
+  "ux_quick_filters": "Schnellfilter"
 }

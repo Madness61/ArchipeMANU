@@ -19,6 +19,54 @@ def configure_room(page, password=''):
     expect(page.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS',timeout=20000)
 
 
+def test_long_merged_history_quick_filters_and_unavailable_notifications(actors, artifact_dir):
+    from urllib.parse import parse_qs, urlsplit
+    a = actors.alice
+    register(a, 'Alice'); upload_world(a); create_lobby(a, 'Long history')
+    select_game(a); mark_ready(a, 'Alice'); a.reload()
+    a.get_by_role('button', name='Seed generieren', exact=True).click()
+    generated(a)
+    url = a.locator('#ap-console').get_attribute('data-base')
+    baseline = a.context.request.get(url + '/data').json()
+
+    def history(route):
+        query = parse_qs(urlsplit(route.request.url).query)
+        result = dict(baseline)
+        for field, cursor, before, after in [('events', 'cursor', 'before', 'after'),
+                                             ('deathlinks', 'deathlink_cursor', 'death_before', 'death_after')]:
+            end = int(query.get(before, [251])[0])
+            rows = [] if after in query else [dict(id=i, kind='chat' if field == 'events' else 'deathlinks',
+                at=1000 + i, text=f'{field} {i}', visibility='team') for i in range(max(1, end - 100), end)]
+            result[field] = rows
+            result[cursor] = rows[-1]['id'] if rows else int(query.get(after, [0])[0])
+        route.fulfill(json=result)
+
+    a.route('**/console/data?*', history)
+    a.add_init_script('window.Notification = undefined')
+    a.goto(url + '?popout=1')
+    expect(a.locator('.console-line')).to_have_count(200)
+    a.locator('#console-more > summary').click()
+    for count in (400, 500):
+        a.locator('#console-older').click()
+        expect(a.locator('.console-line')).to_have_count(count)
+    expect(a.locator('#console-older')).to_be_disabled()
+    rows = a.locator('.console-line').evaluate_all('rows => rows.map(row => [Number(row.dataset.at), row.dataset.eventId])')
+    assert len({row[1] for row in rows}) == 500
+    assert [row[0] for row in rows] == sorted(row[0] for row in rows)
+    a.locator('#console-more > summary').click()
+    a.locator('[data-console-filter="chat"]').click()
+    expect(a.locator('[data-console-filter="chat"]')).to_have_attribute('aria-pressed', 'true')
+    expect(a.locator('#console-kind')).to_have_value('chat')
+    a.locator('#console-settings > summary').click()
+    expect(a.locator('#console-notifications')).to_be_disabled()
+    expect(a.locator('#console-notifications-status')).to_contain_text('nicht verfügbar')
+    a.locator('#console-settings > summary').click()
+    for width in (360, 1365):
+        a.set_viewport_size(dict(width=width, height=780))
+        assert a.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        a.screenshot(path=str(artifact_dir / f'long-history-{width}.png'))
+
+
 def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):
     from .test_players import login
     from .test_redesign import capture
@@ -152,6 +200,7 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         expect(alice.locator('#console-error')).to_be_hidden()
         expect(alice.locator('#console-log').get_by_text('Itemaufzeichnung unterbrochen', exact=False)).to_have_count(1)
         expect(alice.locator('#console-log')).not_to_contain_text('Textverbindung unterbrochen. Automatische Wiederverbindung')
+        alice.locator('#console-settings > summary').click()
         alice.get_by_text('Verbindungsdiagnose', exact=True).click()
         expect(alice.locator('#console-diagnostics')).to_contain_text('Letzter Verbindungsfehler')
         expect(alice.locator('#console-diagnostics')).to_contain_text('AP-Slot des Hintergrundlesers')
@@ -169,6 +218,8 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         assert sum(p.get('text')=='Hallo zusammen!' for p in server.packets)==1
         alice.locator('#main-content').evaluate('n=>{n.focus({preventScroll:true});n.blur()}');alice.evaluate('window.scrollTo(0,0)')
         alice.screenshot(path=str(artifact_dir/"console-desktop.png"),full_page=True)
+        if not alice.locator('#console-more').get_attribute('open') == '':
+            alice.locator('#console-more > summary').click()
         alice.get_by_label("Nachrichtenart",exact=True).select_option("items")
         expect(alice.locator(".console-items")).to_have_count(1)
         expect(alice.locator("#console-log")).not_to_contain_text("Privater Hinweis")
@@ -341,6 +392,7 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         colors = log.locator('.console-items').first.locator('.console-player-name').evaluate_all(
             'names => names.map(name => getComputedStyle(name).color)')
         assert len(set(colors)) == 2
+        alice.locator('#console-settings > summary').click()
         alice.get_by_text('Slotfarbe wählen', exact=True).click()
         color_picker = alice.get_by_label('Slotfarbe für Alice', exact=True)
         expect(alice.get_by_label('Slotfarbe für Bob', exact=True)).to_have_count(0)
@@ -383,15 +435,23 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         expect(log.locator('.console-own-live')).to_contain_text('Alice → Bob: Potion')
         assert log.evaluate('node => node.scrollTop') == 0
         expect(popup.locator('#console-new')).to_contain_text('1 neues Ereignis')
+        if not popup.locator('#console-more').get_attribute('open') == '':
+            popup.locator('#console-more > summary').click()
         filters.select_option('for_me')
         expect(log.locator('.console-items')).to_have_count(1)
         expect(log).to_contain_text('Bob → Alice: Progression Key')
+        if not popup.locator('#console-more').get_attribute('open') == '':
+            popup.locator('#console-more > summary').click()
         filters.select_option('items')
         expect(log.locator('.console-items')).to_have_count(2)
         expect(log.locator('.console-own-live')).to_have_count(0)
+        if not popup.locator('#console-more').get_attribute('open') == '':
+            popup.locator('#console-more > summary').click()
         filters.select_option('chat')
         expect(log).to_contain_text('Live-Nachricht 23')
         expect(log.locator('.console-items')).to_have_count(0)
+        if not popup.locator('#console-more').get_attribute('open') == '':
+            popup.locator('#console-more > summary').click()
         filters.select_option('all')
         expect(log).to_contain_text('Alice → Bob: Potion')
 

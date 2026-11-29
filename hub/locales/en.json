@@ -2342,5 +2342,9 @@
   "library_ux_18": "Review failed extractions",
   "library_ux_19": "Recordings with connection issues or older state",
   "library_ux_20": "Invitation link",
-  "library_ux_21": "Copy invitation"
+  "library_ux_21": "Copy invitation",
+  "ux_filter_more": "More filters",
+  "ux_notification_unavailable": "Browser notifications are not available here.",
+  "ux_notification_denied": "Notifications are blocked in your browser. Allow them in the site settings.",
+  "ux_quick_filters": "Quick filters"
 }

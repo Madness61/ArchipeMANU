@@ -38,6 +38,7 @@ def test_host_recording_without_open_pages_and_independent_diagnostics(actors,li
         expect(bob.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS')
         set_preference(bob,'language','en')
         expect(bob.locator('#console-state')).to_have_text('Connected to Archipelago · WS')
+        bob.locator('#console-settings > summary').click()
         bob.get_by_text('Connection diagnostics',exact=True).click()
         pending=live_server.root/'live-stage-pending.json'
         pending.write_text(json.dumps(dict(offset=61,fail=True)),encoding='utf-8')
