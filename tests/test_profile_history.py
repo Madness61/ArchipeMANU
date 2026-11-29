@@ -18,6 +18,76 @@ class ProfileHistoryTests(unittest.TestCase):
     build = fixtures.RoundRecapTests.build
     event = fixtures.RoundRecapTests.event
 
+    def test_favorites_are_personal_and_leave_game_settings_and_readiness_intact(self):
+        self.prepare()
+        with self.app.app_context():
+            saved = dict(death_link=True, progression_balancing=70, _interface=dict(language='de', theme='light'))
+            db.execute('UPDATE users SET overrides=? WHERE id=1', (db.dumps(saved),))
+            db.execute("INSERT INTO entries(session_id,user_id,game,ready,ready_hash) VALUES (1,1,'test_world',1,'unchanged')")
+        response = self.post('/profile', dict(_action='favorite', game='test_world', favorite='1'))
+        self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            overrides = db.loads(db.query('SELECT overrides FROM users WHERE id=1', one=True)['overrides'])
+            self.assertEqual(overrides, dict(saved, _favorites=['test_world']))
+            self.assertNotIn('_favorites', db.loads(db.query('SELECT overrides FROM users WHERE id=2', one=True)['overrides']))
+            row = db.query('SELECT ready,ready_hash FROM entries', one=True)
+            self.assertEqual((row['ready'], row['ready_hash']), (1, 'unchanged'))
+        self.assertIn('data-favorite="1"', self.client.get('/games?collection=favorites').text)
+        self.assertEqual(self.post('/profile', dict(_action='favorite', game='unknown', favorite='1')).status_code, 400)
+        self.assertEqual(self.client.get('/games?collection=invalid').status_code, 400)
+        self.post('/profile', dict(_action='favorite', game='test_world', favorite='0'))
+        with self.app.app_context():
+            self.assertEqual(db.loads(db.query('SELECT overrides FROM users WHERE id=1', one=True)['overrides'])['_favorites'], [])
+
+    def test_recent_games_require_own_frozen_slot_and_a_started_round(self):
+        self.prepare()
+        with self.app.app_context():
+            user = db.query('SELECT * FROM users WHERE id=1', one=True)
+            self.assertEqual(round_recap.group_experience(user)['test_world']['personal_last'], 0)
+            db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
+            experience = round_recap.group_experience(user)['test_world']
+            self.assertEqual(experience['personal_last'], self.bid)
+            self.assertEqual(experience['played'], 1)
+
+    def test_wrong_tracker_room_cannot_mark_frozen_games_as_played(self):
+        self.prepare()
+        with self.app.app_context():
+            user = db.query('SELECT * FROM users WHERE id=1', one=True)
+            lid = db.execute("INSERT INTO live_rooms(build_id,room_id,created_at,room_json) VALUES (?,'wrong',1,?)",
+                             (self.bid, db.dumps(dict(players=[['Other', 'Different Game']]))))
+            db.execute("INSERT INTO live_snapshots(live_id,observed_at,source_at,payload) VALUES (?,1,1,?)",
+                       (lid, db.dumps(dict(checks=1))))
+            self.assertEqual(round_recap.group_experience(user)['test_world']['played'], 0)
+            db.execute('UPDATE live_rooms SET room_json=? WHERE id=?',
+                       (db.dumps(dict(players=[['Host', 'Test World'], ['Friend', 'Test World']])), lid))
+            self.assertEqual(round_recap.group_experience(user)['test_world']['played'], 1)
+
+    def test_completed_recap_cache_reuses_history_and_invalidates_new_evidence(self):
+        self.prepare()
+        with self.app.app_context():
+            db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
+            build = self.build()
+            with patch.object(round_recap, '_presentation', wraps=round_recap._presentation) as compute:
+                first = round_recap.presentation(build)
+                first['players'].clear()
+                self.assertEqual(len(round_recap.presentation(build)['players']), 2)
+                self.assertEqual(compute.call_count, 1)
+                self.event(dict(type='item', sender='Host', recipient='Friend', location_id=1,
+                                item_id=1, flags=1, sender_game='Test World', recipient_game='Test World'), kind='items')
+                self.assertEqual(round_recap.presentation(build)['sends'], 1)
+                self.assertEqual(compute.call_count, 2)
+
+    def test_race_recap_exposes_export_without_item_or_deathlink_totals(self):
+        self.prepare()
+        with self.app.app_context():
+            db.execute("UPDATE seed_builds SET snapshot=?,completed_at='2026-11-29T12:00:00+00:00' WHERE id=?",
+                       (db.dumps(dict(slots=self.slots, race=True)), self.bid))
+        page = self.client.get(f'/sessions/1?build={self.bid}').text
+        self.assertIn('data-recap-export', page)
+        self.assertEqual(page.count('data-recap-metric'), 2)
+        self.assertNotIn('data-record="deathlinks"', page)
+        self.assertNotIn('id="ap-console"', page)
+
     def test_history_keeps_frozen_game_and_own_observed_records(self):
         self.prepare()
         with self.app.app_context():
@@ -30,7 +100,12 @@ class ProfileHistoryTests(unittest.TestCase):
             self.assertEqual(result['rounds'][0]['games'], ['Test World'])
             self.assertFalse(result['rounds'][0]['finished'])
             self.assertEqual(result['rounds'][0]['unknown_goals'], 1)
-            self.assertIn('Größter Helfer', [award['title'] for award in result['awards']])
+            self.assertEqual(result['awards'], [])
+            self.assertIn('Größter Helfer', [award['title'] for award in result['provisional_awards']])
+            db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
+            completed = round_recap.personal_history(user)
+            self.assertIn('Größter Helfer', [award['title'] for award in completed['awards']])
+            self.assertEqual(completed['provisional_awards'], [])
             self.assertEqual(round_recap.group_experience(user)['test_world']['rounds'], 1)
             self.assertNotIn('changed_game', round_recap.group_experience(user))
         page = self.client.get('/profile')

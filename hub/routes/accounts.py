@@ -1,5 +1,5 @@
 """Accounts HTTP handlers. Stable public endpoints."""
-from flask import flash, g, redirect, render_template, request, url_for
+from flask import abort, flash, g, redirect, render_template, request, url_for
 from hub import db, yamlgen
 from hub.web import app
 from hub.routes.security import login_required
@@ -11,6 +11,20 @@ ITEM_LOC_GROUP = "Item & Location Options"
 def profile():
     overrides = db.loads(g.user["overrides"])
     if request.method == "POST":
+        if request.form.get('_action') == 'favorite':
+            from hub import community
+            slug = request.form.get('game', '')
+            if slug not in {game['slug'] for game in community.all_games()}:
+                abort(400)
+            saved = overrides.get('_favorites', [])
+            favorites = {value for value in saved if isinstance(value, str)} if isinstance(saved, list) else set()
+            if request.form.get('favorite') == '1':
+                favorites.add(slug)
+            else:
+                favorites.discard(slug)
+            overrides['_favorites'] = sorted(favorites)
+            db.execute('UPDATE users SET overrides=? WHERE id=?', (db.dumps(overrides), g.user['id']))
+            return redirect(url_for('games', collection='favorites'))
         slot = yamlgen.clean_slot_name(request.form.get("slot_name", ""))
         overrides = dict(overrides)
         overrides.pop("death_link",None)

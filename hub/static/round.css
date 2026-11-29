@@ -195,3 +195,27 @@
 @media(max-width:420px){.round-question-actions{grid-template-columns:1fr}}
 
 .recap-player{color:var(--player,var(--text))}
+.round-recap[data-completed="1"]{padding:clamp(20px,4vw,48px);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 14%,transparent),transparent 65%),var(--panel)}
+.round-recap .recap-title{font-size:clamp(26px,4vw,42px);line-height:1.15;margin:0;overflow-wrap:anywhere}
+.recap-participants{margin:20px 0}
+.recap-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:24px 0}
+.recap-metrics article{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--surface-input)}
+.recap-metric-label,.recap-metrics small{font-size:12px;color:var(--muted)}
+.recap-metric-value{font-size:clamp(28px,5vw,52px);line-height:1.2;letter-spacing:-1px}
+.recap-next{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
+@media(max-width:420px){.recap-metrics{gap:8px}.recap-metrics article{padding:12px}.recap-metric-label{font-size:11px}}
+
+.library-collections{flex-basis:100%;gap:6px}
+.library-collections [aria-current]{background:var(--accent-solid);color:var(--accent-text)}
+.library-filters #library-more{flex-basis:100%;width:100%}
+#library-more>.row{margin-top:12px}#library-more label{flex:1;min-width:160px}
+.library-help{margin:16px 0;color:var(--muted);font-size:12px}
+.library-help .status-note{font-size:12px}
+.game-card .card-content{gap:8px!important}
+#profile-provisional-records{margin-top:20px}
+
+.recap-metric-label .icon{width:15px;height:15px;vertical-align:middle;margin-inline-end:4px}
+
+.game-card>.game-art{aspect-ratio:2.7;padding:16px}
+.game-card .art-caption strong{font-size:18px}
+.game-card .art-gamepad{top:16px;right:16px}

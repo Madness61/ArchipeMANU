@@ -18,11 +18,20 @@ def games():
     library = game_catalog.enrich(community.all_games())
     from hub.services import round_recap
     experience = round_recap.group_experience(g.user)
+    favorites = db.loads(g.user['overrides']).get('_favorites', [])
+    if not isinstance(favorites, list):
+        favorites = []
+    recent = {game for game, row in sorted(experience.items(), key=lambda item: -item[1]['personal_last'])[:6] if row['personal_last']}
+    collection = request.args.get('collection', 'all')
+    if collection not in ('all', 'recent', 'played', 'favorites'):
+        abort(400)
     for item in library:
         schema = ap_bridge.schema(item['slug']) if item['installed'] else None
         item['template_count'] = sum(not t['errors'] for t in templates_for(schema)) if schema else None
         item['deathlink_setting'] = bool(schema and any(option['key'] == 'death_link' for option in schema['options']))
-        item['experience'] = experience.get(item['slug'], dict(rounds=0, completed=0))
+        item['experience'] = experience.get(item['slug'], dict(rounds=0, completed=0, played=0))
+        item['favorite'] = item['slug'] in favorites
+        item['recent'] = item['slug'] in recent
     kind = request.args.get("kind", "all")
     state = request.args.get("state", "all")
     # Preserve old bookmarks without continuing to call installed options 'ready'.
@@ -38,11 +47,13 @@ def games():
         abort(400, "Unbekannter Spielefilter.")
     rows = [row for row in library if game_catalog.matches(
         row, q, kind, "all" if state == "unloaded" else state, genre, setup)
-        and (state != "unloaded" or not row["installed"])]
+        and (state != "unloaded" or not row["installed"])
+        and (collection == 'all' or collection == 'recent' and row['recent']
+             or collection == 'played' and row['experience']['played'] or collection == 'favorites' and row['favorite'])]
     return render_template("games.html", rows=rows, library=library, q=q, kind=kind,
                            state=state, genre=genre, setup=setup, genres=genres,
                            setup_types=setup_types, support_states=game_catalog.SUPPORT_STATES,
-                           total=len(library))
+                           total=len(library), collection=collection)
 
 
 @app.route("/games/<slug>/setup")

@@ -317,6 +317,27 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('#round-recap')).to_contain_text('Rundenrückblick')
         expect(a.locator('#round-recap')).to_contain_text('Alice')
         expect(a.locator('#round-recap')).to_contain_text('Bob')
+        with a.expect_download() as exported:
+            a.get_by_role('button', name='Als PNG speichern', exact=True).click()
+        png = exported.value.path().read_bytes()
+        assert png[:8] == b'\x89PNG\r\n\x1a\n'
+        assert int.from_bytes(png[16:20], 'big') == 1200
+        (artifact_dir / 'round-recap.png').write_bytes(png)
+        for language in ('de', 'en'):
+            a.set_viewport_size(dict(width=1440, height=950))
+            set_preference(a, 'language', language)
+            for theme in ('light', 'dark'):
+                a.set_viewport_size(dict(width=1440, height=950))
+                set_preference(a, 'theme', theme)
+                a.set_viewport_size(dict(width=390, height=950))
+                expect(a.locator('#round-recap')).to_contain_text('Alice')
+                expect(a.locator('#round-recap')).to_contain_text(GAME)
+                a.locator('#round-recap').screenshot(path=str(artifact_dir / f'recap-{language}-{theme}.png'))
+                with a.expect_download() as themed_export:
+                    a.locator('[data-recap-export]').click()
+                assert themed_export.value.path().read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+        a.set_viewport_size(dict(width=1440, height=950))
+        set_preference(a, 'language', 'de')
         for width in (390, 1440):
             a.set_viewport_size(dict(width=width, height=950))
             a.evaluate('window.scrollTo(0,0)')

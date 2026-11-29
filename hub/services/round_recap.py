@@ -1,7 +1,9 @@
 """Shared retrospective from existing, attributed observations. No new event store."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, OrderedDict
+from copy import deepcopy
 import hashlib
 import time
+from flask import current_app
 
 from hub import config, db, live_store
 from hub.services import deathlinks, item_finder
@@ -27,6 +29,24 @@ def revision(build):
 
 
 def presentation(build, death_data=None):
+    if not build['completed_at']:
+        return _presentation(build, death_data)
+    cache = current_app.extensions.setdefault('round_recap_cache', OrderedDict())
+    key = (str(config.DB_PATH), build['id'])
+    version = revision(build)
+    cached = cache.get(key)
+    if cached and cached[0] == version:
+        cache.move_to_end(key)
+        return deepcopy(cached[1])
+    result = _presentation(build, death_data)
+    cache[key] = (version, deepcopy(result))
+    cache.move_to_end(key)
+    while len(cache) > 256:
+        cache.popitem(last=False)
+    return result
+
+
+def _presentation(build, death_data=None):
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     names = {slot['slot'] for slot in slots}
@@ -48,10 +68,13 @@ def presentation(build, death_data=None):
         return None
 
     deliveries, goals, hints, highlights = {}, {}, defaultdict(set), []
+    observed_reset = False
     events = db.query("""SELECT * FROM console_events WHERE build_id=? AND user_id IS NULL
                         ORDER BY observed_at,id""", (build['id'],))
     for row in events:
         payload = db.loads(row['payload'])
+        if payload.get('public_type') == 'ObservationReset' and payload.get('player_slot') in names:
+            observed_reset = True
         if payload.get('type') == 'item':
             key = (payload.get('sender'), payload.get('recipient'), payload.get('location_id'), payload.get('item_id'))
             if (key[0] not in names or key[1] not in names or type(key[2]) is not int or key[2] < 0
@@ -120,9 +143,9 @@ def presentation(build, death_data=None):
 
     # A counter reset or a different room can be a new playthrough of the same
     # seed. Preserve journals, but don't award combined records across runs.
-    endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'])
+    endpoints = {row['room_url'] if live_store.official_address(row['room_url'], row['host']) else (row['host'], row['port'], row['room_url'])
                  for row in db.query('SELECT room_url,host,port FROM hosted_rooms WHERE build_id=?', (build['id'],))}
-    history_notice = len(previous) > 1 or len(endpoints) > 1
+    history_notice = observed_reset or len(previous) > 1 or len(endpoints) > 1
 
     def record(key, title, counts, explanation):
         best = max(counts.values(), default=0)
@@ -157,7 +180,10 @@ def accessible_builds(user):
     """Use the same participant/host boundaries as live statistics."""
     uid = user['id']
     return db.query("""SELECT b.id,b.session_id,b.status,b.snapshot,b.created_at,b.completed_at,b.stats_json,
-        s.name AS session_name FROM seed_builds b
+        s.name AS session_name,
+        EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
+                AND e.kind='items' AND json_extract(e.payload,'$.type')='item') AS observed_play
+        FROM seed_builds b
         JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
         AND (? OR s.created_by=? OR EXISTS(
             SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?)
@@ -166,7 +192,7 @@ def accessible_builds(user):
 
 
 def personal_history(user):
-    history, awards = [], {}
+    history, awards, provisional = [], {}, {}
     for build in accessible_builds(user):
         slots = [slot for slot in db.loads(build['snapshot']).get('slots', [])
                  if slot.get('player_id') == user['id']]
@@ -177,7 +203,8 @@ def personal_history(user):
         wins = [record for record in recap['records']
                 if any(own.intersection(winners) for winners in record['winners'])]
         for record in wins:
-            award = awards.setdefault(record['key'], dict(title=record['title'], count=0))
+            target = awards if build['completed_at'] else provisional
+            award = target.setdefault(record['key'], dict(title=record['title'], count=0))
             award['count'] += 1
         players = [p for p in recap['players'] if p['name'] in own]
         confirmation = db.query('SELECT finished_at FROM seed_completions WHERE build_id=? AND user_id=?',
@@ -188,14 +215,26 @@ def personal_history(user):
                             finished=bool(confirmation), goals=sum(p['goal'] is True for p in players),
                             unknown_goals=sum(p['goal'] is None for p in players), slots=len(slots)))
     return dict(rounds=history[:20], total=len(history),
-                awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])))
+                awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])),
+                provisional_awards=sorted(provisional.values(), key=lambda row: (-row['count'], row['title'])))
 
 
 def group_experience(user):
     counts = {}
     for build in accessible_builds(user):
-        for game in {slot['game'] for slot in db.loads(build['snapshot']).get('slots', []) if slot.get('game')}:
-            item = counts.setdefault(game, dict(rounds=0, completed=0))
+        slots = db.loads(build['snapshot']).get('slots', [])
+        played = bool(build['completed_at'] or build['observed_play'])
+        if not played:
+            for room in db.query('SELECT id,room_json FROM live_rooms WHERE build_id=?', (build['id'],)):
+                if live_store.seed_matches(db.loads(room['room_json']), slots) and db.query(
+                        "SELECT 1 FROM live_snapshots WHERE live_id=? AND json_extract(payload,'$.checks')>0 LIMIT 1", (room['id'],), one=True):
+                    played = True
+                    break
+        for game in {slot['game'] for slot in slots if slot.get('game')}:
+            item = counts.setdefault(game, dict(rounds=0, completed=0, played=0, personal_last=0))
             item['rounds'] += 1
             item['completed'] += bool(build['completed_at'])
+            item['played'] += played
+            if played and any(slot.get('player_id') == user['id'] and slot.get('game') == game for slot in slots):
+                item['personal_last'] = max(item['personal_last'], build['id'])
     return counts

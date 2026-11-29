@@ -126,8 +126,9 @@
     const cards = $$("[data-library-game]").map(card => ({
       card, search: (card.dataset.search+' '+[...card.querySelectorAll('.genre-tags .chip')].map(node=>node.textContent).join(' ')).toLocaleLowerCase(window.HUB_I18N.locale), kind: card.dataset.kind,
       state: card.dataset.state, genres: JSON.parse(card.dataset.genres), setup: card.dataset.setup,
+      favorite: card.dataset.favorite === '1', recent: card.dataset.recent === '1', played: card.dataset.played === '1',
     }));
-    const fields = ["q", "kind", "state", "genre", "setup"];
+    const fields = ["q", "kind", "state", "genre", "setup", "collection"];
     const filter = (updateUrl = true) => {
       const values = Object.fromEntries(fields.map(name => [name, libraryFilters.elements[name].value]));
       const query = values.q.trim().toLowerCase();
@@ -137,12 +138,17 @@
           && (values.kind === "all" || values.kind === item.kind)
           && (values.state === "all" || values.state === item.state || (values.state === "unloaded" && item.state !== "loaded"))
           && (values.genre === "all" || item.genres.includes(values.genre))
-          && (values.setup === "all" || values.setup === item.setup);
+          && (values.setup === "all" || values.setup === item.setup)
+          && (values.collection === "all" || item[({favorites:'favorite'})[values.collection] || values.collection]);
         item.card.hidden = !visible;
         if (visible) count++;
       });
       document.getElementById("library-count").textContent = window.HUB_I18N.t('{v0} von {v1} Spielen',{v0:count.toLocaleString(window.HUB_I18N.locale),v1:cards.length.toLocaleString(window.HUB_I18N.locale)});
       document.getElementById("library-empty").hidden = count > 0;
+      libraryFilters.querySelectorAll('[data-library-collection]').forEach(link => {
+        if (link.dataset.libraryCollection === values.collection) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      });
       if (updateUrl) {
         const url = new URL(location.href);
         fields.forEach(name => {
@@ -152,6 +158,11 @@
         history.replaceState(null, "", url);
       }
     };
+    libraryFilters.querySelectorAll('[data-library-collection]').forEach(link => link.addEventListener('click', event => {
+      event.preventDefault();
+      libraryFilters.elements.collection.value = link.dataset.libraryCollection;
+      filter();
+    }));
     libraryFilters.addEventListener("input", () => filter());
     libraryFilters.addEventListener("change", () => filter());
     libraryFilters.addEventListener("submit", event => { event.preventDefault(); filter(); });

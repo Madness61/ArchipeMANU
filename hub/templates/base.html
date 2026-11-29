@@ -53,6 +53,7 @@
   {% if not g.user %}</div></div>{% endif %}
 </main>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
+<script src="{{ url_for('static',filename='recap.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
