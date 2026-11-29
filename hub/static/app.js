@@ -175,17 +175,26 @@
     filter(false);
   }
 
-  document.addEventListener("click", event => {
+  document.addEventListener("click", async event => {
     const button = event.target.closest("[data-copy]");
     if (!button) return;
     const target = document.querySelector(button.dataset.copy);
     if (!target) return;
-    const value = target.textContent.trim();
+    const value = target.value ?? target.textContent.trim();
+    let copied = false;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(value).then(() => { button.textContent = window.HUB_I18N.t("Kopiert"); });
-    } else {
-      button.title = value;
+      try { await navigator.clipboard.writeText(value); copied = true; } catch {}
     }
+    if (!copied) {
+      const field = document.createElement('textarea');
+      field.value = value; field.readOnly = true;
+      field.style.position = 'fixed'; field.style.opacity = '0';
+      document.body.append(field); field.select();
+      try { copied = document.execCommand('copy'); } catch {}
+      field.remove(); button.focus({preventScroll:true});
+    }
+    if (copied) button.textContent = window.HUB_I18N.t("Kopiert");
+    else button.title = value;
   });
 
   // Confirm dialogs for destructive forms.

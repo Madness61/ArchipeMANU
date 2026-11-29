@@ -1,4 +1,5 @@
 """Admin HTTP handlers. Stable public endpoints."""
+import time
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 from hub import ap_bridge, db, auth
 from hub.web import app
@@ -17,6 +18,12 @@ def admin():
     seeds = db.query("""SELECT b.id,b.session_id,b.status,b.created_at,s.name AS session_name
         FROM seed_builds b JOIN sessions s ON s.id=b.session_id ORDER BY b.id DESC""")
     return render_template("admin.html", apworlds=ap_bridge.list_apworlds(),
+                           connection_issues=db.query("""SELECT cr.build_id,b.session_id,s.name,cr.state
+                               FROM console_recordings cr JOIN seed_builds b ON b.id=cr.build_id
+                               JOIN sessions s ON s.id=b.session_id WHERE cr.enabled=1 AND b.completed_at IS NULL
+                               AND (cr.state IN ('error','action_required','reconnecting','temporarily_unavailable')
+                                   OR cr.lease_until<? AND cr.updated_at<?)
+                               ORDER BY cr.updated_at DESC""", (time.time()-30,time.time()-30)),
                            pending_worlds=db.query("""SELECT cg.*,u.username FROM community_games cg
                                JOIN users u ON u.id=cg.created_by WHERE approved=0 ORDER BY cg.created_at"""),
                            admin_rounds=rounds, admin_seeds=seeds,

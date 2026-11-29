@@ -19,6 +19,15 @@ def test_preparation_ready_summary_and_automatic_refresh_keep_draft(actors, arti
     expect(a.locator('#new-lobby form')).to_be_visible()
     a.get_by_label('Neue Lobby', exact=True).fill('Ready together')
     a.get_by_role('button', name='+ Lobby erstellen', exact=True).click()
+    a.locator('#session-overview').get_by_role('button', name='Einladungslink erstellen', exact=True).click()
+    invite = a.locator('#lobby-invite-link').input_value()
+    assert '/invite/' in invite
+    a.evaluate("""() => {
+        Object.defineProperty(navigator, 'clipboard', {value:undefined, configurable:true});
+        document.execCommand = command => { window.copiedInvite = document.activeElement.value; return command === 'copy'; };
+    }""")
+    a.get_by_role('button', name='Einladung kopieren', exact=True).click()
+    assert a.evaluate('window.copiedInvite') == invite
     join_lobby(b, 'Ready together')
     a.locator('#add-game').select_option('browser_test_world')
     a.get_by_role('button', name='Übernehmen & bereit melden', exact=True).click()
@@ -309,6 +318,13 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('[data-round-id="1"]')).to_have_count(1)
         expect(a.locator('[data-round-id="1"]')).to_contain_text('Abgeschlossen')
         expect(a.locator('[data-round-id="1"] .round-participants .chip')).to_have_count(0)
+        a.goto('/profile')
+        expect(a.locator('#profile-history')).to_contain_text('Ein gemeinsamer Ort')
+        expect(a.locator('#profile-records')).to_contain_text('Größter Helfer')
+        for width in (390, 1440):
+            a.set_viewport_size(dict(width=width, height=950))
+            assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            a.screenshot(path=str(artifact_dir / f'personal-history-{width}.png'), full_page=True)
 
 
 def test_many_participants_remain_compact_and_only_preparation_shows_readiness(actors, live_server, artifact_dir):

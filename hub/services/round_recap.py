@@ -124,3 +124,50 @@ def presentation(build):
     return dict(players=summary['players'], summary=summary, records=records, sends=len(deliveries),
                 deaths=deaths['total'], highlights=highlights[-8:], race=False)
 
+
+def accessible_builds(user):
+    """Use the same participant/host boundaries as live statistics."""
+    uid = user['id']
+    return db.query("""SELECT b.id,b.session_id,b.status,b.snapshot,b.created_at,b.completed_at,b.stats_json,
+        s.name AS session_name FROM seed_builds b
+        JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
+        AND (? OR s.created_by=? OR EXISTS(
+            SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?)
+            OR EXISTS(SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?))
+        ORDER BY b.id DESC""", (user['is_admin'], uid, uid, uid))
+
+
+def personal_history(user):
+    history, awards = [], {}
+    for build in accessible_builds(user):
+        slots = [slot for slot in db.loads(build['snapshot']).get('slots', [])
+                 if slot.get('player_id') == user['id']]
+        if not slots:
+            continue
+        own = {slot['slot'] for slot in slots}
+        recap = presentation(build)
+        wins = [record for record in recap['records']
+                if any(own.intersection(winners) for winners in record['winners'])]
+        for record in wins:
+            award = awards.setdefault(record['key'], dict(title=record['title'], count=0))
+            award['count'] += 1
+        players = [p for p in recap['players'] if p['name'] in own]
+        confirmation = db.query('SELECT finished_at FROM seed_completions WHERE build_id=? AND user_id=?',
+                                (build['id'], user['id']), one=True)
+        history.append(dict(id=build['id'], session_id=build['session_id'], name=build['session_name'],
+                            created_at=build['created_at'], completed=bool(build['completed_at']),
+                            games=sorted({slot['game_name'] for slot in slots}), records=wins,
+                            finished=bool(confirmation), goals=sum(p['goal'] is True for p in players),
+                            unknown_goals=sum(p['goal'] is None for p in players), slots=len(slots)))
+    return dict(rounds=history[:20], total=len(history),
+                awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])))
+
+
+def group_experience(user):
+    counts = {}
+    for build in accessible_builds(user):
+        for game in {slot['game'] for slot in db.loads(build['snapshot']).get('slots', []) if slot.get('game')}:
+            item = counts.setdefault(game, dict(rounds=0, completed=0))
+            item['rounds'] += 1
+            item['completed'] += bool(build['completed_at'])
+    return counts

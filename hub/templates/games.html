@@ -5,7 +5,7 @@
 <div class="page-head">
   <div><p class="eyebrow">{{ _("Ein Spiel für jeden") }}</p><h1>{{ _("Spielebibliothek") }}</h1><p class="muted">{{ _("Finde dein Spiel und erfahre, was du zum Mitspielen brauchst: Originalspiel, ROM, Emulator, Mod oder Spielclient.") }}</p></div>
   <div class="row"><a href="{{ url_for('import_view') }}" class="btn">{{ _("Vorlage importieren") }}</a>
-  <a href="{{ url_for('community.game_add') }}" class="btn primary">{{ _("+ Spiel hinzufügen") }}</a>
+  <a href="#library-management" class="btn">{{ _("APWorlds & Versionen") }}</a>
   </div>
 </div>
 <p class="status-note">{{ _("„Für Lobby auswählbar“ bedeutet, dass du das Spiel in einer Lobby auswählen und einstellen kannst. Fürs Spielen können noch Originalspiel, ROM, Emulator oder Mods nötig sein. Benötigt die Generierung eine ROM, muss der Host sie vorher auf dem Rechner einrichten, auf dem dieser Hub die Runde generiert.") }}</p>
@@ -30,10 +30,12 @@
       <span class="chip {{ _('ok') if item.installed else 'warn' }}">{{ _(support_states[item.support_state]) }}</span>
       <span class="muted small">{{ _('Hinzugefügt') if item.custom else _('Integriert') }}</span>
     </div>
-    <div class="game-heading"><span class="game-mark" aria-hidden="true">{{ item.name[:2]|upper }}</span><div><h3>{{ item.name }}</h3><span class="muted small">{{ _("Version") }} {{ item.version or _('unbekannt') }}</span></div></div>
+    <div class="game-heading"><span class="game-mark" aria-hidden="true">{{ item.name[:2]|upper }}</span><div><h3>{{ item.name }}</h3></div></div>
     <div class="row genre-tags">{% for tag in item.catalog.genres %}<span class="chip">{{ tag|catalog_label }}</span>{% endfor %}</div>
     <p class="small game-description">{{ item.catalog.description }}</p>
     <p class="small"><strong>{{ _("Zum Spielen:") }}</strong> {{ _(item.catalog.setup_label) }}</p>
+    <p class="small muted">{{ _('Vorlagen: {v0}',v0=item.template_count|localnumber) if item.template_count is not none else _('Vorlagen nach Aktivierung verfügbar') }}{% if item.deathlink_setting %} · {{ _('DeathLink-Einstellung vorhanden') }}{% endif %}</p>
+    {% if item.experience.rounds %}<p class="small">{{ _('In {v0} zugänglichen Runden gewählt · {v1} abgeschlossen',v0=item.experience.rounds|localnumber,v1=item.experience.completed|localnumber) }}</p>{% endif %}
     {% if item.installed %}{% with check_slug=item.slug %}{% include "check_preview.html" %}{% endwith %}{% endif %}
     {% if item.catalog.host_rom %}<p class="status-note warn small"><strong>{{ _("Für den Host:") }}</strong> {{ _("Original-ROM vor der Generierung auf dem Generator-Rechner einrichten.") }}</p>{% endif %}
     <p class="muted small" style="margin:8px 0">
@@ -45,8 +47,17 @@
         <span class="muted small">{% if item.active %}{{ _("Die APWorld ist aktiviert. Das Einlesen läuft automatisch; bei Fehlern das Admin-Protokoll prüfen.") }}{% else %}{{ _("Eine gespeicherte Version aktivieren, um die Spieloptionen automatisch einzulesen.") }}{% endif %}</span>
       {% endif %}
     </div>
-    {% if item.versions %}
-    <details style="margin-top:12px"><summary class="small">{{ _("Gespeicherte APWorld-Versionen (") }}{{ item.versions|length }})</summary>
+
+    </div>
+  </article>
+  {% endfor %}
+</div>
+<div class="panel empty-state" id="library-empty" {% if rows %}hidden{% endif %}><h3>{{ _("Keine passenden Spiele gefunden") }}</h3><p>{{ _("Versuche einen anderen Suchbegriff oder setze die Filter zurück. Du kannst auch ein weiteres Spiel hinzufügen.") }}</p><a class="btn" href="{{ url_for('games') }}" data-filter-reset>{{ _("Alle Spiele anzeigen") }}</a></div>
+<details class="panel" id="library-management"><summary>{{ _("APWorlds & Versionen") }}</summary>
+  <p class="small muted">{{ _('Technische Verwaltung: APWorlds hinzufügen, aktivieren oder archivierte Versionen herunterladen. Die Spielauswahl erfolgt oben oder in deiner Lobby.') }}</p>
+  <p><a href="{{ url_for('community.game_add') }}" class="btn primary">{{ _("+ Spiel hinzufügen") }}</a></p>
+  {% for item in library %}    {% if item.versions %}
+    <details data-world-module="{{ item.slug }}" style="margin-top:12px"><summary class="small">{{ item.name }} · {{ _("Gespeicherte APWorld-Versionen (") }}{{ item.versions|length }})</summary>
       {% for version in item.versions %}
       <div class="row" style="margin-top:8px">
         <code>{{ version.version or _('Unbekannt') }}</code>
@@ -65,11 +76,7 @@
       </div>
       {% endfor %}
     </details>
-    {% endif %}
-    </div>
-  </article>
-  {% endfor %}
-</div>
-<div class="panel empty-state" id="library-empty" {% if rows %}hidden{% endif %}><h3>{{ _("Keine passenden Spiele gefunden") }}</h3><p>{{ _("Versuche einen anderen Suchbegriff oder setze die Filter zurück. Du kannst auch ein weiteres Spiel hinzufügen.") }}</p><a class="btn" href="{{ url_for('games') }}" data-filter-reset>{{ _("Alle Spiele anzeigen") }}</a></div>
+    {% endif %}{% endfor %}
+</details>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static',filename='check_preview.js') }}" defer></script>{% endblock %}
