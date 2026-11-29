@@ -49,6 +49,19 @@ class ProfileHistoryTests(unittest.TestCase):
             self.assertEqual(experience['personal_last'], self.bid)
             self.assertEqual(experience['played'], 1)
 
+    def test_wrong_tracker_room_cannot_mark_frozen_games_as_played(self):
+        self.prepare()
+        with self.app.app_context():
+            user = db.query('SELECT * FROM users WHERE id=1', one=True)
+            lid = db.execute("INSERT INTO live_rooms(build_id,room_id,created_at,room_json) VALUES (?,'wrong',1,?)",
+                             (self.bid, db.dumps(dict(players=[['Other', 'Different Game']]))))
+            db.execute("INSERT INTO live_snapshots(live_id,observed_at,source_at,payload) VALUES (?,1,1,?)",
+                       (lid, db.dumps(dict(checks=1))))
+            self.assertEqual(round_recap.group_experience(user)['test_world']['played'], 0)
+            db.execute('UPDATE live_rooms SET room_json=? WHERE id=?',
+                       (db.dumps(dict(players=[['Host', 'Test World'], ['Friend', 'Test World']])), lid))
+            self.assertEqual(round_recap.group_experience(user)['test_world']['played'], 1)
+
     def test_completed_recap_cache_reuses_history_and_invalidates_new_evidence(self):
         self.prepare()
         with self.app.app_context():

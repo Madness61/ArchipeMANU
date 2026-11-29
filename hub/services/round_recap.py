@@ -178,10 +178,8 @@ def accessible_builds(user):
     uid = user['id']
     return db.query("""SELECT b.id,b.session_id,b.status,b.snapshot,b.created_at,b.completed_at,b.stats_json,
         s.name AS session_name,
-        (EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
-                AND e.kind='items' AND json_extract(e.payload,'$.type')='item')
-         OR EXISTS(SELECT 1 FROM live_snapshots p JOIN live_rooms l ON l.id=p.live_id
-                   WHERE l.build_id=b.id AND json_extract(p.payload,'$.checks')>0)) AS observed_play
+        EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
+                AND e.kind='items' AND json_extract(e.payload,'$.type')='item') AS observed_play
         FROM seed_builds b
         JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
         AND (? OR s.created_by=? OR EXISTS(
@@ -223,6 +221,12 @@ def group_experience(user):
     for build in accessible_builds(user):
         slots = db.loads(build['snapshot']).get('slots', [])
         played = bool(build['completed_at'] or build['observed_play'])
+        if not played:
+            for room in db.query('SELECT id,room_json FROM live_rooms WHERE build_id=?', (build['id'],)):
+                if live_store.seed_matches(db.loads(room['room_json']), slots) and db.query(
+                        "SELECT 1 FROM live_snapshots WHERE live_id=? AND json_extract(payload,'$.checks')>0 LIMIT 1", (room['id'],), one=True):
+                    played = True
+                    break
         for game in {slot['game'] for slot in slots if slot.get('game')}:
             item = counts.setdefault(game, dict(rounds=0, completed=0, played=0, personal_last=0))
             item['rounds'] += 1
