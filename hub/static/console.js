@@ -56,6 +56,28 @@
   const search = document.getElementById('console-search');
   const older = document.getElementById('console-older');
   const archived = root.dataset.archived === '1';
+  const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base;
+  const notice = document.getElementById('console-new');
+  const notifications = document.getElementById('console-notifications');
+  let unseen = 0, deathCursor = 0, deathFirst = 0, searchTimer;
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
+    if ([...kind.options].some(option => option.value === saved.kind)) kind.value = saved.kind;
+    if (search && typeof saved.query === 'string') search.value = saved.query;
+    if (notifications) notifications.checked = saved.notifications === true && window.Notification?.permission === 'granted';
+  } catch {}
+  function savePreferences() {
+    try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', notifications: notifications?.checked || false})); } catch {}
+  }
+  notifications?.addEventListener('change', async () => {
+    if (notifications.checked) {
+      try { notifications.checked = !!window.Notification && await Notification.requestPermission() === 'granted'; }
+      catch { notifications.checked = false; }
+    }
+    savePreferences();
+  });
+  log.addEventListener('scroll', () => { if (nearBottom()) { unseen = 0; notice.hidden = true; } });
+  notice?.addEventListener('click', () => { log.scrollTop = log.scrollHeight; unseen = 0; notice.hidden = true; });
   const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < (compact ? 40 : 90);
   if (compact) {
     let following = true;
@@ -102,6 +124,7 @@
   function identify(values=[]){
     const signature=JSON.stringify(values);if(signature===playerSignature)return;playerSignature=signature;
     players=new Map(values.map(p=>[p.slot,p]));
+    window.HUB_UI.setPlayerColors(values);
     values.forEach(paintSlotColor);
     slotColorChoices.forEach(syncSlotColorChoice);
     const names=[...players.keys()].sort((a,b)=>b.length-a.length).map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -182,12 +205,21 @@
     return data;
   }
   function append(entries, prepend=false, live=false) {
+    if (!entries.length) return;
+    let added = 0;
     const fragment = document.createDocumentFragment();
     entries.forEach(entry => {
       if (ids.has(entry.id)) return;
       ids.add(entry.id);
+      added++;
       const line = document.createElement('div');
       line.className = 'console-line console-' + entry.kind;
+      line.dataset.at = entry.at;
+      if (entry.flags & 1) line.classList.add('console-progression');
+      if (entry.packet_type === 'Goal') line.classList.add('console-goal');
+      if (live && entry.source === 'live' && entry.for_me && notifications?.checked && window.Notification?.permission === 'granted') {
+        try { new Notification(window.HUB_I18N.t('Neues Item für dich'), {body: entry.text, tag: root.dataset.base + ':' + entry.id}); } catch {}
+      }
       if (entry.hint_key && entry.visibility === 'personal') line.dataset.privateHint = entry.hint_key;
       if (entry.hint_key && entry.visibility === 'team') {
         log.querySelectorAll(`[data-private-hint="${CSS.escape(entry.hint_key)}"]`).forEach(node => node.remove());
@@ -203,7 +235,19 @@
       const text = document.createElement('span');
       if(entry.delivery){
         const route=document.createElement('span');route.className='console-item-route';
-        const sender=playerNode(entry.delivery.sender.name),recipient=playerNode(entry.delivery.recipient.name),item=document.createElement('strong');
+        const sender=playerNode(entry.delivery.sender.name),recipient=playerNode(entry.delivery.recipient.name),item=document.createElement('button');
+        item.type='button';
+        item.addEventListener('click', () => {
+          const query=document.getElementById('live-item-query');
+          if (query) {
+            query.value=entry.delivery.item;
+            query.dispatchEvent(new Event('input', {bubbles:true}));
+            document.getElementById('live-item-search').requestSubmit();
+            document.getElementById('live-item-finder').scrollIntoView({block:'nearest'});
+          } else {
+            window.open(root.dataset.round + '?item_search=' + encodeURIComponent(entry.delivery.item) + '#play', '_blank', 'noopener');
+          }
+        });
         item.textContent=entry.delivery.item;item.className='console-item-name';
         route.append(sender,document.createTextNode(' → '),recipient,document.createTextNode(': '),item);
         const place=document.createElement('small');place.className='console-item-place';place.textContent=entry.delivery.location.name+' · '+entry.delivery.sender.game;
@@ -223,16 +267,23 @@
         const privateLabel=document.createElement('small');privateLabel.className='console-private-label';privateLabel.textContent=window.HUB_I18N.t('Nur für dich')+(entry.actor?' · '+entry.actor.slot:'');text.append(privateLabel);
       }
       line.append(stamp,text);
-      if(search)line.hidden = !line.dataset.text.includes(search.value.toLocaleLowerCase(window.HUB_I18N.locale));
       fragment.append(line);
     });
+    if (!added) return;
     const previousHeight = log.scrollHeight;
     const previousTop = log.scrollTop;
     const atBottom = nearBottom();
     if (prepend) log.prepend(fragment); else log.append(fragment);
+    [...log.querySelectorAll('.console-line')].sort((a,b) => Number(a.dataset.at)-Number(b.dataset.at)).forEach(line => log.append(line));
     empty.hidden = ids.size > 0;
     if (prepend) log.scrollTop = previousTop + log.scrollHeight - previousHeight;
     else if (atBottom) log.scrollTop = log.scrollHeight;
+    else if (live && added) {
+      unseen += added;
+      notice.hidden = false;
+      notice.textContent = unseen === 1 ? window.HUB_I18N.t('1 neues Ereignis')
+        : window.HUB_I18N.t('{v0} neue Ereignisse', {v0: unseen.toLocaleString(window.HUB_I18N.locale)});
+    }
   }
   async function load(previous=false) {
     if (fetching || authLost) return;
@@ -240,7 +291,8 @@
     fetching = true;
     try {
       const position = previous && first ? '&before=' + first : cursor ? '&after=' + cursor : '';
-      const data = await api('/data?kind=' + encodeURIComponent(kind.value) + position);
+      const deathPosition = previous && deathFirst ? '&death_before=' + deathFirst : deathCursor ? '&death_after=' + deathCursor : '';
+      const data = await api('/data?kind=' + encodeURIComponent(kind.value) + position + deathPosition + '&q=' + encodeURIComponent(search?.value.trim() || ''));
       if (requestGeneration !== generation || authLost) return;
       if (compact && String(data.viewer_id) !== root.dataset.user) {
         revokePopout();
@@ -278,6 +330,7 @@
         });
       }
       if (changedCatalog) {
+        deathCursor=deathFirst=unseen=0; notice.hidden=true;
         cursor=0;first=0;ids.clear();archiveLoaded=false;historyLoaded=false;
         log.querySelectorAll('.console-line').forEach(line=>line.remove());
         empty.hidden=false;return;
@@ -297,13 +350,17 @@
         ? 'ok' : showLaunch && launch.state==='error' || ['error','action_required'].includes(shared.state) ? 'err' : '');
       document.dispatchEvent(new CustomEvent('hub:console-state',{detail:data}));
       fail(archived ? '' : showLaunch ? launch.error || '' : retrying(shared) ? '' : shared.error || '');
-      append(data.events,previous,historyLoaded && !previous);
+      append([...data.events, ...(data.deathlinks || []).map(entry => ({...entry, id: 'deathlink:' + entry.id}))],previous,historyLoaded && !previous);
+      if (data.deathlinks?.length) {
+        deathFirst = deathFirst ? Math.min(deathFirst, data.deathlinks[0].id) : data.deathlinks[0].id;
+        if (!previous) deathCursor = data.deathlink_cursor;
+      }
       historyLoaded = true;
       if (data.events.length) {
         first = first ? Math.min(first,data.events[0].id) : data.events[0].id;
         if (!previous) cursor = data.cursor;
       }
-      if (previous || !position) older.disabled = data.events.length < 100;
+      if (previous || !position) older.disabled = data.events.length < 100 && (data.deathlinks?.length || 0) < 100;
       if (archived) archiveLoaded = true;
     } catch (e) { if (requestGeneration === generation) fail(e.message); }
     finally { fetching = false; }
@@ -323,6 +380,7 @@
       const {color} = await api('/slot-color', values);
       const player = players.get(slot);
       player.color = color;
+      window.HUB_UI.setPlayerColors([...players.values()]);
       paintSlotColor(player);
       slotColorStatus.textContent = window.HUB_I18N.t('Gespeichert.');
       slotColorStatus.classList.remove('err');
@@ -350,22 +408,51 @@
     const original=values.get('text');
     const submit=form.querySelector('[type=submit]');if(submit)submit.disabled=true;
     const showError=text=>{commandError.textContent=text;commandError.hidden=!text;};
-    try{if(await post('/command',values,showError)){if(form.elements.namedItem('text').value===original){form.elements.namedItem('text').value='';try{sessionStorage.removeItem(draftKey);}catch{}}}}
+    try {
+      if (await post('/command',values,showError)) {
+        if (/^[!/]/.test(original) && !/^\/connect\b/i.test(original)) {
+          if (commands.at(-1) !== original) commands.push(original);
+          commands = commands.slice(-50); historyPosition = commands.length;
+          try { sessionStorage.setItem(historyKey, JSON.stringify(commands)); } catch {}
+        }
+        if (form.elements.namedItem('text').value === original) {
+          form.elements.namedItem('text').value='';
+          try { sessionStorage.removeItem(draftKey); } catch {}
+        }
+      }
+    }
     finally{sending=false;if(submit)submit.disabled=!lastData?.server||startingRoom(lastData);}
   });
   kind.addEventListener('change',() => {
+    deathCursor=deathFirst=unseen=0; notice.hidden=true; savePreferences();
     generation++; cursor=0; first=0; ids.clear(); archiveLoaded=false; historyLoaded=false;
     log.querySelectorAll('.console-line').forEach(line => line.remove());
     empty.hidden=false;
     load();
   });
-  search?.addEventListener('input',() => log.querySelectorAll('.console-line').forEach(line => {
-    line.hidden=!line.dataset.text.includes(search.value.toLocaleLowerCase(window.HUB_I18N.locale));
-  }));
+  search?.addEventListener('input',() => {
+    generation++;
+    clearTimeout(searchTimer);
+    searchTimer=setTimeout(() => kind.dispatchEvent(new Event('change')), 300);
+  });
   older.addEventListener('click',() => load(true));
   // Commands are inserted into the composer. Selection never sends a request.
   const composer=document.getElementById('console-message'),menu=document.getElementById('console-command-menu'),toggle=document.getElementById('console-command-toggle');
   const draftKey='hub.console.draft.v1:'+root.dataset.user+':'+root.dataset.base+(compact?':popout':'');
+  const historyKey = draftKey + ':commands';
+  let commands = [], historyPosition = 0, commandDraft = '';
+  try { commands = JSON.parse(sessionStorage.getItem(historyKey) || '[]').filter(value => typeof value === 'string').slice(-50); } catch {}
+  historyPosition = commands.length;
+  composer?.addEventListener('keydown', event => {
+    if (!['ArrowUp','ArrowDown'].includes(event.key) || !commands.length || !menu?.hidden) return;
+    if (event.key === 'ArrowUp' && composer.selectionStart !== 0 && historyPosition === commands.length) return;
+    event.preventDefault();
+    if (historyPosition === commands.length) commandDraft = composer.value;
+    historyPosition = Math.max(0, Math.min(commands.length, historyPosition + (event.key === 'ArrowUp' ? -1 : 1)));
+    composer.value = commands[historyPosition] ?? commandDraft;
+    composer.dispatchEvent(new Event('input', {bubbles:true}));
+    showCommands(false);
+  });
   if(composer){try{if(!composer.value)composer.value=sessionStorage.getItem(draftKey)||'';}catch{}composer.addEventListener('input',()=>{try{sessionStorage.setItem(draftKey,composer.value);}catch{}});}
   const choices=menu?[...menu.querySelectorAll('[data-insert-command]')]:[];
   const showCommands=open=>{if(!menu)return;menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));};

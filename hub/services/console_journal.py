@@ -106,6 +106,26 @@ def set_slot_color(build_id, slot, color):
                       ON CONFLICT(build_id,slot) DO UPDATE SET color=excluded.color""", (build_id, slot, color))
 
 
+def display_payload(payload, packages):
+    text = render_payload(payload, packages)
+    if payload.get('origin') != 'hub':
+        return text
+    if payload.get('type') == 'help':
+        return '\n'.join(command + ' – ' + i18n.t(description) for command, description in COMMANDS)
+    if 'values' in payload:
+        values = dict(payload['values'])
+        for name in payload.get('number_values', []):
+            values[name] = i18n.format_number(values[name])
+        text = i18n.t(payload['text'], **values)
+        if payload.get('lines'):
+            text += '\n' + '\n'.join(payload['lines'])
+        if payload.get('truncated'):
+            text += '\n' + i18n.t('Bitte mit einem Filter eingrenzen.')
+        return text
+    first, separator, rest = text.partition('\n')
+    return i18n.t(first) + (separator + rest if separator else '')
+
+
 def identities(build_id):
     conn = db.get()
     build = conn.execute('SELECT snapshot FROM seed_builds WHERE id=?',(build_id,)).fetchone()
@@ -122,13 +142,14 @@ def identities(build_id):
             for index,slot in enumerate(db.loads(build['snapshot']).get('slots',[]))]
 
 
-def events(build_id, user_id, after=0, kind="all", before=0, *, players=None):
+def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query=''):
     conn = db.get()
     args = [build_id, user_id]
     scope = "build_id=? AND (user_id IS NULL OR user_id=?)"
     endpoint = conn.execute("SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,)).fetchone()
-    scope += " AND (hosted_id IS NULL OR hosted_id=?)"
-    args.append(endpoint["id"] if endpoint else -1)
+    if not query:
+        scope += " AND (hosted_id IS NULL OR hosted_id=?)"
+        args.append(endpoint["id"] if endpoint else -1)
     scope += """ AND (user_id IS NULL OR NOT EXISTS (
         SELECT 1 FROM console_events AS shared WHERE shared.build_id=console_events.build_id
         AND shared.event_key=json_extract(console_events.payload,'$.hint_key') AND shared.user_id IS NULL))"""
@@ -149,6 +170,11 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None):
     elif kind != "all":
         scope += " AND kind=?"
         args.append(kind)
+    if query:
+        packages = catalog(conn, build_id)
+        conn.create_function('console_search', 1, lambda raw: display_payload(db.loads(raw), packages).casefold())
+        scope += ' AND instr(console_search(payload),?)>0'
+        args.append(query.casefold())
     if after:
         rows = conn.execute(f"SELECT * FROM console_events WHERE {scope} AND id>? ORDER BY id LIMIT 100", (*args, after)).fetchall()
     elif before:
@@ -161,22 +187,7 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None):
     result = []
     for row in rows:
         payload = db.loads(row["payload"])
-        text=render_payload(payload,packages)
-        if payload.get('origin')=='hub':
-            if payload.get('type')=='help':
-                text='\n'.join(command+' – '+i18n.t(description) for command,description in COMMANDS)
-            elif 'values' in payload:
-                values=dict(payload['values'])
-                for name in payload.get('number_values',[]):
-                    values[name]=i18n.format_number(values[name])
-                text=i18n.t(payload['text'],**values)
-                if payload.get('lines'):
-                    text+='\n'+'\n'.join(payload['lines'])
-                if payload.get('truncated'):
-                    text+='\n'+i18n.t('Bitte mit einem Filter eingrenzen.')
-            else:
-                first,separator,rest=text.partition('\n')
-                text=i18n.t(first)+(separator+rest if separator else '')
+        text=display_payload(payload,packages)
         entry = dict(id=row["id"], kind=row["kind"], at=row["observed_at"], text=text,
                      visibility="team" if row["user_id"] is None else "personal")
         if payload.get('connection_role') == 'reader':
@@ -199,6 +210,7 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None):
         if payload.get('hint_key'):
             entry['hint_key'] = payload['hint_key']
         if payload.get("type") == "item":
+            entry['flags'] = payload.get('flags')
             entry['source'] = payload.get('source', 'live')
             entry['receipt_index'] = payload.get('receipt_index')
             entry['for_me'],entry['from_me']=payload['recipient'] in own,payload['sender'] in own
@@ -208,3 +220,25 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None):
                 location=dict(id=payload["location_id"],name=named(packages,payload["sender_game"],"locations",payload["location_id"])))
         result.append(entry)
     return result
+
+
+def deathlink_messages(build_id, after=0, before=0, query=''):
+    """Read the existing DeathLink journal; never create a second event record."""
+    scope, args = 'build_id=?', [build_id]
+    conn = db.get()
+    if query:
+        conn.create_function('console_casefold', 1, lambda value: (value or '').casefold())
+        scope += " AND instr(console_casefold('DeathLink ' || source || ' ' || COALESCE(slot,'') || ' ' || COALESCE(cause,'')),?)>0"
+        args.append(query.casefold())
+    if after:
+        scope += ' AND id>?'
+        args.append(after)
+    elif before:
+        scope += ' AND id<?'
+        args.append(before)
+    rows = conn.execute(f"SELECT * FROM deathlink_events WHERE {scope} ORDER BY id {'ASC' if after else 'DESC'} LIMIT 100", args).fetchall()
+    if not after:
+        rows = list(reversed(rows))
+    return [dict(id=row['id'], kind='deathlinks', at=row['observed_at'],
+                 text='DeathLink · ' + (row['slot'] or row['source']) + (': ' + row['cause'] if row['cause'] else ''),
+                 visibility='team', player=row['slot'], death_time=row['death_time']) for row in rows]

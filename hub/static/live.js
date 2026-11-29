@@ -324,6 +324,7 @@
     rankings("live-help-ranking", data.players.map((p, i) => ({ name: p.name, value: p.sent_to_others, color: window.HUB_UI.playerColor(p.name) })));
   }
   function render(payload) {
+    if (payload.player_colors) window.HUB_UI.setPlayerColors(payload.player_colors);
     if (state && state.connection_id !== payload.connection_id) {
       ["checks", "progress", "players", "received", "goals", "games"].forEach(id => {
         kpi(id, "—"); set("kpi-" + id + "-detail", window.HUB_I18N.t("Warte auf den neuen Raum."));

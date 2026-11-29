@@ -3,7 +3,7 @@ from playwright.sync_api import expect
 
 from .fake_ap import FakeAP
 from .fixtures import GAME
-from .test_players import register, upload_world, create_lobby, join_lobby, select_game, mark_ready, generated
+from .test_players import register, upload_world, create_lobby, join_lobby, select_game, mark_ready, generated, area
 from .test_preferences import set_preference
 
 
@@ -19,6 +19,8 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         host.get_by_label('Port',exact=True).fill(str(server.port))
         host.get_by_role('button',name='Verbindung speichern',exact=True).click()
         expect(a.locator('#console-log')).to_contain_text('Progression Key',timeout=20000)
+        round_url = a.url
+        expect(a.locator('#console-notifications')).not_to_be_checked()
         a.get_by_role('link',name='Erweiterte Statistiken öffnen',exact=True).click()
         expect(a.locator('#deathlink-total')).to_have_text('0')
         expect(a.locator('#deathlink-history')).to_contain_text('Noch keine DeathLinks beobachtet')
@@ -47,3 +49,23 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
                     assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                     a.screenshot(path=str(artifact_dir/f'deathlink-{language}-{theme}-{width}.png'),full_page=True)
         assert not any(p['cmd']=='Bounce' for p in server.packets)
+        set_preference(a, 'language', 'de')
+        a.goto(round_url.split('#')[0] + '#play')
+        expect(a.locator('#console-log')).to_contain_text('DeathLink', timeout=15000)
+        a.locator('#console-kind').select_option('deathlinks')
+        expect(a.locator('.console-deathlinks')).to_have_count(2)
+        expect(a.locator('#console-log img')).to_have_count(0)
+        a.locator('#console-search').fill('Bob fell')
+        expect(a.locator('.console-deathlinks')).to_have_count(1)
+        a.reload()
+        expect(a.locator('#console-kind')).to_have_value('deathlinks')
+        expect(a.locator('#console-search')).to_have_value('Bob fell')
+        expect(a.locator('.console-deathlinks')).to_have_count(1)
+        popout = a.locator('#ap-console').get_attribute('data-base') + '?popout=1'
+        b.goto(popout)
+        b.locator('#console-kind').select_option('deathlinks')
+        expect(b.locator('.console-deathlinks')).to_have_count(2)
+        for page in (a, b):
+            page.set_viewport_size(dict(width=390, height=950))
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            page.screenshot(path=str(artifact_dir / ('console-deathlinks-' + ('main' if page == a else 'popout') + '.png')), full_page=True)

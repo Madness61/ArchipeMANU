@@ -109,8 +109,13 @@
     if (player) selectPlayer(player);
   });
   choices.forEach(choice => choice.style.setProperty('--player', window.HUB_UI.playerColor(choice.dataset.roundPlayer)));
+  document.addEventListener('hub:player-colors', () => {
+    choices.forEach(choice => choice.style.setProperty('--player', window.HUB_UI.playerColor(choice.dataset.roundPlayer)));
+    renderPlayer();
+  });
 
   function render(data) {
+    if (data.player_colors) window.HUB_UI.setPlayerColors(data.player_colors);
     if (launch) {
       const text = window.HUB_UI.roomStartLabel(data.room_start);
       launch.hidden = !text;

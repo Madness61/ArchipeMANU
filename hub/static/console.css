@@ -72,3 +72,12 @@
 .console-popout .console-command button{min-height:34px;padding:5px 8px}
 .console-popout #console-command-help{margin:6px 0;font-size:11px}
 .console-popout .console-command-menu{max-height:120px}
+/* Observed events retain their source and remain readable in both themes. */
+.console-line.console-deathlinks { border-inline-start: 3px solid var(--err); background: color-mix(in srgb, var(--err) 8%, transparent); }
+.console-line.console-goal { border-inline-start: 3px solid var(--ok); font-weight: 600; }
+.console-line.console-progression { border-inline-start: 3px solid var(--accent); }
+.console-item-name { font: inherit; color: var(--accent); padding: 0; border: 0; background: transparent; text-align: start; text-decoration: underline; cursor: pointer; }
+#console-new { position: sticky; bottom: 0; }
+.console-filters label:has(#console-notifications) { flex-basis: 100%; flex-direction: row; align-items: center; }
+.console-workspace .console-filters input[type=checkbox] { width: auto; min-height: 0; }
+.console-popout .console-item-name { min-height: 0; padding: 0; }

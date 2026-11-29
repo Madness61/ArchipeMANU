@@ -2270,5 +2270,13 @@
   "round_ux_002": "Set up server",
   "round_ux_004": "Change game & settings",
   "round_ux_005": "Apply & ready up",
-  "round_ux_006": "The seed is ready. The host now sets up the server connection."
+  "round_ux_006": "The seed is ready. The host now sets up the server connection.",
+  "console_ux_001": "DeathLinks",
+  "console_ux_002": "Search the entire saved history",
+  "console_ux_003": "Notify me of new items for me (optional)",
+  "console_ux_004": "New item for you",
+  "console_ux_005": "{v0} new events",
+  "console_ux_006": "Not yet found",
+  "console_ux_007": "1 new event",
+  "console_ux_008": "The background reader connection does not confirm that a game client is connected."
 }
