@@ -4,7 +4,7 @@
   {% if build.completed_at %}<div class="row spread"><h2 class="recap-title">{{ room.name if room is defined else s.name }}</h2><button type="button" class="small" data-recap-export>{{ _('Als PNG speichern') }}</button></div><p class="small muted">{{ _('Rundenrückblick') }} · {{ _('Seed #') }}{{ build.id }}</p>
   {% else %}<h2>{{ _('Rundenrekorde') }}</h2>{% endif %}
   {% if not build.completed_at %}<p class="small muted">{{ _('Vorläufige Rekorde · werden automatisch aktualisiert.') }}</p>{% endif %}
-  {% if recap.history_notice %}<p class="status-note warn">{{ _('Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.') }}</p>{% endif %}
+  {% if recap.history_notice %}<p class="status-note warn" data-recap-history-notice>{{ _('Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.') }}</p>{% endif %}
   <p><a class="small" href="{{ url_for('live.dashboard',sid=room.id if room is defined else s.id,build_id=build.id,_anchor='live-deathlinks') }}">{{ _('DeathLink-Rangliste & Verlauf') }}</a></p>
 
   {% if build.completed_at %}

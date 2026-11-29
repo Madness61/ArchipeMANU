@@ -2372,5 +2372,6 @@
   "ux_game_selection_notes": "Hinweise zur Spielauswahl",
   "ux_png_title": "Rundenrückblick · ArchipeMANU",
   "ux_saved_journal": "Gespeichertes Nachrichtenprotokoll",
-  "ux_recording_sources": "Datenquellen und Aufzeichnungslücken"
+  "ux_recording_sources": "Datenquellen und Aufzeichnungslücken",
+  "ux_deathlink_multiple_segments": "Die DeathLink-Zählung umfasst mehrere Aufzeichnungsabschnitte dieses Seeds."
 }

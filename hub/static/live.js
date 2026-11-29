@@ -330,12 +330,12 @@
   }
   function render(payload) {
     if (payload.recap_version) recapVersion = payload.recap_version;
-    document.dispatchEvent(new CustomEvent('hub:live-statistics', {detail:payload}));
     if (payload.recap_html) {
       const recap = new DOMParser().parseFromString(payload.recap_html, 'text/html').getElementById('round-recap');
       if (recap) $('round-recap')?.replaceWith(recap);
     }
     if (payload.player_colors) window.HUB_UI.setPlayerColors(payload.player_colors);
+    document.dispatchEvent(new CustomEvent('hub:live-statistics', {detail:payload}));
     if (payload.state === 'not_linked') { state = payload; return; }
     if (state && state.connection_id !== payload.connection_id) {
       ["checks", "progress", "players", "received", "goals", "games"].forEach(id => {

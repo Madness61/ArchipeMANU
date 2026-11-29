@@ -17,6 +17,9 @@
       : t("DeathLink-Aufzeichnung derzeit nicht verbunden. Während dieser Zeit können Ereignisse fehlen.");
     $("deathlink-status").textContent = status + (data.since ? " " + t("Aufzeichnung seit {v0}.", {v0:date(data.since)}) : "")
       + (data.invalid_events ? " " + t("Ungültige DeathLink-Pakete wurden verworfen: {v0}.", {v0:count(data.invalid_events)}) : "");
+    if (document.querySelector('[data-recap-history-notice]')) {
+      $("deathlink-status").textContent += ' ' + t('Die DeathLink-Zählung umfasst mehrere Aufzeichnungsabschnitte dieses Seeds.');
+    }
     if (data.players) window.HUB_UI.setPlayerColors(data.players);
     $("deathlink-ranking").replaceChildren(...(data.players || data.ranking).map(row => {
       const li = node("li", ""), label = node("div", ""); label.className = "ranking-label";
