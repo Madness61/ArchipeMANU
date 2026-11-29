@@ -1,7 +1,9 @@
 """Shared retrospective from existing, attributed observations. No new event store."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, OrderedDict
+from copy import deepcopy
 import hashlib
 import time
+from flask import current_app
 
 from hub import config, db, live_store
 from hub.services import deathlinks, item_finder
@@ -27,6 +29,24 @@ def revision(build):
 
 
 def presentation(build, death_data=None):
+    if not build['completed_at']:
+        return _presentation(build, death_data)
+    cache = current_app.extensions.setdefault('round_recap_cache', OrderedDict())
+    key = (str(config.DB_PATH), build['id'])
+    version = revision(build)
+    cached = cache.get(key)
+    if cached and cached[0] == version:
+        cache.move_to_end(key)
+        return deepcopy(cached[1])
+    result = _presentation(build, death_data)
+    cache[key] = (version, deepcopy(result))
+    cache.move_to_end(key)
+    while len(cache) > 256:
+        cache.popitem(last=False)
+    return result
+
+
+def _presentation(build, death_data=None):
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     names = {slot['slot'] for slot in slots}

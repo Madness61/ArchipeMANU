@@ -49,6 +49,32 @@ class ProfileHistoryTests(unittest.TestCase):
             self.assertEqual(experience['personal_last'], self.bid)
             self.assertEqual(experience['played'], 1)
 
+    def test_completed_recap_cache_reuses_history_and_invalidates_new_evidence(self):
+        self.prepare()
+        with self.app.app_context():
+            db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
+            build = self.build()
+            with patch.object(round_recap, '_presentation', wraps=round_recap._presentation) as compute:
+                first = round_recap.presentation(build)
+                first['players'].clear()
+                self.assertEqual(len(round_recap.presentation(build)['players']), 2)
+                self.assertEqual(compute.call_count, 1)
+                self.event(dict(type='item', sender='Host', recipient='Friend', location_id=1,
+                                item_id=1, flags=1, sender_game='Test World', recipient_game='Test World'), kind='items')
+                self.assertEqual(round_recap.presentation(build)['sends'], 1)
+                self.assertEqual(compute.call_count, 2)
+
+    def test_race_recap_exposes_export_without_item_or_deathlink_totals(self):
+        self.prepare()
+        with self.app.app_context():
+            db.execute("UPDATE seed_builds SET snapshot=?,completed_at='2026-11-29T12:00:00+00:00' WHERE id=?",
+                       (db.dumps(dict(slots=self.slots, race=True)), self.bid))
+        page = self.client.get(f'/sessions/1?build={self.bid}').text
+        self.assertIn('data-recap-export', page)
+        self.assertEqual(page.count('data-recap-metric'), 2)
+        self.assertNotIn('data-record="deathlinks"', page)
+        self.assertNotIn('id="ap-console"', page)
+
     def test_history_keeps_frozen_game_and_own_observed_records(self):
         self.prepare()
         with self.app.app_context():
