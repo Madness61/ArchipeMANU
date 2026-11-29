@@ -137,6 +137,7 @@ class RoundRecapTests(unittest.TestCase):
         self.post('/login', {'username': 'Outsider'}, client=outsider)
         with self.app.app_context():
             db.execute('UPDATE sessions SET locked=0 WHERE id=1')
+            db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
         page = outsider.get(f'/sessions/1?build={self.bid}')
         self.assertEqual(page.status_code, 200)
         self.assertNotIn('id="round-recap"', page.text)
