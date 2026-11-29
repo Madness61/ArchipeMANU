@@ -30,6 +30,7 @@ def test_preparation_ready_summary_and_automatic_refresh_keep_draft(actors, arti
     b.get_by_role('button', name='Übernehmen & bereit melden', exact=True).click()
     expect(a.locator('#round-participants')).to_contain_text('Bob', timeout=15000)
     expect(a.locator('#round-participants .chip.ok')).to_have_count(2, timeout=15000)
+    expect(a.locator('#round-readiness')).to_contain_text('2 / 2')
     expect(a.locator('#select-game')).to_have_attribute('data-dirty', '1')
     expect(a.locator('#add-game')).to_have_value('browser_test_world')
     for width in (390, 1440):

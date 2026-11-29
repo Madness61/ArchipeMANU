@@ -143,7 +143,8 @@ def start(room):
     if result["errors"]:
         return session_view(room["id"], selection=result), 400
     _save(state, {}, ready=action == 'ready')
-    flash("Die Werte aus deiner Auswahl sind gespeichert, ohne die YAML zu öffnen. Melde dich jetzt bei deiner Teilnahme bereit.", "info")
+    flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'ready' else
+          "Die Werte aus deiner Auswahl sind gespeichert, ohne die YAML zu öffnen. Melde dich jetzt bei deiner Teilnahme bereit.", "info")
     return redirect(url_for("session_view", sid=room["id"], _anchor="own-readiness"))
 
 
@@ -197,7 +198,8 @@ def submit(sid):
     result = _render(state, schema, errors)
     if not result["errors"] and action in ("apply", "apply_ready"):
         _save(state, updated, ready=action == 'apply_ready')
-        flash("Dein Spiel und deine Einstellungen sind gespeichert. Klicke jetzt bei deiner Teilnahme auf „Bereit“.", "info")
+        flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'apply_ready' else
+              "Dein Spiel und deine Einstellungen sind gespeichert. Klicke jetzt bei deiner Teilnahme auf „Bereit“.", "info")
         return redirect(url_for("session_view", sid=sid))
     if not result["errors"] and action == "download":
         return send_file(io.BytesIO(result["yaml_preview"].encode("utf-8")), as_attachment=True,
