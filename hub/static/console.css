@@ -81,3 +81,26 @@
 .console-filters label:has(#console-notifications) { flex-basis: 100%; flex-direction: row; align-items: center; }
 .console-workspace .console-filters input[type=checkbox] { width: auto; min-height: 0; }
 .console-popout .console-item-name { min-height: 0; padding: 0; }
+
+/* Everyday controls stay beside search; occasional controls are disclosed. */
+.console-workspace .console-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.console-workspace .console-quick-filters{display:flex;flex:0 0 auto;flex-wrap:wrap;gap:4px;min-width:0}
+.console-quick-filters button{flex:0 0 auto;white-space:nowrap}
+.console-quick-filters button[aria-pressed=true]{background:var(--accent-solid);color:var(--accent-text)}
+.console-workspace #console-search{width:auto;flex:1;min-width:120px;max-width:280px}
+.console-workspace .console-filters details{position:relative;flex:0 1 auto;min-width:0}
+.console-filters details[open]{flex-basis:100%;padding:10px;border:1px solid var(--line);border-radius:10px}
+.console-filters details>label{margin:8px 0}
+.console-filters summary{font-size:12px;cursor:pointer}
+.console-main{padding:16px}
+.console-heading{margin-bottom:10px}
+.console-log{height:clamp(320px,58vh,850px);padding:12px;margin:10px 0}
+.console-line.console-chat{border-inline-start:3px solid var(--muted)}
+.console-line.console-sent{font-style:italic}
+.console-popout .console-filters{gap:5px}
+.console-popout .console-quick-filters button{font-size:10px;min-height:26px;padding:3px 7px}
+.console-popout #console-search{min-height:26px;font-size:11px}
+@media(max-width:650px){
+  .console-workspace .console-quick-filters{flex-basis:100%}
+  .console-quick-filters button{padding:6px 8px;min-height:34px;font-size:10px}
+}

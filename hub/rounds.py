@@ -36,15 +36,21 @@ def catalog():
         from .services.selection import session_entries, can_manage_session
         entries = session_entries(room['id'])
         room['participants'] = participants(room['id'], entries)
+        if build and build['status'] == 'succeeded' and state != 'preparation':
+            slots = db.loads(build['snapshot']).get('slots', [])
+            room['participants'] = [dict(name=s['slot'], game=s['game_name'], ready=False) for s in slots]
+            room['game_names'] = list(dict.fromkeys(s['game_name'] for s in slots))
+            room['member_count'] = len({s.get('player_id') for s in slots})
+            room['game_count'] = len(slots)
         own = [e for e in entries if e['user_id'] == uid]
         room['needs_selection'] = bool(not room['locked'] and (not own or any(not e['ready_valid'] for e in own)))
         ready = bool(entries) and all(p['ready'] for p in room['participants'])
         manager = can_manage_session(room)
         action, anchor = 'Zur Runde', 'play'
         if state == 'completed':
-            action = 'Rückblick öffnen'
+            action, anchor = 'Rückblick öffnen', 'round-recap'
         elif state == 'generating':
-            action, anchor = 'Generierung ansehen', 'manage'
+            action, anchor = 'Generierung ansehen', 'gen'
         elif state == 'setup':
             action, anchor = ('Verbindung einrichten', 'round-host-connection') if manager else ('Spiel vorbereiten', 'setup')
         elif state == 'running':

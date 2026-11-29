@@ -65,13 +65,13 @@
   }
 
   function openView() {
-    let hash = location.hash.slice(1);
+    let hash = location.hash.slice(1) || (root.dataset.phase === 'generating' ? 'gen' : '');
     try { hash = decodeURIComponent(hash); } catch {}
     const target = $(hash);
     if (hash === 'progress' || hash === 'round-progress') hash = 'players';
     if (hash === 'more' || hash === 'round-more') hash = 'manage';
     view = panels.some(panel => panel.dataset.roundPanel === hash)
-      ? hash : target?.closest('[data-round-panel]')?.dataset.roundPanel || 'play';
+      ? hash : target?.closest('[data-round-panel]')?.dataset.roundPanel || root.dataset.defaultView || 'play';
     panels.forEach(panel => { panel.hidden = panel.dataset.roundPanel !== view; });
     nav.forEach(link => {
       if (link.dataset.roundView === view) link.setAttribute('aria-current', 'page');

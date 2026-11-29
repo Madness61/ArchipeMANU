@@ -2,7 +2,7 @@
 {% from "ui.html" import icon, progress, game_art, empty_state with context %}
 {% block title %}{{ s.name }} · {{ app_name }}{% endblock %}
 {% block content %}
-<div id="round-center" {% if round_ready and live_access %}data-live="{{ url_for('live.data',sid=s.id,build_id=build.id,summary=1) }}"{% endif %} {% if play %}data-build-status="{{ build.status }}"{% endif %} data-phase="{{ round_phase }}">
+<div id="round-center" data-default-view="{{ 'setup' if round_phase == 'setup' else 'play' }}" {% if round_ready and live_access %}data-live="{{ url_for('live.data',sid=s.id,build_id=build.id,summary=1) }}"{% endif %} {% if play %}data-build-status="{{ build.status }}"{% endif %} data-phase="{{ round_phase }}">
 <a class="small" href="{{ url_for('mvp.lobby_list') }}">{{ icon('arrow','back-arrow') }} {{ _("Meine Runden") }}</a>
 <header class="round-header" id="session-overview" data-refresh-fragment>
   <div><h1>{{ s.name }}</h1><p class="muted small">{{ _("Host") }} {{ host_name }} · {{ slots|map(attribute='player_id')|unique|list|length if play else member_count }} {{ _("Teilnehmer") }}{% if play %} {{ _("· Seed #") }}{{ build.id }}{% endif %}</p></div>
@@ -13,9 +13,8 @@
 {% if round_phase == 'setup' %}<p class="status-note warn">{{ _('Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein.') }} <a href="#{{ 'round-host-connection' if manage else 'setup' }}">{{ _('Verbindung einrichten') if manage else _('Spiel vorbereiten') }}</a></p>{% endif %}
 {% if round_phase == 'completed' %}<p class="status-note ok">{{ _("Abgeschlossene Runde · Ergebnisse, Verlauf und Downloads bleiben hier erhalten.") }}</p>
 {% elif not play %}<div class="round-readiness" id="round-readiness" data-refresh-fragment>{{ progress(ready_count, member_count, _('Gemeinsam startklar')) }}<p class="small muted">{% if not is_member %}{{ _("Tritt der Lobby bei und wähle dein Spiel.") }}{% elif not own_entry %}{{ _("Wähle dein Spiel und übernimm die Standardwerte oder passe die Einstellungen an.") }}{% elif not own_entry.ready_valid %}{{ _("Deine Auswahl ist gespeichert. Melde dich bereit, wenn sie für dich passt.") }}{% elif manage and all_ready %}{{ _("Alle sind bereit. Du kannst den Seed generieren.") }}{% else %}{{ _("Du bist bereit. Der Host startet, sobald alle startklar sind.") }}{% endif %}</p></div>{% endif %}
-{% if recap %}{% include "round_recap.html" %}{% endif %}
 <nav class="round-nav" aria-label="{{ _("Rundenbereiche") }}">
-{% set round_tabs=[('play',_('Live') if round_ready else _('Spielen'),'play'),('players',_('Spieler & Items') if round_ready else _('Mitspieler'),'users')] %}
+{% set round_tabs=[('play',_('Rundenrückblick') if round_phase == 'completed' else _('Generierung') if round_phase == 'generating' else _('Live') if round_ready else _('Spielen'),'play'),('players',_('Spieler & Items') if round_ready else _('Mitspieler'),'users')] %}
 {% if round_ready %}{% set round_tabs=round_tabs+[('setup',_('Dateien & Setup'),'download')] %}{% endif %}
 {% set round_tabs=round_tabs+[('manage',_('Verwaltung') if manage else _('Verlauf'),'settings' if manage else 'clock')] %}
 {% for key,label,symbol in round_tabs %}
@@ -24,6 +23,7 @@
 </nav>
 {% if round_ready and live_access and slots %}{% include "round_team_summary.html" %}{% endif %}
 <section id="round-play" data-round-panel="play" aria-label="{{ _("Live") if round_ready else _("Spielen") }}">
+{% if recap %}{% include "round_recap.html" %}{% endif %}
 {% if round_ready %}
   {% if race and live_access and live_connection %}<p class="status-note" id="round-server-start" role="status" hidden></p>{% endif %}
   {% if console_primary %}

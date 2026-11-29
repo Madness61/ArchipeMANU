@@ -338,7 +338,9 @@ def test_many_participants_remain_compact_and_only_preparation_shows_readiness(a
             conn.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,?)', (uid,))
             conn.execute("INSERT INTO entries(session_id,user_id,game,ready,ready_hash) VALUES (1,?,'browser_test_world',0,'saved-value')", (uid,))
         before = conn.execute('SELECT * FROM entries ORDER BY id').fetchall()
-        bid = conn.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (1,'succeeded',?,'today')", (json.dumps(dict(slots=[])),)).lastrowid
+        slots = [dict(slot=row[0], player_id=row[1], game='browser_test_world', game_name=GAME)
+                 for row in conn.execute('SELECT username,id FROM users WHERE id IN (SELECT user_id FROM lobby_members WHERE session_id=1) ORDER BY id')]
+        bid = conn.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (1,'succeeded',?,'today')", (json.dumps(dict(slots=slots)),)).lastrowid
     for phase in ('preparation', 'running', 'completed'):
         with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn, conn:
             conn.execute('UPDATE sessions SET locked=? WHERE id=1', (int(phase != 'preparation'),))

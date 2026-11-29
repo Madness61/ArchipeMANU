@@ -11,6 +11,11 @@
     </div>
     {% if not console_popout %}<p id="console-popout-error" class="small muted" role="status" hidden>{{ _("Klicke erneut auf „Popout öffnen“, um die Konsole im Browser zu öffnen.") }}</p>{% endif %}
     <div class="row console-filters">
+      <div class="console-quick-filters" role="group" aria-label="{{ _('Schnellfilter') }}">
+        {% for value,label in [('all',_('Alle')),('for_me',_('Für mich')),('items',_('Items')),('chat',_('Chat')),('deathlinks',_('DeathLink'))] %}<button type="button" class="small" data-console-filter="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}">{{ label }}</button>{% endfor %}
+      </div>
+      <input type="search" id="console-search" maxlength="100" aria-label="{{ _('Gesamte gespeicherte Historie durchsuchen') }}" placeholder="{{ _('Suchen') }}">
+      <details id="console-more"><summary>{{ _('Weitere Filter') }}</summary>
       <label>{{ _("Nachrichtenart") }}
         <select id="console-kind" aria-label="{{ _("Nachrichtenart") }}">
           <option value="all">{{ _("Alle") }}</option>
@@ -27,9 +32,36 @@
 
         </select>
       </label>
-      <label>{{ _("Gesamte gespeicherte Historie durchsuchen") }}<input type="search" id="console-search" maxlength="100"></label>
-      <button id="console-older" type="button" class="small" disabled>{{ _("Frühere Nachrichten") }}</button>
-      <label class="small"><input type="checkbox" id="console-notifications"> {{ _("Neue eigene Items melden (optional)") }}</label>
+      <button id="console-older" type="button" class="small" disabled>{{ _('Frühere Nachrichten') }}</button>
+      </details>
+      <details id="console-settings"><summary>{{ _('Einstellungen') }}</summary>
+        <label class="small"><input type="checkbox" id="console-notifications"> {{ _('Neue eigene Items melden (optional)') }}</label>
+        <p id="console-notifications-status" class="small muted" role="status" hidden></p>
+      {% if own and not archived %}
+      <details class="console-slot-colors">
+        <summary>{{ _('Slotfarbe wählen') }}</summary>
+        {% for player in own %}
+        <label class="console-slot-color">
+          <strong class="console-player-name">{{ player.slot }}</strong>
+          <select data-console-slot-color="{{ player.slot }}" aria-label="{{ _('Slotfarbe für {v0}', v0=player.slot) }}" disabled>
+            <option value="">{{ _('Automatisch') }}</option>
+            <option value="1">{{ _('Violett') }}</option>
+            <option value="2">{{ _('Türkis') }}</option>
+            <option value="3">{{ _('Orange') }}</option>
+            <option value="4">{{ _('Rosa') }}</option>
+            <option value="5">{{ _('Blau') }}</option>
+            <option value="6">{{ _('Ocker') }}</option>
+            <option value="7">{{ _('Grün') }}</option>
+            <option value="8">{{ _('Lila') }}</option>
+          </select>
+        </label>
+        {% endfor %}
+        <p id="console-slot-color-status" class="small muted" role="status" hidden></p>
+      </details>
+      {% endif %}
+      <details class="console-diagnostics"><summary>{{ _('Verbindungsdiagnose') }}</summary><div id="console-diagnostics" class="small muted"></div></details>
+
+      </details>
     </div>
     <div id="console-log" class="console-log" role="log" aria-label="{{ _("Archipelago-Protokoll") }}" aria-live="polite" tabindex="0"><p class="muted" id="console-empty">{{ _("Keine Meldungen für diesen Filter.") if console_popout else _("Noch keine Meldungen vorhanden. Neue öffentliche Ereignisse erscheinen hier automatisch.") }}</p></div>
     <button type="button" id="console-new" class="small" hidden></button>
@@ -62,36 +94,13 @@
       <div class="technical-options row">{% if own %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Erweiterte Suche') }}</button></div>
     </section>
     {% endif %}
+      <details id="console-player-list"><summary>{{ _('Spieler und Benutzerkonten') }}</summary><ul id="console-players" class="console-players"></ul></details>
     <section class="panel console-connection"><h3>{{ _('Gemeinsame Serververbindung') }}</h3>
       {% for slot in own %}<p class="small"><code id="console-own-slot-{{ loop.index }}">{{ slot.slot }}</code> <button type="button" class="small" data-copy="#console-own-slot-{{ loop.index }}">{{ _("Slotnamen kopieren") }}</button></p>{% endfor %}
       <p class="small muted">{{ _("Eine gespeicherte Adresse bestätigt nicht, dass der Server gerade online ist.") }} {{ _("Die Verbindung des Hintergrundlesers bestätigt keinen verbundenen Spielclient.") }}</p>
       <p class="small" id="console-server-row" {% if not endpoint %}hidden{% endif %}>{{ _('Server') }} <code id="console-server-address">{% if endpoint %}{{ endpoint.host }}:{{ endpoint.port }}{% endif %}</code> <button type="button" class="small" data-copy="#console-server-address">{{ _("Adresse kopieren") }}</button></p>
       <p class="small muted" id="console-auto-port" hidden>{{ _('Port wird automatisch aktualisiert.') }}</p>
       {% if not archived %}<p class="small muted" id="console-no-server" {% if endpoint %}hidden{% endif %}>{{ _('Der Host muss zuerst Server und Port hinterlegen.') }}{% if console_embedded and manage %} <a href="#round-host-connection">{{ _('Verbindung einrichten') }}</a>{% endif %}</p>{% endif %}
-      {% if own and not archived %}
-      <details class="console-slot-colors">
-        <summary>{{ _('Slotfarbe wählen') }}</summary>
-        {% for player in own %}
-        <label class="console-slot-color">
-          <strong class="console-player-name">{{ player.slot }}</strong>
-          <select data-console-slot-color="{{ player.slot }}" aria-label="{{ _('Slotfarbe für {v0}', v0=player.slot) }}" disabled>
-            <option value="">{{ _('Automatisch') }}</option>
-            <option value="1">{{ _('Violett') }}</option>
-            <option value="2">{{ _('Türkis') }}</option>
-            <option value="3">{{ _('Orange') }}</option>
-            <option value="4">{{ _('Rosa') }}</option>
-            <option value="5">{{ _('Blau') }}</option>
-            <option value="6">{{ _('Ocker') }}</option>
-            <option value="7">{{ _('Grün') }}</option>
-            <option value="8">{{ _('Lila') }}</option>
-          </select>
-        </label>
-        {% endfor %}
-        <p id="console-slot-color-status" class="small muted" role="status" hidden></p>
-      </details>
-      {% endif %}
-      <details id="console-player-list"><summary>{{ _('Spieler und Benutzerkonten') }}</summary><ul id="console-players" class="console-players"></ul></details>
-      <details class="console-diagnostics"><summary>{{ _('Verbindungsdiagnose') }}</summary><div id="console-diagnostics" class="small muted"></div></details>
       {% if g.user and (g.user.is_admin or room.created_by==g.user.id) and not archived %}
       <details class="recording-manager" id="console-room-settings" {% if not endpoint %}hidden{% endif %}><summary>{{ _('Raumverbindung verwalten · Host') }}</summary>
         <p class="small muted">{{ _('Nur bei geschützten Räumen nötig: Das Raumpasswort gilt gemeinsam für den Leser und autorisierte Spielerbefehle. Es bleibt im Arbeitsspeicher und muss nach einem Hub-Neustart erneut hinterlegt werden.') }}</p>
