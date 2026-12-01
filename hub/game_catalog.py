@@ -249,11 +249,17 @@ def details(slug, name, metadata=None, guide=None):
             "host_rom": i18n.t(HOST_ROM_REQUIRED.get(slug)),
             "documented": slug in CATALOG or bool(guide and guide.get('steps', '').strip()), "guide_url": source.get("guide_url", ""),
             "source_url": source.get("source_url", ""), "links": source.get("links", []),
+            "artwork": artwork(slug),
             "common_steps": _EN['_common'] if english else [
                 "In der Lobby Spiel und YAML-Einstellungen wählen und bestätigen. Der Host generiert danach den gemeinsamen Seed; dafür können bereits Originaldateien oder weitere Programme auf seinem Rechner nötig sein.",
                 "Nach erfolgreicher Generierung die eigenen Slotdateien aus der Runde herunterladen, soweit die Spielanleitung solche Dateien verlangt. Der Host richtet außerdem einen erreichbaren Multiworld-Server ein.",
                 "Den Spielclient oder Mod mit Serveradresse einschließlich Port, dem exakten Slotnamen und gegebenenfalls dem Raumpasswort verbinden. Diese Daten stehen bei der generierten Runde. Erst mit eingerichteter Spielinstallation und Verbindung kannst du mitspielen.",
             ]}
+
+
+def artwork(slug):
+    """Only explicitly assigned, bundled artwork; unknown games keep their fallback."""
+    return _SOURCES.get(slug, {}).get('artwork')
 
 
 def host_rom_requirements(entries):

@@ -1,6 +1,16 @@
 // Small progressive enhancements; every page works without JS except the name pickers.
 (function () {
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const showArtworkFallback = image => {
+    image.hidden = true;
+    image.closest(".game-art")?.classList.remove("has-artwork");
+  };
+  document.addEventListener("error", event => {
+    if (event.target instanceof HTMLImageElement && event.target.classList.contains("game-art-image")) showArtworkFallback(event.target);
+  }, true);
+  $$(".game-art-image").forEach(image => {
+    if (image.complete && !image.naturalWidth) showArtworkFallback(image);
+  });
   // Never replace a page with an English 401 or silently discard an open composer.
   window.HUB_AUTH_REQUIRED = loginUrl => {
     const notice=document.getElementById('auth-required'),link=document.getElementById('auth-required-link');
@@ -102,7 +112,13 @@
     const title = document.querySelector("[data-chosen-game-name]");
     if (title) title.textContent = chooseGame.value ? selected.textContent : window.HUB_I18N.t("Welche Welt wird deine?");
     const art = document.querySelector(".selection-art .game-art");
-    if (art && selected?.dataset.hue) art.style.setProperty("--game-hue", selected.dataset.hue);
+    const chosenArt = $$("[data-choose-game]").find(button => button.dataset.chooseGame === chooseGame.value)?.querySelector(".game-art");
+    if (art && chosenArt) art.replaceWith(chosenArt.cloneNode(true));
+    else if (art) {
+      art.querySelector(".game-art-image")?.remove();
+      art.classList.remove("has-artwork");
+      if (selected?.dataset.hue) art.style.setProperty("--game-hue", selected.dataset.hue);
+    }
     document.querySelectorAll("[data-choose-game]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.chooseGame === chooseGame.value)));
   };
   chooseGame?.addEventListener("change", updateGamePreview);

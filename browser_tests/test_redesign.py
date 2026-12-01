@@ -51,8 +51,8 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     alice.emulate_media(reduced_motion="no-preference")
 
     upload_world(alice)
-    # Catalog artwork uses local CSS/SVG. Extra inert schemas exercise real
-    # catalog tags without downloading covers or running game integrations.
+    # Extra inert schemas exercise bundled covers and catalog tags without
+    # downloading images or running game integrations.
     index_file = live_server.root / "schemas" / "index.json"
     index = json.loads(index_file.read_text(encoding="utf-8"))
     original = json.loads((live_server.root / "schemas" / "browser_test_world.json").read_text(encoding="utf-8"))

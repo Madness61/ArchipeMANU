@@ -3,17 +3,32 @@
     "guide_url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261",
     "source_url": "https://github.com/garrettjoecox/2ship2harkinian/tree/2Ship-AP",
     "links": [
-      {"label": "AP-Build und APWorld herunterladen", "url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261"},
-      {"label": "ROM-Kompatibilität prüfen", "url": "https://2ship.equipment/"}
+      {
+        "label": "AP-Build und APWorld herunterladen",
+        "url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261"
+      },
+      {
+        "label": "ROM-Kompatibilität prüfen",
+        "url": "https://2ship.equipment/"
+      }
     ]
   },
   "nine_sols": {
     "guide_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/blob/0.7.2/README.md#installation",
     "source_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/tree/0.7.2",
     "links": [
-      {"label": "APWorld und Mod herunterladen", "url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/releases"},
-      {"label": "r2modman", "url": "https://thunderstore.io/c/riskofrain2/p/ebkr/r2modman/"},
-      {"label": "Nine Sols auf Steam", "url": "https://store.steampowered.com/app/1809540/Nine_Sols/"}
+      {
+        "label": "APWorld und Mod herunterladen",
+        "url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/releases"
+      },
+      {
+        "label": "r2modman",
+        "url": "https://thunderstore.io/c/riskofrain2/p/ebkr/r2modman/"
+      },
+      {
+        "label": "Nine Sols auf Steam",
+        "url": "https://store.steampowered.com/app/1809540/Nine_Sols/"
+      }
     ]
   },
   "ahit": {
@@ -28,7 +43,13 @@
         "label": "Archipelago Workshop Mod for A Hat in Time",
         "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3026842601"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ahit.jpg",
+      "source_url": "https://store.steampowered.com/app/253230/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/253230/header.jpg?t=1790173529",
+      "credit": "Gears for Breakfast"
+    }
   },
   "alttp": {
     "guide_url": "https://archipelago.gg/tutorial/A%20Link%20to%20the%20Past/multiworld/en",
@@ -58,7 +79,13 @@
         "label": "RetroArch",
         "url": "https://retroarch.com?page=platforms"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/alttp.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:The_Legend_of_Zelda_A_Link_to_the_Past_SNES_Game_Cover.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/2/21/The_Legend_of_Zelda_A_Link_to_the_Past_SNES_Game_Cover.jpg",
+      "credit": "Wikipedia · The_Legend_of_Zelda_A_Link_to_the_Past_SNES_Game_Cover.jpg"
+    }
   },
   "shorthike": {
     "guide_url": "https://archipelago.gg/tutorial/A%20Short%20Hike/setup/en",
@@ -76,7 +103,13 @@
         "label": "Mod Installer readme",
         "url": "https://github.com/BrandenEK/AShortHike.Modding.Installer"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/shorthike.jpg",
+      "source_url": "https://store.steampowered.com/app/1055540/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1055540/header.jpg?t=1777758958",
+      "credit": "adamgryu"
+    }
   },
   "apquest": {
     "guide_url": "https://archipelago.gg/tutorial/APQuest/setup/en",
@@ -96,7 +129,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/adventure.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Adventure_Box_Front.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/6/60/Adventure_Box_Front.jpg",
+      "credit": "Wikipedia · Adventure_Box_Front.jpg"
+    }
   },
   "aquaria": {
     "guide_url": "https://archipelago.gg/tutorial/Aquaria/setup/en",
@@ -110,7 +149,13 @@
         "label": "Aquaria randomizer",
         "url": "https://github.com/tioui/Aquaria_Randomizer/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/aquaria.jpg",
+      "source_url": "https://store.steampowered.com/app/24420/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/24420/header.jpg?t=1447351632",
+      "credit": "Bit Blot, LLC"
+    }
   },
   "blasphemous": {
     "guide_url": "https://archipelago.gg/tutorial/Blasphemous/setup/en",
@@ -136,7 +181,13 @@
         "label": "Double Jump",
         "url": "https://github.com/BrandenEK/Blasphemous.DoubleJump"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/blasphemous.jpg",
+      "source_url": "https://store.steampowered.com/app/774361/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/774361/header.jpg?t=1780479368",
+      "credit": "Team17"
+    }
   },
   "bomb_rush_cyberfunk": {
     "guide_url": "https://archipelago.gg/tutorial/Bomb%20Rush%20Cyberfunk/setup/en",
@@ -190,7 +241,13 @@
         "label": "FastTravel",
         "url": "https://thunderstore.io/c/bomb-rush-cyberfunk/p/tari/FastTravel/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/bomb_rush_cyberfunk.jpg",
+      "source_url": "https://store.steampowered.com/app/1353230/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1353230/header.jpg?t=1785851738",
+      "credit": "Team Reptile"
+    }
   },
   "bumpstik": {
     "guide_url": "https://archipelago.gg/tutorial/Bumper%20Stickers/setup/en",
@@ -204,7 +261,13 @@
         "label": "Bumper Stickers AP Itch page",
         "url": "https://kewliomzx.itch.io/bumpstik-ap"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/bumpstik.png",
+      "source_url": "https://kewliomzx.itch.io/bumpstik-ap",
+      "image_url": "https://img.itch.zone/aW1nLzEzNDYwNjcyLnBuZw==/347x500/jsI2N6.png",
+      "credit": "FelicitusNeko / kewliomzx"
+    }
   },
   "cvcotm": {
     "guide_url": "https://archipelago.gg/tutorial/Castlevania%20-%20Circle%20of%20the%20Moon/setup/en",
@@ -214,7 +277,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/cvcotm.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Castlevania_CotM_boxart.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/c/c5/Castlevania_CotM_boxart.jpg",
+      "credit": "Wikipedia · Castlevania_CotM_boxart.jpg"
+    }
   },
   "cv64": {
     "guide_url": "https://archipelago.gg/tutorial/Castlevania%2064/setup/en",
@@ -224,7 +293,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/cv64.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Castlevania_%28Nintendo_64%29.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/0/0b/Castlevania_%28Nintendo_64%29.jpg",
+      "credit": "Wikipedia · Castlevania_(Nintendo_64).jpg"
+    }
   },
   "checksfinder": {
     "guide_url": "https://archipelago.gg/tutorial/ChecksFinder/setup/en",
@@ -238,7 +313,13 @@
         "label": "itch.io Page for the game",
         "url": "https://suncat0.itch.io/checksfinder"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/checksfinder.png",
+      "source_url": "https://github.com/jonloveslegos/ChecksFinder",
+      "image_url": "https://raw.githubusercontent.com/jonloveslegos/ChecksFinder/main/icon.png",
+      "credit": "jonloveslegos / suncat0"
+    }
   },
   "cccharles": {
     "guide_url": "https://archipelago.gg/tutorial/Choo-Choo%20Charles/setup/en",
@@ -256,7 +337,13 @@
         "label": "CCCharles-Random: Downloads",
         "url": "https://github.com/lgbarrere/CCCharles-Random/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/cccharles.jpg",
+      "source_url": "https://store.steampowered.com/app/1766740/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1766740/header.jpg?t=1776483802",
+      "credit": "Two Star Games"
+    }
   },
   "civ_6": {
     "guide_url": "https://archipelago.gg/tutorial/Civilization%20VI/setup/en",
@@ -270,7 +357,13 @@
         "label": "Civ VI AP Mod",
         "url": "https://github.com/hesto2/civilization_archipelago_mod/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/civ_6.jpg",
+      "source_url": "https://store.steampowered.com/app/289070/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/289070/header.jpg?t=1792718069",
+      "credit": "2K / Aspyr (Mac) / Aspyr (Linux)"
+    }
   },
   "dlcquest": {
     "guide_url": "https://archipelago.gg/tutorial/DLCQuest/setup/en",
@@ -284,7 +377,13 @@
         "label": "DLCQuestipelago",
         "url": "https://github.com/agilbert1412/DLCQuestipelago/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/dlcquest.jpg",
+      "source_url": "https://store.steampowered.com/app/230050/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/230050/header.jpg?t=1791574017",
+      "credit": "Going Loud Studios"
+    }
   },
   "doom_1993": {
     "guide_url": "https://archipelago.gg/tutorial/DOOM%201993/setup/en",
@@ -298,7 +397,13 @@
         "label": "Archipelago Crispy DOOM",
         "url": "https://github.com/Daivuk/apdoom/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/doom_1993.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Doom_cover_art.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/5/57/Doom_cover_art.jpg",
+      "credit": "Wikipedia · Doom_cover_art.jpg"
+    }
   },
   "doom_ii": {
     "guide_url": "https://archipelago.gg/tutorial/DOOM%20II/setup/en",
@@ -312,7 +417,13 @@
         "label": "Archipelago Crispy DOOM",
         "url": "https://github.com/Daivuk/apdoom/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/doom_ii.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Doom_II_-_Hell_on_Earth_Coverart.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/2/29/Doom_II_-_Hell_on_Earth_Coverart.png",
+      "credit": "Wikipedia · Doom_II_-_Hell_on_Earth_Coverart.png"
+    }
   },
   "dark_souls_3": {
     "guide_url": "https://archipelago.gg/tutorial/Dark%20Souls%20III/setup/en",
@@ -342,7 +453,13 @@
         "label": "SoulsRandomizers: Projekt und Anleitung",
         "url": "https://github.com/thefifthmatt/SoulsRandomizers/issues"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/dark_souls_3.jpg",
+      "source_url": "https://store.steampowered.com/app/374320/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/374320/header.jpg?t=1748630784",
+      "credit": "FromSoftware, Inc. / Bandai Namco Entertainment"
+    }
   },
   "earthbound": {
     "guide_url": "https://archipelago.gg/tutorial/EarthBound/setup/en",
@@ -360,7 +477,13 @@
         "label": "snes9x nwa",
         "url": "https://github.com/Skarsnik/snes9x-emunwa/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/earthbound.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:EarthBound_Box.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/1/1f/EarthBound_Box.jpg",
+      "credit": "Wikipedia · EarthBound_Box.jpg"
+    }
   },
   "factorio": {
     "guide_url": "https://archipelago.gg/tutorial/Factorio/setup/en",
@@ -398,7 +521,13 @@
         "label": "Archipelago Factorio Cheat Sheet",
         "url": "https://docs.google.com/spreadsheets/d/1317PZU957IVWCG9jUUklyHAl82BhrKIriynSZJ0AGNg/edit?gid=0#gid=0"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/factorio.jpg",
+      "source_url": "https://store.steampowered.com/app/427520/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/427520/ab9a2df0a77caebde20dc45adc021de8cdcf7cc5/header.jpg?t=1792752343",
+      "credit": "Wube Software LTD."
+    }
   },
   "faxanadu": {
     "guide_url": "https://archipelago.gg/tutorial/Faxanadu/setup/en",
@@ -408,7 +537,13 @@
         "label": "Daxanadu",
         "url": "https://github.com/Daivuk/Daxanadu/releases/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/faxanadu.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Faxanadu_NES_US_box.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/5/57/Faxanadu_NES_US_box.jpg",
+      "credit": "Wikipedia · Faxanadu_NES_US_box.jpg"
+    }
   },
   "ff1": {
     "guide_url": "https://archipelago.gg/tutorial/Final%20Fantasy/multiworld/en",
@@ -422,7 +557,13 @@
         "label": "Final Fantasy Randomizer Homepage",
         "url": "https://finalfantasyrandomizer.com/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ff1.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:FF1_USA_boxart.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/d/d8/FF1_USA_boxart.jpg",
+      "credit": "Wikipedia · FF1_USA_boxart.jpg"
+    }
   },
   "ffmq": {
     "guide_url": "https://archipelago.gg/tutorial/Final%20Fantasy%20Mystic%20Quest/setup/en",
@@ -444,7 +585,13 @@
         "label": "FFMQR website",
         "url": "https://ap.ffmqrando.net/Archipelago"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ffmq.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Final_Fantasy_Mystic_US_boxart.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/f/f6/Final_Fantasy_Mystic_US_boxart.jpg",
+      "credit": "Wikipedia · Final_Fantasy_Mystic_US_boxart.jpg"
+    }
   },
   "heretic": {
     "guide_url": "https://archipelago.gg/tutorial/Heretic/setup/en",
@@ -458,7 +605,13 @@
         "label": "Archipelago Crispy DOOM",
         "url": "https://github.com/Daivuk/apdoom/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/heretic.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Heretic_game_cover.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/a/a5/Heretic_game_cover.png",
+      "credit": "Wikipedia · Heretic_game_cover.png"
+    }
   },
   "hk": {
     "guide_url": "https://archipelago.gg/tutorial/Hollow%20Knight/setup/en",
@@ -480,7 +633,13 @@
         "label": "Archipelago with rando essentials",
         "url": "https://themulhima.github.io/Lumafly/commands/download/?mods=Archipelago/Archipelago%20Map%20Mod/RecentItemsDisplay/DebugMod/RandoStats/Additional%20Timelines/CompassAlwaysOn/AdditionalMaps/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/hk.jpg",
+      "source_url": "https://store.steampowered.com/app/367520/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/3c3489495136b26b34f8a9543c7f5645b99d388c/header.jpg?t=1776125684",
+      "credit": "Team Cherry"
+    }
   },
   "hylics2": {
     "guide_url": "https://archipelago.gg/tutorial/Hylics%202/setup/en",
@@ -506,7 +665,13 @@
         "label": "ArchipelagoHylics2: Downloads",
         "url": "https://github.com/TRPG0/ArchipelagoHylics2/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/hylics2.jpg",
+      "source_url": "https://store.steampowered.com/app/1286710/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1286710/header.jpg?t=1610844140",
+      "credit": "Mason Lindroth"
+    }
   },
   "inscryption": {
     "guide_url": "https://archipelago.gg/tutorial/Inscryption/setup/en",
@@ -540,7 +705,13 @@
         "label": "Archipelago_Inscryption: Projekt und Anleitung",
         "url": "https://github.com/DrBibop/Archipelago_Inscryption/issues"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/inscryption.jpg",
+      "source_url": "https://store.steampowered.com/app/1092790/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1092790/header.jpg?t=1777572925",
+      "credit": "Devolver Digital"
+    }
   },
   "jakanddaxter": {
     "guide_url": "https://archipelago.gg/tutorial/Jak%20and%20Daxter%3A%20The%20Precursor%20Legacy/setup/en",
@@ -558,7 +729,13 @@
         "label": "OpenGOAL: Mods einrichten",
         "url": "https://jakmods.dev/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/jakanddaxter.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Jak_and_Daxter_-_The_Precursor_Legacy_Coverart.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/b/b6/Jak_and_Daxter_-_The_Precursor_Legacy_Coverart.png",
+      "credit": "Wikipedia · Jak_and_Daxter_-_The_Precursor_Legacy_Coverart.png"
+    }
   },
   "kh1": {
     "guide_url": "https://archipelago.gg/tutorial/Kingdom%20Hearts/kh1/en",
@@ -580,7 +757,13 @@
         "label": "Kingdom Hearts 1FM Randomizer Software",
         "url": "https://github.com/gaithern/KH1FM-RANDOMIZER/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/kh1.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Kingdom_Hearts.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/8/85/Kingdom_Hearts.jpg",
+      "credit": "Wikipedia · Kingdom_Hearts.jpg"
+    }
   },
   "kh2": {
     "guide_url": "https://archipelago.gg/tutorial/Kingdom%20Hearts%202/setup/en",
@@ -602,7 +785,13 @@
         "label": "Requirements/logic sheet",
         "url": "https://docs.google.com/spreadsheets/d/1nNi8ohEs1fv-sDQQRaP45o6NoRcMlLJsGckBonweDMY/edit?usp=sharing"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/kh2.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Kingdom_Hearts_II_%28PS2%29.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/e/ed/Kingdom_Hearts_II_%28PS2%29.jpg",
+      "credit": "Wikipedia · Kingdom_Hearts_II_(PS2).jpg"
+    }
   },
   "kdl3": {
     "guide_url": "https://archipelago.gg/tutorial/Kirby%27s%20Dream%20Land%203/setup/en",
@@ -624,7 +813,13 @@
         "label": "bsnes-plus GitHub",
         "url": "https://github.com/black-sliver/bsnes-plus"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/kdl3.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Kdl3.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/5/56/Kdl3.png",
+      "credit": "Wikipedia · Kdl3.png"
+    }
   },
   "landstalker": {
     "guide_url": "https://archipelago.gg/tutorial/Landstalker%20-%20The%20Treasures%20of%20King%20Nole/landstalker_setup/en",
@@ -646,7 +841,13 @@
         "label": "randstalker-archipelago: Projekt und Anleitung",
         "url": "https://github.com/Dinopony/randstalker-archipelago/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/landstalker.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Landstalker_us.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/1/16/Landstalker_us.jpg",
+      "credit": "Wikipedia · Landstalker_us.jpg"
+    }
   },
   "lingo": {
     "guide_url": "https://archipelago.gg/tutorial/Lingo/setup/en",
@@ -664,7 +865,13 @@
         "label": "download the randomizer manually",
         "url": "https://code.fourisland.com/lingo-archipelago/about/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/lingo.jpg",
+      "source_url": "https://store.steampowered.com/app/1814170/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1814170/header.jpg?t=1769452915",
+      "credit": "Brenton Wildes"
+    }
   },
   "ladx": {
     "guide_url": "https://archipelago.gg/tutorial/Links%20Awakening%20DX/setup/en",
@@ -678,7 +885,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ladx.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Link%27s_Awakening.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/c/c1/Link%27s_Awakening.png",
+      "credit": "Wikipedia · Link's_Awakening.png"
+    }
   },
   "lufia2ac": {
     "guide_url": "https://archipelago.gg/tutorial/Lufia%20II%20Ancient%20Cave/setup/en",
@@ -696,7 +909,13 @@
         "label": "RetroArch",
         "url": "https://retroarch.com?page=platforms"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/lufia2ac.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Lufia_II.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/f/f6/Lufia_II.jpg",
+      "credit": "Wikipedia · Lufia_II.jpg"
+    }
   },
   "mm2": {
     "guide_url": "https://archipelago.gg/tutorial/Mega%20Man%202/setup/en",
@@ -710,7 +929,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mm2.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Megaman2_box.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/b/be/Megaman2_box.jpg",
+      "credit": "Wikipedia · Megaman2_box.jpg"
+    }
   },
   "mm3": {
     "guide_url": "https://archipelago.gg/tutorial/Mega%20Man%203/setup/en",
@@ -724,7 +949,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mm3.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Megaman3_box.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/4/49/Megaman3_box.jpg",
+      "credit": "Wikipedia · Megaman3_box.jpg"
+    }
   },
   "mmbn3": {
     "guide_url": "https://archipelago.gg/tutorial/MegaMan%20Battle%20Network%203/setup/en",
@@ -738,7 +969,13 @@
         "label": "MegaMan Battle Network Legacy Collection Vol. 1",
         "url": "https://store.steampowered.com/app/1798010/Mega_Man_Battle_Network_Legacy_Collection_Vol_1/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mmbn3.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:MegaMan_Battle_Network_3_Blue_Version_Coverart.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/6/66/MegaMan_Battle_Network_3_Blue_Version_Coverart.jpg",
+      "credit": "Wikipedia · MegaMan_Battle_Network_3_Blue_Version_Coverart.jpg"
+    }
   },
   "meritous": {
     "guide_url": "https://archipelago.gg/tutorial/Meritous/setup/en",
@@ -778,7 +1015,13 @@
         "label": "ArchipelagoMuseDash: Downloads",
         "url": "https://github.com/DeamonHunter/ArchipelagoMuseDash/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/musedash.jpg",
+      "source_url": "https://store.steampowered.com/app/774171/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/774171/header.jpg?t=1794965579",
+      "credit": "peropero"
+    }
   },
   "noita": {
     "guide_url": "https://archipelago.gg/tutorial/Noita/setup/en",
@@ -792,7 +1035,13 @@
         "label": "Archipelago Mod Download",
         "url": "https://github.com/DaftBrit/NoitaArchipelago/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/noita.jpg",
+      "source_url": "https://store.steampowered.com/app/881100/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/881100/header.jpg?t=1675987871",
+      "credit": "Nolla Games"
+    }
   },
   "oot": {
     "guide_url": "https://archipelago.gg/tutorial/Ocarina%20of%20Time/setup/en",
@@ -802,7 +1051,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/oot.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:The_Legend_of_Zelda_Ocarina_of_Time.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/5/57/The_Legend_of_Zelda_Ocarina_of_Time.jpg",
+      "credit": "Wikipedia · The_Legend_of_Zelda_Ocarina_of_Time.jpg"
+    }
   },
   "osrs": {
     "guide_url": "https://archipelago.gg/tutorial/Old%20School%20Runescape/setup/en",
@@ -828,7 +1083,13 @@
         "label": "Jagex Account",
         "url": "https://www.jagex.com/en-GB/accounts"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/osrs.jpg",
+      "source_url": "https://store.steampowered.com/app/1343370/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1343370/header.jpg?t=1790764747",
+      "credit": "Jagex Ltd"
+    }
   },
   "overcooked2": {
     "guide_url": "https://archipelago.gg/tutorial/Overcooked%21%202/setup/en",
@@ -850,7 +1111,13 @@
         "label": "See Video",
         "url": "https://youtu.be/VdOGhi6XPu4"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/overcooked2.jpg",
+      "source_url": "https://store.steampowered.com/app/728880/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/728880/9305414f49b2f7aee7f7198dc507d6b66383fdd6/header.jpg?t=1789548883",
+      "credit": "Team17"
+    }
   },
   "pokemon_emerald": {
     "guide_url": "https://archipelago.gg/tutorial/Pokemon%20Emerald/setup/en",
@@ -860,7 +1127,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/pokemon_emerald.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:PokemonEmeraldBox.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/f/f7/PokemonEmeraldBox.jpg",
+      "credit": "Wikipedia · PokemonEmeraldBox.jpg"
+    }
   },
   "pokemon_rb": {
     "guide_url": "https://archipelago.gg/tutorial/Pokemon%20Red%20and%20Blue/setup/en",
@@ -870,7 +1143,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/pokemon_rb.webp",
+      "source_url": "https://en.wikipedia.org/wiki/File:Pok%C3%A9mon_Red_and_Blue_cover_art.webp",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/a/af/Pok%C3%A9mon_Red_and_Blue_cover_art.webp",
+      "credit": "Wikipedia · Pokémon_Red_and_Blue_cover_art.webp"
+    }
   },
   "raft": {
     "guide_url": "https://archipelago.gg/tutorial/Raft/setup/en",
@@ -892,7 +1171,13 @@
         "label": "Raftipelago mod",
         "url": "https://www.raftmodding.com/mods/raftipelago"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/raft.jpg",
+      "source_url": "https://store.steampowered.com/app/648800/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/648800/header.jpg?t=1727184011",
+      "credit": "Axolot Games"
+    }
   },
   "ror2": {
     "guide_url": "https://archipelago.gg/tutorial/Risk%20of%20Rain%202/setup/en",
@@ -910,7 +1195,13 @@
         "label": "Archipelago Mod Download Page",
         "url": "https://thunderstore.io/package/Sneaki/Archipelago/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ror2.jpg",
+      "source_url": "https://store.steampowered.com/app/632360/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632360/header.jpg?t=1791475448",
+      "credit": "Gearbox Publishing / 2K"
+    }
   },
   "smz3": {
     "guide_url": "https://archipelago.gg/tutorial/SMZ3/multiworld/en",
@@ -994,7 +1285,13 @@
         "label": "Satisfactory Wiki: Joining a Session",
         "url": "https://satisfactory.wiki.gg/wiki/Multiplayer#Joining_a_session"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/satisfactory.jpg",
+      "source_url": "https://store.steampowered.com/app/526870/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/526870/header.jpg?t=1791192059",
+      "credit": "Coffee Stain Publishing"
+    }
   },
   "saving_princess": {
     "guide_url": "https://archipelago.gg/tutorial/Saving%20Princess/setup/en",
@@ -1020,7 +1317,13 @@
         "label": "bspatch",
         "url": "https://www.romhacking.net/utilities/929/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/saving_princess.png",
+      "source_url": "https://brainos.itch.io/savingprincess",
+      "image_url": "https://img.itch.zone/aW1hZ2UvNTkzMzgvMjg5MjkxLnBuZw==/original/D4skrC.png",
+      "credit": "Brainos"
+    }
   },
   "soe": {
     "guide_url": "https://archipelago.gg/tutorial/Secret%20of%20Evermore/multiworld/en",
@@ -1062,7 +1365,13 @@
         "label": "Evermizer Archipelago Client Page",
         "url": "http://evermizer.com/apclient"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/soe.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Secret_of_Evermore.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/9/99/Secret_of_Evermore.jpg",
+      "credit": "Wikipedia · Secret_of_Evermore.jpg"
+    }
   },
   "shivers": {
     "guide_url": "https://archipelago.gg/tutorial/Shivers/setup/en",
@@ -1080,7 +1389,13 @@
         "label": "Shivers Randomizer Client",
         "url": "https://github.com/Shivers-Randomizer/Shivers-Randomizer/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/shivers.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Shivers-PC-Box.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/d/d6/Shivers-PC-Box.jpg",
+      "credit": "Wikipedia · Shivers-PC-Box.jpg"
+    }
   },
   "sa2b": {
     "guide_url": "https://archipelago.gg/tutorial/Sonic%20Adventure%202%20Battle/setup/en",
@@ -1110,7 +1425,13 @@
         "label": "protontricks: Projekt und Anleitung",
         "url": "https://github.com/Matoking/protontricks"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/sa2b.jpg",
+      "source_url": "https://store.steampowered.com/app/213610/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/213610/header.jpg?t=1762751748",
+      "credit": "SEGA"
+    }
   },
   "sc2": {
     "guide_url": "https://archipelago.gg/tutorial/Starcraft%202/setup/en",
@@ -1128,7 +1449,13 @@
         "label": "APSC2 Item Docs",
         "url": "https://archipelago-sc2.github.io/content-docs/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/sc2.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:StarCraft_II_-_Box_Art.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/2/20/StarCraft_II_-_Box_Art.jpg",
+      "credit": "Wikipedia · StarCraft_II_-_Box_Art.jpg"
+    }
   },
   "stardew_valley": {
     "guide_url": "https://archipelago.gg/tutorial/Stardew%20Valley/setup/en",
@@ -1154,7 +1481,13 @@
         "label": "Supported mods documentation",
         "url": "https://github.com/agilbert1412/StardewArchipelago/blob/7.x.x/Documentation/Supported%20Mods.md"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/stardew_valley.jpg",
+      "source_url": "https://store.steampowered.com/app/413150/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg?t=1786554168",
+      "credit": "ConcernedApe"
+    }
   },
   "subnautica": {
     "guide_url": "https://archipelago.gg/tutorial/Subnautica/setup/en",
@@ -1172,7 +1505,13 @@
         "label": "Subnautica Archipelago Mod Releases Page",
         "url": "https://github.com/Berserker66/ArchipelagoSubnauticaModSrc/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/subnautica.jpg",
+      "source_url": "https://store.steampowered.com/app/264710/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/264710/header.jpg?t=1777456112",
+      "credit": "Unknown Worlds Entertainment"
+    }
   },
   "sm64ex": {
     "guide_url": "https://archipelago.gg/tutorial/Super%20Mario%2064/setup/en",
@@ -1202,7 +1541,13 @@
         "label": "Included Game Patches",
         "url": "https://github.com/N00byKing/sm64ex/blob/archipelago/enhancements/README.md"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/sm64ex.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Super_Mario_64.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/e/e9/Super_Mario_64.png",
+      "credit": "Wikipedia · Super_Mario_64.png"
+    }
   },
   "marioland2": {
     "guide_url": "https://archipelago.gg/tutorial/Super%20Mario%20Land%202/setup/en",
@@ -1212,7 +1557,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/marioland2.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Super_Mario_Land_2_box_art.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/0/0d/Super_Mario_Land_2_box_art.jpg",
+      "credit": "Wikipedia · Super_Mario_Land_2_box_art.jpg"
+    }
   },
   "smw": {
     "guide_url": "https://archipelago.gg/tutorial/Super%20Mario%20World/setup/en",
@@ -1230,7 +1581,13 @@
         "label": "RetroArch Website",
         "url": "https://retroarch.com?page=platforms"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/smw.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Super_Mario_World_Coverart.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/3/32/Super_Mario_World_Coverart.png",
+      "credit": "Wikipedia · Super_Mario_World_Coverart.png"
+    }
   },
   "sm": {
     "guide_url": "https://archipelago.gg/tutorial/Super%20Metroid/multiworld/en",
@@ -1260,7 +1617,13 @@
         "label": "RetroArch",
         "url": "https://retroarch.com?page=platforms"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/sm.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Smetroidbox.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/e/e4/Smetroidbox.jpg",
+      "credit": "Wikipedia · Smetroidbox.jpg"
+    }
   },
   "terraria": {
     "guide_url": "https://archipelago.gg/tutorial/Terraria/setup/en",
@@ -1278,7 +1641,13 @@
         "label": "Archipelago-Mod im Steam Workshop",
         "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2922217554"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/terraria.jpg",
+      "source_url": "https://store.steampowered.com/app/105600/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/105600/header.jpg?t=1792530636",
+      "credit": "Re-Logic"
+    }
   },
   "tloz": {
     "guide_url": "https://archipelago.gg/tutorial/The%20Legend%20of%20Zelda/multiworld/en",
@@ -1288,7 +1657,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/tloz.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Legend_of_zelda_cover_%28with_cartridge%29_gold.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/4/41/Legend_of_zelda_cover_%28with_cartridge%29_gold.png",
+      "credit": "Wikipedia · Legend_of_zelda_cover_(with_cartridge)_gold.png"
+    }
   },
   "messenger": {
     "guide_url": "https://archipelago.gg/tutorial/The%20Messenger/setup/en",
@@ -1310,7 +1685,13 @@
         "label": "The Messenger Randomizer Mod AP releases page",
         "url": "https://github.com/alwaysintreble/TheMessengerRandomizerModAP/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/messenger.jpg",
+      "source_url": "https://store.steampowered.com/app/764790/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/764790/header.jpg?t=1751460481",
+      "credit": "Devolver Digital"
+    }
   },
   "tww": {
     "guide_url": "https://archipelago.gg/tutorial/The%20Wind%20Waker/setup/en",
@@ -1332,7 +1713,13 @@
         "label": "Custom Wind Waker Player Models",
         "url": "https://github.com/Sage-of-Mirrors/Custom-Wind-Waker-Player-Models"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/tww.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:The_Legend_of_Zelda_The_Wind_Waker.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/7/79/The_Legend_of_Zelda_The_Wind_Waker.jpg",
+      "credit": "Wikipedia · The_Legend_of_Zelda_The_Wind_Waker.jpg"
+    }
   },
   "witness": {
     "guide_url": "https://archipelago.gg/tutorial/The%20Witness/setup/en",
@@ -1346,7 +1733,13 @@
         "label": "The Witness Archipelago Randomizer",
         "url": "https://github.com/NewSoupVi/The-Witness-Randomizer-for-Archipelago/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/witness.jpg",
+      "source_url": "https://store.steampowered.com/app/210970/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/210970/header.jpg?t=1720810823",
+      "credit": "Thekla, Inc."
+    }
   },
   "timespinner": {
     "guide_url": "https://archipelago.gg/tutorial/Timespinner/setup/en",
@@ -1368,7 +1761,13 @@
         "label": "Timespinner Randomizer Releases",
         "url": "https://github.com/Jarno458/TsRandomizer/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/timespinner.jpg",
+      "source_url": "https://store.steampowered.com/app/368620/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/368620/7e4389dd4000204e09bf997784d4554e5b4b1aad/header.jpg?t=1783035176",
+      "credit": "Chucklefish"
+    }
   },
   "undertale": {
     "guide_url": "https://archipelago.gg/tutorial/Undertale/setup/en",
@@ -1378,7 +1777,13 @@
         "label": "Steam page",
         "url": "https://store.steampowered.com/app/391540"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/undertale.jpg",
+      "source_url": "https://store.steampowered.com/app/391540/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/391540/header.jpg?t=1757349115",
+      "credit": "tobyfox"
+    }
   },
   "v6": {
     "guide_url": "https://archipelago.gg/tutorial/VVVVVV/setup/en",
@@ -1396,7 +1801,13 @@
         "label": "V6AP",
         "url": "https://github.com/N00byKing/VVVVVV/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/v6.jpg",
+      "source_url": "https://store.steampowered.com/app/70300/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/70300/header.jpg?t=1751298999",
+      "credit": "Terry Cavanagh"
+    }
   },
   "wargroove": {
     "guide_url": "https://archipelago.gg/tutorial/Wargroove/wargroove/en",
@@ -1406,7 +1817,13 @@
         "label": "Originalspiel bei Steam",
         "url": "https://store.steampowered.com/app/607050/Wargroove/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/wargroove.jpg",
+      "source_url": "https://store.steampowered.com/app/607050/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/607050/ff97fb341a6cbe0c5fe1e41d781b958a76d7393a/header.jpg?t=1776764630",
+      "credit": "Chucklefish"
+    }
   },
   "yachtdice": {
     "guide_url": "https://archipelago.gg/tutorial/Yacht%20Dice/setup/en",
@@ -1420,7 +1837,13 @@
         "label": "Yacht Dice Release",
         "url": "https://github.com/spinerak/ArchipelagoYachtDice/releases/latest"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/yachtdice.png",
+      "source_url": "https://yacht-dice-ap.netlify.app/",
+      "image_url": "https://yacht-dice-ap.netlify.app/Images/yachty.png",
+      "credit": "Spineraks"
+    }
   },
   "yoshisisland": {
     "guide_url": "https://archipelago.gg/tutorial/Yoshi%27s%20Island/setup/en",
@@ -1438,7 +1861,13 @@
         "label": "snes9x nwa",
         "url": "https://github.com/Skarsnik/snes9x-emunwa/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/yoshisisland.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Yoshi%27s_Island_%28Super_Mario_World_2%29_box_art.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/9/9a/Yoshi%27s_Island_%28Super_Mario_World_2%29_box_art.jpg",
+      "credit": "Wikipedia · Yoshi's_Island_(Super_Mario_World_2)_box_art.jpg"
+    }
   },
   "yugioh06": {
     "guide_url": "https://archipelago.gg/tutorial/Yu-Gi-Oh%21%202006/setup/en",
@@ -1458,7 +1887,13 @@
         "label": "RetroArch Website",
         "url": "https://retroarch.com?page=platforms"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/zillion.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:Zillion_Coverart.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/4/45/Zillion_Coverart.jpg",
+      "credit": "Wikipedia · Zillion_Coverart.jpg"
+    }
   },
   "shapez": {
     "guide_url": "https://archipelago.gg/tutorial/shapez/setup/en",
@@ -1472,7 +1907,13 @@
         "label": "mod.io page",
         "url": "https://mod.io/g/shapez/m/shapezipelago"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/shapez.jpg",
+      "source_url": "https://store.steampowered.com/app/1318690/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1318690/header.jpg?t=1788789036",
+      "credit": "tobspr Games / Doyoyo Games"
+    }
   },
   "celeste_open_world": {
     "guide_url": "https://archipelago.gg/tutorial/Celeste%20%28Open%20World%29/guide/en",
@@ -1490,7 +1931,13 @@
         "label": "Celeste-Archipelago-Open-World: Downloads",
         "url": "https://github.com/PoryGoneDev/Celeste-Archipelago-Open-World/releases"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/celeste_open_world.jpg",
+      "source_url": "https://store.steampowered.com/app/504230/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/504230/header.jpg?t=1714089525",
+      "credit": "Maddy Makes Games Inc."
+    }
   },
   "celeste64": {
     "guide_url": "https://archipelago.gg/tutorial/Celeste%2064/guide/en",
@@ -1500,7 +1947,13 @@
         "label": "Celeste 64 Archipelago Releases Page",
         "url": "https://github.com/PoryGoneDev/Celeste64/releases/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/celeste64.png",
+      "source_url": "https://maddymakesgamesinc.itch.io/celeste64",
+      "image_url": "https://img.itch.zone/aW1nLzE0ODYxNjEyLnBuZw==/original/kGrp4c.png",
+      "credit": "Maddy Makes Games"
+    }
   },
   "gl": {
     "guide_url": "https://archipelago.gg/tutorial/Gauntlet%20Legends/setup/en",
@@ -1514,7 +1967,13 @@
         "label": "Steam",
         "url": "https://store.steampowered.com/app/1118310/RetroArch/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/gl.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Gauntlet_Legends_Coverart.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/6/6f/Gauntlet_Legends_Coverart.png",
+      "credit": "Wikipedia · Gauntlet_Legends_Coverart.png"
+    }
   },
   "mlss": {
     "guide_url": "https://archipelago.gg/tutorial/Mario%20%26%20Luigi%20Superstar%20Saga/setup/en",
@@ -1524,7 +1983,13 @@
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory",
         "label": "BizHawk: Emulator herunterladen"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mlss.jpg",
+      "source_url": "https://en.wikipedia.org/wiki/File:MarioAndLuigiSuperstarSagaGBACoverArtUS.jpg",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/6/63/MarioAndLuigiSuperstarSagaGBACoverArtUS.jpg",
+      "credit": "Wikipedia · MarioAndLuigiSuperstarSagaGBACoverArtUS.jpg"
+    }
   },
   "paint": {
     "guide_url": "https://archipelago.gg/tutorial/Paint/guide/en",
@@ -1534,7 +1999,13 @@
         "label": "Archipelago Paint",
         "url": "https://mariomantaw.github.io/jspaint/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/paint.png",
+      "source_url": "https://mariomantaw.github.io/jspaint/",
+      "image_url": "https://jspaint.app/images/meta/twitter-card-plz-no-crop.png",
+      "credit": "JS Paint / Isaiah Odhner"
+    }
   },
   "tunic": {
     "guide_url": "https://archipelago.gg/tutorial/TUNIC/setup/en",
@@ -1560,7 +2031,13 @@
         "label": "guide to set up BepInEx via Proton",
         "url": "https://docs.bepinex.dev/articles/advanced/proton_wine.html"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/tunic.jpg",
+      "source_url": "https://store.steampowered.com/app/553420/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/553420/header.jpg?t=1783359656",
+      "credit": "Finji"
+    }
   },
   "borderlands_tps": {
     "guide_url": "https://github.com/EdricY/Bouncy-Loot-God#setup-for-playing",
@@ -1582,7 +2059,13 @@
         "label": "coroutines: Abhängigkeit",
         "url": "https://bl-sdk.github.io/willow2-mod-db/mods/coroutines/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/borderlands_tps.jpg",
+      "source_url": "https://store.steampowered.com/app/261640/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/261640/header.jpg?t=1795638477",
+      "credit": "2K / Aspyr (Linux)"
+    }
   },
   "pseudoregalia": {
     "guide_url": "https://github.com/pseudoregalia-modding/pseudoregalia-archipelago/blob/main/AP_Randomizer/apworld/docs/setup_en.md",
@@ -1600,7 +2083,13 @@
         "label": "Versionshinweise zu 0.11.0",
         "url": "https://github.com/pseudoregalia-modding/pseudoregalia-archipelago/releases/tag/0.11.0"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/pseudoregalia.jpg",
+      "source_url": "https://store.steampowered.com/app/2365810/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2365810/header.jpg?t=1770075281",
+      "credit": "rittzler"
+    }
   },
   "RE4R": {
     "guide_url": "https://github.com/LiterallyMetaphorical/RE4R-AP-Wizard#install",
@@ -1622,7 +2111,13 @@
         "label": "Hilfe bei fehlenden Checks und Verbindungsproblemen",
         "url": "https://github.com/LiterallyMetaphorical/RE4R-AP-Wizard#somethings-wrong"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/RE4R.jpg",
+      "source_url": "https://store.steampowered.com/app/2050650/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2050650/header.jpg?t=1772502922",
+      "credit": "CAPCOM Co., Ltd."
+    }
   },
   "borderlands2": {
     "guide_url": "https://github.com/EdricY/Bouncy-Loot-God#setup-for-playing",
@@ -1640,7 +2135,13 @@
         "label": "Python SDK: Installation",
         "url": "https://bl-sdk.github.io/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/borderlands2.jpg",
+      "source_url": "https://store.steampowered.com/app/49520/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/49520/header.jpg?t=1795638461",
+      "credit": "2K / Aspyr (Mac) / Aspyr (Linux)"
+    }
   },
   "bloodstained_rotn": {
     "guide_url": "https://archipelago.skillysue.nl/tutorial/Bloodstained:%20Ritual%20of%20the%20Night/setup_en",
@@ -1654,7 +2155,13 @@
         "label": "Bloodstained-Client: Projekt und Versionshinweise",
         "url": "https://github.com/Berserker66/BloodstainedAPClient"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/bloodstained_rotn.jpg",
+      "source_url": "https://store.steampowered.com/app/692850/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/692850/header.jpg?t=1793353694",
+      "credit": "505 Games"
+    }
   },
   "tmc": {
     "guide_url": "https://github.com/eternalcode0/Archipelago/blob/feat/new-game-minish-cap/worlds/tmc/docs/setup_en.md",
@@ -1668,7 +2175,13 @@
         "label": "BizHawk herunterladen",
         "url": "https://tasvideos.org/BizHawk/ReleaseHistory"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/tmc.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:TLOZ-_Minish_Cap_NA_Box_art.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/0/0a/TLOZ-_Minish_Cap_NA_Box_art.png",
+      "credit": "Wikipedia · TLOZ-_Minish_Cap_NA_Box_art.png"
+    }
   },
   "tboir": {
     "guide_url": "https://github.com/NaveTK/Archipelago/blob/main/worlds/tboir/docs/setup_en.md",
@@ -1682,7 +2195,13 @@
         "label": "The Archipelago of Isaac: Steam Workshop",
         "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=3640861678"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/tboir.jpg",
+      "source_url": "https://store.steampowered.com/app/1426300/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1426300/header.jpg?t=1732645274",
+      "credit": "Nicalis, Inc."
+    }
   },
   "ss": {
     "guide_url": "https://github.com/Battlecats59/SS_APWorld/blob/ss/docs/setup_en.md",
@@ -1700,6 +2219,12 @@
         "label": "Hilfe bei Problemen",
         "url": "https://github.com/Battlecats59/SS_APWorld/blob/ss/docs/troubleshooting_en.md"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/ss.png",
+      "source_url": "https://en.wikipedia.org/wiki/File:Legend_of_Zelda_Skyward_Sword_boxart.png",
+      "image_url": "https://upload.wikimedia.org/wikipedia/en/9/99/Legend_of_Zelda_Skyward_Sword_boxart.png",
+      "credit": "Wikipedia · Legend_of_Zelda_Skyward_Sword_boxart.png"
+    }
   }
 }

@@ -2386,5 +2386,6 @@
   "game_mm_ap_download": "Download AP build and APWorld",
   "game_rom_compatibility": "Check ROM compatibility",
   "game_world_mod_download": "Download APWorld and mod",
-  "game_nine_sols_store": "Nine Sols on Steam"
+  "game_nine_sols_store": "Nine Sols on Steam",
+  "game_artwork_source": "Image source"
 }
