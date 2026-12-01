@@ -117,6 +117,7 @@ def templates_for(schema: dict) -> list[dict]:
                        "source": "Gruppe" if row["shared"] else "Persönlich", "owner": row["username"],
                        "description": row["description"], "values": db.loads(row["vals"]),
                        "editable": can_edit_template(row), "updated_at": row["updated_at"],
+                       "deletable": can_edit_template(row),
                        "has_source":bool(row["source_yaml"]),"source_hash":row["source_sha256"],
                        "requires":db.loads(row["requirements"]),
                        "unavailable":bool(row["immutable"] and not resolve_template(schema,f"t:{row['id']}")[2])})

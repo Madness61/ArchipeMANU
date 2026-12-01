@@ -2378,5 +2378,9 @@
   "ux_snapshot_label": "Snapshot",
   "ux_console_counter_reset": "The server reports fewer completed checks for {v0}. New recording segment.",
   "guide_requirements_lines": "Requirements (one per line)",
-  "guide_unknown_setup_type": "Unknown setup type."
+  "guide_unknown_setup_type": "Unknown setup type.",
+  "template_delete_action": "Delete template",
+  "template_delete_in_use": "This template is still used in an open round. Replace it there first or remove the game selection.",
+  "template_private_visibility": "Only me",
+  "template_shared_visibility": "Group"
 }
