@@ -219,3 +219,10 @@
 .game-card>.game-art{aspect-ratio:2.7;padding:16px}
 .game-card .art-caption strong{font-size:18px}
 .game-card .art-gamepad{top:16px;right:16px}
+
+.game-art.has-artwork{aspect-ratio:460/215;padding:0;background:var(--surface-input)}
+.game-art-image{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--surface-input)}
+.game-art.has-artwork .art-caption,.game-art.has-artwork .art-gamepad{display:none}
+.game-art.has-artwork .art-orbits{display:none}
+.game-art.compact.has-artwork{aspect-ratio:auto}
+.game-art.compact .game-art-image{object-fit:cover}

@@ -1,5 +1,6 @@
 """Setup facts and filter semantics must not imply a configured player machine."""
 import unittest
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from hub import game_catalog
@@ -82,6 +83,28 @@ class GameCatalogTests(unittest.TestCase):
         self.assertEqual(info['host_rom'],original['host_rom'])
         self.assertEqual(game_catalog.details('smw','Super Mario World'),original)
         self.assertEqual(game_catalog.details('smw','Super Mario World',guide=dict(steps='',requirements='',setup_type='')),original)
+
+    def test_bundled_artwork_has_explicit_existing_files_and_sources(self):
+        static=Path(game_catalog.__file__).parent/'static'
+        assigned=set()
+        for slug,source in game_catalog._SOURCES.items():
+            artwork=source.get('artwork')
+            if not artwork:continue
+            with self.subTest(game=slug):
+                path=static/artwork['file']
+                self.assertEqual(path.parent,static/'game-art')
+                self.assertEqual(path.stem,slug)
+                self.assertTrue(path.is_file())
+                self.assertIn(path.suffix,('.jpg','.png','.webp'))
+                for key in ('source_url','image_url'):
+                    parsed=urlsplit(artwork[key])
+                    self.assertEqual(parsed.scheme,'https')
+                    self.assertTrue(parsed.hostname)
+                self.assertTrue(artwork['credit'])
+                assigned.add(path.name)
+        self.assertEqual(assigned,{path.name for path in (static/'game-art').iterdir() if path.is_file()})
+        self.assertIsNone(game_catalog.artwork('unknown_fork'))
+        self.assertIsNone(game_catalog.details('unknown_fork','Super Mario World')['artwork'])
 
 
 if __name__ == "__main__":
