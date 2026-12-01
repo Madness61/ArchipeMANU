@@ -2378,5 +2378,9 @@
   "ux_snapshot_label": "Datenstand",
   "ux_console_counter_reset": "Der Server meldet für {v0} weniger erledigte Checks. Neuer Aufzeichnungsabschnitt.",
   "guide_requirements_lines": "Voraussetzungen (eine pro Zeile)",
-  "guide_unknown_setup_type": "Unbekannte Einrichtungsart."
+  "guide_unknown_setup_type": "Unbekannte Einrichtungsart.",
+  "template_delete_action": "Vorlage löschen",
+  "template_delete_in_use": "Die Vorlage wird noch in einer offenen Runde verwendet. Ersetze sie dort zuerst oder entferne die Spielauswahl.",
+  "template_private_visibility": "Nur ich",
+  "template_shared_visibility": "Gruppe"
 }

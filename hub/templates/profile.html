@@ -23,19 +23,20 @@
 </form>
 
 {% include "profile_history.html" %}
-<h2>{{ _("Meine Vorlagen") }}</h2>
+<h2 id="my-templates">{{ _("Meine Vorlagen") }}</h2>
 {% if mine %}
-<div class="panel table-wrap">
-  <table>
-    <tr><th>{{ _("Spiel") }}</th><th>{{ _("Vorlage") }}</th><th>{{ _("Sichtbar") }}</th></tr>
+<div class="panel saved-templates">
     {% for t in mine %}
-    <tr>
-      <td>{{ games_index[t.game].game if t.game in games_index else t.game }}</td>
-      <td><a href="{{ url_for('template_edit', tid=t.id) }}">{{ _(t.name) if t.ref == 'default' else t.name }}</a></td>
-      <td>{{ 'Gruppe' if t.shared else 'nur ich' }}</td>
-    </tr>
+    <div class="row spread saved-template" data-template-id="{{ t.id }}">
+      <div class="saved-template-info"><a href="{{ url_for('template_edit', tid=t.id) }}"><strong>{{ t.name }}</strong></a>
+        <p class="small muted">{{ games_index[t.game].game if t.game in games_index else t.game }} · {{ _('Gruppe') if t.shared else _('Nur ich') }}</p></div>
+      <form method="post" action="{{ url_for('template_delete', tid=t.id) }}" data-confirm="{{ _('Vorlage „{v0}“ löschen?',v0=t.name) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="return_to" value="profile">
+        <button class="linkish small danger">{{ _('Vorlage löschen') }}</button>
+      </form>
+    </div>
     {% endfor %}
-  </table>
 </div>
 {% else %}
 <p class="muted">{{ _("Noch keine eigenen Vorlagen.") }} <a href="{{ url_for('import_view') }}">{{ _("Bestehende YAML importieren") }}</a>?</p>

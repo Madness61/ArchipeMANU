@@ -54,14 +54,14 @@
           <button class="linkish small">{{ _("Als Gruppen-Standard") }}</button>
         </form>
       {% endif %}
-      {% if t.editable %}
-        <form method="post" action="{{ url_for('template_delete', tid=t.id) }}" class="inline"
-              data-confirm="{{ _('Vorlage „{v0}“ löschen?',v0=t.name) }}">
-  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-          <button class="linkish small danger">{{ _("Löschen") }}</button>
-        </form>
-      {% endif %}
     </div></details>
+    {% if t.deletable %}
+    <form method="post" action="{{ url_for('template_delete', tid=t.id) }}" class="inline"
+          data-confirm="{{ _('Vorlage „{v0}“ löschen?',v0=t.name) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <button class="linkish small danger">{{ _("Vorlage löschen") }}</button>
+    </form>
+    {% endif %}
   </div>
 {% endfor %}
 </div>

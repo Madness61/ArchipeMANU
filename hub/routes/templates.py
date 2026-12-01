@@ -98,11 +98,13 @@ def template_delete(tid):
     in_use = db.query("SELECT COUNT(*) AS n FROM entries e JOIN sessions s ON s.id = e.session_id "
                       "WHERE e.template_ref = ? AND s.locked = 0", (f"t:{tid}",), one=True)["n"]
     if in_use:
-        flash(f"Die Vorlage wird noch in {in_use} offenen Session-Einträgen benutzt.", "error")
+        flash("Die Vorlage wird noch in einer offenen Runde verwendet. Ersetze sie dort zuerst oder entferne die Spielauswahl.", "error")
     else:
         db.execute("DELETE FROM templates WHERE id = ?", (tid,))
         db.execute("DELETE FROM game_defaults WHERE template_ref = ?", (f"t:{tid}",))
         flash("Vorlage gelöscht.", "info")
+    if request.form.get('return_to') == 'profile' or ap_bridge.schema(row['game']) is None:
+        return redirect(url_for('profile', _anchor='my-templates'))
     return redirect(url_for("game", slug=row["game"]))
 
 
