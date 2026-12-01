@@ -62,7 +62,8 @@ def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, a
     register(actors.bob, "CatalogReader")
     actors.bob.goto("/games/browser_test_world")
     expect(actors.bob.get_by_label("Beschreibung bearbeiten", exact=True)).to_have_count(0)
-    expect(actors.bob.get_by_role("link", name="Installationsanleitung bearbeiten", exact=True)).to_be_visible()
+    expect(actors.bob.locator('#game-overview').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True)).to_be_visible()
+    expect(actors.bob.locator('#game-guide').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True)).to_be_visible()
     response = actors.bob.goto("/games/browser_test_world/metadata/edit")
     assert response.status == 403
 
@@ -87,7 +88,7 @@ def test_unloaded_game_overview_contextual_edits_and_english_light_theme(actors,
     page.get_by_label("Genres", exact=True).fill("Adventure, Puzzle")
     page.locator("#game-genres").get_by_role("button", name="Speichern", exact=True).click()
     expect(page.locator("#game-genres")).to_contain_text("Puzzle")
-    page.get_by_role("link", name="Installationsanleitung bearbeiten", exact=True).click()
+    page.locator('#game-overview').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True).click()
     page.get_by_label("Setup-Schritte (Text)", exact=True).fill("Mod installieren.")
     page.get_by_role("button", name="Guide speichern", exact=True).click()
     assert page.url.endswith("/games/browser_test_world#game-guide")
@@ -96,12 +97,12 @@ def test_unloaded_game_overview_contextual_edits_and_english_light_theme(actors,
     set_preference(page, "language", "en")
     set_preference(page, "theme", "light")
     expect(page.get_by_label("Edit description", exact=True)).to_be_visible()
-    expect(page.get_by_role("link", name="Edit installation guide", exact=True)).to_be_visible()
+    expect(page.locator('#game-overview').get_by_role("link", name="Edit installation guide", exact=True)).to_be_visible()
     for width in (390, 768, 1440):
         page.set_viewport_size(dict(width=width, height=1000))
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-        guide_heading = page.locator("#group-guide h3").bounding_box()
-        pencil = page.get_by_role("link", name="Edit installation guide", exact=True).bounding_box()
+        guide_heading = page.locator("#game-guide .guide-heading h2").bounding_box()
+        pencil = page.locator('#game-guide').get_by_role("link", name="Edit installation guide", exact=True).bounding_box()
         assert pencil["x"] > guide_heading["x"] + guide_heading["width"]
         page.screenshot(path=str(artifact_dir / f"unloaded-overview-light-en-{width}.png"), full_page=True)
     page.goto("/games/browser_test_world/setup")

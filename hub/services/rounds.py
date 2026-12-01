@@ -504,7 +504,7 @@ def play_context(sid, build_id):
                            live_connection=live_store.current(build_id),
                            completion=completion_state(build),
                            can_manage_session=_manager(room),
-                           setup_infos={slot["game"]: game_catalog.details(slot["game"], slot["game_name"], metadata.get(slot["game"])) for slot in own},
+                           setup_infos={slot["game"]: game_catalog.details(slot["game"], slot["game_name"], metadata.get(slot["game"]), guides.get(slot["game"])) for slot in own},
                            stats=distribution, race=bool(snapshot.get("race")),
                            overview=stats.game_overview(distribution) if distribution else [],
                            slots=snapshot["slots"], own=own, guides=guides, assets=assets)

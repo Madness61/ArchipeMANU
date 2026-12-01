@@ -2376,5 +2376,7 @@
   "ux_deathlink_multiple_segments": "Die DeathLink-Zählung umfasst mehrere Aufzeichnungsabschnitte dieses Seeds.",
   "ux_older_snapshot": "Älterer Stand",
   "ux_snapshot_label": "Datenstand",
-  "ux_console_counter_reset": "Der Server meldet für {v0} weniger erledigte Checks. Neuer Aufzeichnungsabschnitt."
+  "ux_console_counter_reset": "Der Server meldet für {v0} weniger erledigte Checks. Neuer Aufzeichnungsabschnitt.",
+  "guide_requirements_lines": "Voraussetzungen (eine pro Zeile)",
+  "guide_unknown_setup_type": "Unbekannte Einrichtungsart."
 }

@@ -76,7 +76,7 @@ def game(slug):
                                support_label=game_catalog.SUPPORT_STATES[item["support_state"]],
                                guide=guides.get(slug))
     return render_template("game.html", schema=schema, item=item, templates=templates_for(schema), sessions=open_sessions(),
-                           game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"]),
+                           game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"], guide=guides.get(slug)),
                            guide=guides.get(slug),
                            preselect=request.args.get("session", type=int))
 

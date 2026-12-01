@@ -19,7 +19,10 @@
       <h2>{{ _('Genres') }}</h2><div class="row genre-tags">{% for genre in game_info.genres %}<span class="chip">{{ genre|catalog_label }}</span>{% endfor %}</div>
       {% with field='genres', field_label=_('Genres'), edit_label=_('Genres bearbeiten') %}{% include 'catalog_inline_edit.html' %}{% endwith %}
     </div>
-    <p class="small"><strong>{{ _('Zum Spielen:') }}</strong> {{ _(game_info.setup_label) }}</p>
+    <div class="editable-field game-setup-summary">
+      <p class="small"><strong>{{ _('Zum Spielen:') }}</strong> {{ _(game_info.setup_label) }}</p>
+      <a class="edit-icon" href="{{ url_for('mvp.guide_edit',slug=game_slug) }}" aria-label="{{ _('Installationsanleitung bearbeiten') }}" title="{{ _('Installationsanleitung bearbeiten') }}">{{ icon('edit') }}</a>
+    </div>
     {% if item and item.can_edit_metadata and item.metadata %}
     <details class="technical-options"><summary>{{ _('Eigene Angaben zurücksetzen') }}</summary><form method="post" action="{{ url_for('community.metadata_edit',slug=game_slug) }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="_action" value="reset">
