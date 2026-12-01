@@ -7,11 +7,13 @@
 <p class="muted">{{ _("Nur überprüfte Fakten eintragen. Nicht bestätigte Spiel-/Mod-Versionen als unbekannt kennzeichnen.") }}</p>
 <form class="panel stack" method="post">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+ <div><label for="guide-setup-type">{{ _("Benötigte Einrichtung") }}</label><select id="guide-setup-type" name="setup_type">{% for key,label in setup_types.items() %}<option value="{{ key }}"{% if values.setup_type == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></div>
+ <div><label for="guide-requirements">{{ _("Voraussetzungen (eine pro Zeile)") }}</label><textarea id="guide-requirements" name="requirements" rows="4" maxlength="4000">{{ values.requirements }}</textarea></div>
  <div><label for="guide-world-version">{{ _("Verifizierte APWorld-Version") }}</label><input id="guide-world-version" name="verified_version" maxlength="100" value="{{ guide.verified_version if guide else '' }}"></div>
  <div><label for="guide-game-version">{{ _("Erforderliche Spielversion") }}</label><input id="guide-game-version" name="game_version" maxlength="100" value="{{ guide.game_version if guide else '' }}"></div>
- <div><label for="guide-source">{{ _("Offizielle Quelle") }}</label><input id="guide-source" name="source_url" type="url" maxlength="450" value="{{ guide.source_url if guide else '' }}" style="width:100%"></div>
+ <div><label for="guide-source">{{ _("Offizielle Quelle") }}</label><input id="guide-source" name="source_url" type="url" maxlength="450" value="{{ values.source_url|default('') }}" style="width:100%"></div>
  <div><label for="guide-mod">{{ _("Mod- oder Client-Download") }}</label><input id="guide-mod" name="mod_url" type="url" maxlength="450" value="{{ guide.mod_url if guide else '' }}" style="width:100%"></div>
- <div><label for="guide-steps">{{ _("Setup-Schritte (Text)") }}</label><textarea id="guide-steps" name="steps" rows="8" maxlength="8000">{{ guide.steps if guide else '' }}</textarea></div>
+ <div><label for="guide-steps">{{ _("Setup-Schritte (Text)") }}</label><textarea id="guide-steps" name="steps" rows="8" maxlength="8000">{{ values.steps }}</textarea></div>
  <div><label for="guide-trouble">{{ _("Typische Fehler") }}</label><textarea id="guide-trouble" name="trouble" rows="5" maxlength="4000">{{ guide.trouble if guide else '' }}</textarea></div>
  <button class="primary">{{ _("Guide speichern") }}</button>
 </form>

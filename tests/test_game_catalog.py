@@ -72,6 +72,17 @@ class GameCatalogTests(unittest.TestCase):
         self.assertTrue(game_catalog.matches(rows[1], q="metroidvania"))
         self.assertTrue(game_catalog.matches(rows[2], setup="browser"))
 
+    def test_group_setup_overrides_keep_catalog_and_host_requirements_intact(self):
+        original=game_catalog.details('smw','Super Mario World')
+        guide=dict(setup_type='mod',requirements='Own ROM\r\nMatching patcher',steps='Our setup\r\n\r\nConnect')
+        info=game_catalog.details('smw','Super Mario World',guide=guide)
+        self.assertEqual(info['requirements'],['Own ROM','Matching patcher'])
+        self.assertEqual(info['steps'],['Our setup','Connect'])
+        self.assertEqual(info['setup_type'],'mod')
+        self.assertEqual(info['host_rom'],original['host_rom'])
+        self.assertEqual(game_catalog.details('smw','Super Mario World'),original)
+        self.assertEqual(game_catalog.details('smw','Super Mario World',guide=dict(steps='',requirements='',setup_type='')),original)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2376,5 +2376,7 @@
   "ux_deathlink_multiple_segments": "DeathLink counts span multiple recorded segments of this seed.",
   "ux_older_snapshot": "Older snapshot",
   "ux_snapshot_label": "Snapshot",
-  "ux_console_counter_reset": "The server reports fewer completed checks for {v0}. New recording segment."
+  "ux_console_counter_reset": "The server reports fewer completed checks for {v0}. New recording segment.",
+  "guide_requirements_lines": "Requirements (one per line)",
+  "guide_unknown_setup_type": "Unknown setup type."
 }

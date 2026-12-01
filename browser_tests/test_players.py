@@ -415,6 +415,50 @@ def test_mobile_library_filters_navigation_and_player_host_separation(actors,art
     expect(alice.locator("#featured-round")).to_contain_text("Mobile Runde")
 
 
+def test_installation_guide_edit_from_overview_is_shared_and_responsive(actors, artifact_dir):
+    from .test_preferences import set_preference
+    alice,bob=actors.alice,actors.bob
+    register(alice,'Alice')
+    upload_world(alice)
+    register(bob,'Bob')
+    bob.goto('/games/browser_test_world')
+    bob.locator('#game-overview').get_by_role('link',name='Installationsanleitung bearbeiten',exact=True).click()
+    expect(bob.get_by_label('Setup-Schritte (Text)',exact=True)).not_to_be_empty()
+    bob.get_by_label('Benötigte Einrichtung',exact=True).select_option('mod')
+    bob.get_by_label('Voraussetzungen (eine pro Zeile)',exact=True).fill('Own game\nMatching mod')
+    bob.get_by_label('Setup-Schritte (Text)',exact=True).fill('Install our mod\n\nConnect using your slot')
+    bob.get_by_role('button',name='Guide speichern',exact=True).click()
+    expect(bob.locator('#game-overview')).to_contain_text('PC-Spiel + Mod / Randomizer')
+    expect(bob.locator('#game-guide')).to_contain_text('Own game')
+    expect(bob.locator('#game-guide')).to_contain_text('Install our mod')
+    expect(bob.locator('#game-guide')).not_to_contain_text('Einrichtung noch ergänzen')
+    expect(bob.get_by_text('Install our mod',exact=True)).to_have_count(1)
+    alice.goto('/games/browser_test_world')
+    expect(alice.locator('#game-guide')).to_contain_text('Bob')
+    expect(alice.locator('#game-guide')).to_contain_text('Connect using your slot')
+    for language in ('de','en'):
+        bob.set_viewport_size(dict(width=1365,height=950))
+        set_preference(bob,'language',language)
+        for theme in ('dark','light'):
+            bob.set_viewport_size(dict(width=1365,height=950))
+            set_preference(bob,'theme',theme)
+            for width in (1365,390):
+                bob.set_viewport_size(dict(width=width,height=950))
+                bob.goto('/games/browser_test_world')
+                assert bob.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                bob.screenshot(path=str(artifact_dir/f'guide-overview-{language}-{theme}-{width}.png'),full_page=True)
+                bob.locator('#game-overview .game-setup-summary a').click()
+                expect(bob.locator('#guide-setup-type')).to_have_value('mod')
+                expect(bob.locator('#guide-requirements')).to_have_value('Own game\nMatching mod')
+                expect(bob.locator('#guide-steps')).to_have_value('Install our mod\n\nConnect using your slot')
+                assert bob.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                bob.screenshot(path=str(artifact_dir/f'guide-editor-{language}-{theme}-{width}.png'),full_page=True)
+    bob.locator('#guide-steps').fill('Revised on mobile')
+    bob.get_by_role('button',name='Save guide',exact=True).click()
+    alice.reload()
+    expect(alice.locator('#game-guide')).to_contain_text('Revised on mobile')
+
+
 def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     # Only inert schemas in this test's marked temporary root; never use live data.
     from hub.game_catalog import CATALOG

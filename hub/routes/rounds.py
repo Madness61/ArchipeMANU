@@ -404,22 +404,26 @@ def play_page(sid, build_id):
 @bp.route('/admin/guides/<slug>', methods=['GET', 'POST'])
 @bp.route('/games/<slug>/guide', methods=['GET', 'POST'])
 def guide_edit(slug):
-    from hub import community
+    from hub import community, game_catalog
     from hub.services import guides
     user = mvp._user()
     schema = ap_bridge.schema(slug)
+    item = next((item for item in game_catalog.enrich(community.all_games()) if item['slug']==slug),None)
     if not schema:
-        item = next((item for item in community.all_games() if item['slug']==slug),None)
         if item is None:
             abort(404)
         schema = dict(slug=slug,game=item['name'])
     old = guides.get(slug)
+    info = item['catalog'] if item else game_catalog.details(slug, schema['game'], guide=old)
     if request.method == 'POST':
 
         def field(k, n):
             return request.form.get(k, '').strip()[:n]
         url = field('source_url', 450)
         mod = field('mod_url', 450)
+        setup_type = request.form.get('setup_type', (old or {}).get('setup_type', '')).strip()
+        if setup_type and setup_type not in game_catalog.SETUP_TYPES:
+            abort(400, 'Unbekannte Einrichtungsart.')
         for candidate in (url, mod):
             if candidate:
                 try:
@@ -430,8 +434,14 @@ def guide_edit(slug):
                 if not valid:
                     abort(400, 'Nur vollständige HTTP(S)-Links verwenden.')
         guides.save(slug,dict(verified_version=field('verified_version',100),game_version=field('game_version',100),
-                             mod_url=mod,source_url=url,steps=field('steps',8000),trouble=field('trouble',4000)),user,mvp.utc_now())
+                             mod_url=mod,source_url=url,steps=field('steps',8000),trouble=field('trouble',4000),
+                             setup_type=setup_type,requirements=field('requirements',4000) if 'requirements' in request.form else (old or {}).get('requirements','')),user,mvp.utc_now())
         flash('Guide gespeichert.', 'info')
         return redirect(url_for('game', slug=slug, _anchor='game-guide'))
-    return render_template('guide_edit.html', schema=schema, guide=old,
+    values = dict(old or {})
+    values.update(setup_type=info['setup_type'],requirements=(old or {}).get('requirements') or '\n'.join(info['requirements']),
+                  steps=(old or {}).get('steps') or '\n\n'.join(info['steps']))
+    if not old:
+        values['source_url'] = info['source_url']
+    return render_template('guide_edit.html', schema=schema, guide=old, values=values, setup_types=game_catalog.SETUP_TYPES,
                            back_url=url_for('game',slug=slug,_anchor='game-guide'))

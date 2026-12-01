@@ -199,7 +199,7 @@ def label(value):
     return i18n.t(value) if value in _CURATED_LABELS else value
 
 
-def details(slug, name, metadata=None):
+def details(slug, name, metadata=None, guide=None):
     """Return fresh presentation data; never match an unknown fork by title alone."""
     entry = CATALOG.get(slug)
     source = _SOURCES.get(slug, {})
@@ -220,10 +220,18 @@ def details(slug, name, metadata=None):
             entry["description"] = metadata["description"]
         if metadata.get("genres"):
             entry["genres"] = json.loads(metadata["genres"]) or entry["genres"]
+    if guide:
+        if guide.get('setup_type') in SETUP_TYPES:
+            entry['setup_type'] = guide['setup_type']
+        if guide.get('requirements', '').strip():
+            entry['requirements'] = [line.strip() for line in guide['requirements'].splitlines() if line.strip()]
+        if guide.get('steps', '').strip():
+            steps = guide['steps'].replace('\r\n', '\n').replace('\r', '\n')
+            entry['steps'] = [step.strip() for step in steps.split('\n\n') if step.strip()]
     return {**entry, "unassigned_genres": entry["genres"] == ["Noch nicht zugeordnet"],
             "setup_label": i18n.t(SETUP_TYPES[entry["setup_type"]]),
             "host_rom": i18n.t(HOST_ROM_REQUIRED.get(slug)),
-            "documented": slug in CATALOG, "guide_url": source.get("guide_url", ""),
+            "documented": slug in CATALOG or bool(guide and guide.get('steps', '').strip()), "guide_url": source.get("guide_url", ""),
             "source_url": source.get("source_url", ""), "links": source.get("links", []),
             "common_steps": _EN['_common'] if english else [
                 "In der Lobby Spiel und YAML-Einstellungen wählen und bestätigen. Der Host generiert danach den gemeinsamen Seed; dafür können bereits Originaldateien oder weitere Programme auf seinem Rechner nötig sein.",
@@ -247,8 +255,8 @@ def host_rom_requirements(entries):
 def enrich(rows):
     result = []
     for row in rows:
-        info = details(row["slug"], row["name"], row.get("metadata"))
-        if not info["documented"]:
+        info = details(row["slug"], row["name"], row.get("metadata"), row.get("guide"))
+        if row["slug"] not in CATALOG:
             for version in row["versions"]:
                 source = version.get("source_url", "")
                 try:
