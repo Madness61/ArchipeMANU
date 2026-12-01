@@ -464,7 +464,8 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     from hub.game_catalog import CATALOG
     index = {"games": {}, "failed": {}, "ap_version": "0.6.8"}
     for slug in CATALOG:
-        name = {"smw": "Super Mario World", "aquaria": "Aquaria", "paint": "Paint"}.get(slug, slug)
+        name = {"smw": "Super Mario World", "aquaria": "Aquaria", "paint": "Paint",
+                "mm_2ship": "2 Ship 2 Harkinian (MM)", "nine_sols": "Nine Sols"}.get(slug, slug)
         schema = {"game": name, "slug": slug, "version": "1.0", "custom": False,
                   "presets": {}, "items": [], "locations": [], "options": []}
         (live_server.root / "schemas" / (slug + ".json")).write_text(json.dumps(schema), encoding="utf-8")
@@ -517,6 +518,22 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     page.get_by_role("link", name="Spiel öffnen", exact=True).click()
     expect(page.locator("#game-guide")).to_contain_text("Eine Kopie des Aquaria-Spielordners")
     expect(page.locator("#game-guide a[href*='Aquaria_Randomizer']")).to_have_count(1)
+    for slug, requirement in (('mm_2ship', 'AP-Build'), ('nine_sols', 'r2modman')):
+        for width in (1365, 390):
+            page.set_viewport_size(dict(width=width, height=1000))
+            page.goto('/games/'+slug)
+            expect(page.locator('#game-guide')).to_contain_text(requirement)
+            expect(page.locator('#game-guide')).not_to_contain_text('Einrichtung noch ergänzen')
+            expect(page.locator('#game-description')).not_to_contain_text('zusätzliche Archipelago-Integration')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            page.screenshot(path=str(artifact_dir/f'{slug}-setup-{width}.png'),full_page=True)
+    from .test_preferences import set_preference
+    page.set_viewport_size(dict(width=1365, height=1000))
+    set_preference(page,'language','en')
+    for slug, description in (('mm_2ship','Explore Termina'),('nine_sols','Explore New Kunlun')):
+        page.goto('/games/'+slug)
+        expect(page.locator('#game-description')).to_contain_text(description)
+        expect(page.locator('#game-guide')).not_to_contain_text('Setup still needs documenting')
 
 
 def test_admin_deletes_accounts_rounds_and_seeds(actors, live_server, artifact_dir):

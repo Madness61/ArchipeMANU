@@ -2382,5 +2382,9 @@
   "template_delete_action": "Delete template",
   "template_delete_in_use": "This template is still used in an open round. Replace it there first or remove the game selection.",
   "template_private_visibility": "Only me",
-  "template_shared_visibility": "Group"
+  "template_shared_visibility": "Group",
+  "game_mm_ap_download": "Download AP build and APWorld",
+  "game_rom_compatibility": "Check ROM compatibility",
+  "game_world_mod_download": "Download APWorld and mod",
+  "game_nine_sols_store": "Nine Sols on Steam"
 }
