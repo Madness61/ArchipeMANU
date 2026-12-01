@@ -1,4 +1,28 @@
 {
+  "mm_2ship": {
+    "description": "Explore Termina as Link, use mask abilities and save the world within a repeating three-day cycle.",
+    "requirements": [
+      "Your own supported ROM dump of The Legend of Zelda: Majora’s Mask and the dedicated Archipelago build of 2 Ship 2 Harkinian.",
+      "Use the game client and mm_2ship.apworld from the same compatible AP release. Standard HarbourMasters releases do not replace the AP build."
+    ],
+    "steps": [
+      "Check your ROM dump using the linked compatibility checker. Obtain the AP build for your operating system and its matching mm_2ship.apworld from the Archipelago project.",
+      "Extract the AP build into its own folder and start it. Select a supported ROM to extract the game assets; original game files are not included.",
+      "In the AP build's Archipelago menu, enter the server address with port, your exact round slot name and optional password. Use Connect before creating a new Archipelago save."
+    ]
+  },
+  "nine_sols": {
+    "description": "Explore New Kunlun as Yi and master precise deflections, boss fights and new movement abilities.",
+    "requirements": [
+      "Nine Sols on the regular current PC game version, r2modman and the Archipelago Randomizer with its dependencies. The speedrun branch is unsupported.",
+      "Archipelago 0.6.4 or later and nine_sols.apworld plus the mod from the same compatible release."
+    ],
+    "steps": [
+      "Install the nine_sols.apworld matching your round into your local Archipelago installation. Select Nine Sols in r2modman and create a dedicated randomizer profile.",
+      "In r2modman, search Mods → Online for Archipelago Randomizer and install it with its dependencies. For an older round, use Import local mod to install the matching mod version.",
+      "Launch Nine Sols through r2modman using Start modded. Select an empty save slot in the main menu and enter the server address with port, your exact round slot name and optional password. Launching normally through Steam does not load the mods."
+    ]
+  },
   "bloodstained_rotn": {
     "description": "Explore a demonic castle as Miriam, collect shard abilities and discover new paths with changing equipment.",
     "requirements": [

@@ -12,7 +12,7 @@ class GameCatalogTests(unittest.TestCase):
 
     def test_every_documented_game_has_specific_setup_and_sources(self):
         self.assertEqual(set(game_catalog.CATALOG), set(game_catalog._SOURCES))
-        self.assertTrue({"borderlands2", "borderlands_tps", "pseudoregalia", "RE4R"} <= set(game_catalog.CATALOG))
+        self.assertTrue({"borderlands2", "borderlands_tps", "pseudoregalia", "RE4R", "mm_2ship", "nine_sols"} <= set(game_catalog.CATALOG))
         for slug in game_catalog.CATALOG:
             with self.subTest(game=slug):
                 info = game_catalog.details(slug, slug)

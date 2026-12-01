@@ -1,4 +1,21 @@
 {
+  "mm_2ship": {
+    "guide_url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261",
+    "source_url": "https://github.com/garrettjoecox/2ship2harkinian/tree/2Ship-AP",
+    "links": [
+      {"label": "AP-Build und APWorld herunterladen", "url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261"},
+      {"label": "ROM-Kompatibilität prüfen", "url": "https://2ship.equipment/"}
+    ]
+  },
+  "nine_sols": {
+    "guide_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/blob/0.7.2/README.md#installation",
+    "source_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/tree/0.7.2",
+    "links": [
+      {"label": "APWorld und Mod herunterladen", "url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/releases"},
+      {"label": "r2modman", "url": "https://thunderstore.io/c/riskofrain2/p/ebkr/r2modman/"},
+      {"label": "Nine Sols auf Steam", "url": "https://store.steampowered.com/app/1809540/Nine_Sols/"}
+    ]
+  },
   "ahit": {
     "guide_url": "https://archipelago.gg/tutorial/A%20Hat%20in%20Time/setup/en",
     "source_url": "https://github.com/ArchipelagoMW/Archipelago/blob/0.6.8/worlds/ahit/docs/setup_en.md",

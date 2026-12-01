@@ -2382,5 +2382,9 @@
   "template_delete_action": "Vorlage löschen",
   "template_delete_in_use": "Die Vorlage wird noch in einer offenen Runde verwendet. Ersetze sie dort zuerst oder entferne die Spielauswahl.",
   "template_private_visibility": "Nur ich",
-  "template_shared_visibility": "Gruppe"
+  "template_shared_visibility": "Gruppe",
+  "game_mm_ap_download": "AP-Build und APWorld herunterladen",
+  "game_rom_compatibility": "ROM-Kompatibilität prüfen",
+  "game_world_mod_download": "APWorld und Mod herunterladen",
+  "game_nine_sols_store": "Nine Sols auf Steam"
 }
