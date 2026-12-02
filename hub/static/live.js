@@ -2,490 +2,589 @@
   "use strict";
   const root = document.getElementById("live-dashboard");
   if (!root) return;
+
   const $ = id => document.getElementById(id);
-  const fmt = new Intl.NumberFormat(window.HUB_I18N.locale, { maximumFractionDigits: 1 });
-  const colors = Array.from({length:8},(_,i)=>'var(--player-color-'+(i+1)+')');
-  const value = n => n == null ? window.HUB_I18N.t("Nicht verfügbar") : fmt.format(n);
-  const pct = n => n == null ? window.HUB_I18N.t("Nicht verfügbar") : value(n) + " %";
-  const date = (s, full = false) => s ? new Date(s).toLocaleString(window.HUB_I18N.locale, full
-    ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }
-    : { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : window.HUB_I18N.t("Nicht verfügbar");
-  const set = (id, text) => { const el = $(id); if (el && el.textContent !== String(text)) el.textContent = text; };
+  const { t, locale } = window.HUB_I18N;
+  const formatter = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const number = value => value == null ? "—" : formatter.format(value);
+  const percent = value => value == null ? "—" : number(value) + " %";
+  const date = value => value == null ? "—" : new Date(value).toLocaleString(locale, {
+    dateStyle: "medium", timeStyle: "medium"
+  });
+  let colors = new Map();
+  const color = name => colors.get(name) || window.HUB_UI.playerColor(name);
+  const clamp = n => Math.max(0, Math.min(100, n));
   const el = (tag, text, className) => {
     const node = document.createElement(tag);
     if (text != null) node.textContent = text;
     if (className) node.className = className;
     return node;
   };
+  const set = (id, value) => {
+    const node = $(id);
+    if (node.textContent !== String(value)) node.textContent = value;
+  };
   const svgNode = (tag, attributes = {}) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    Object.entries(attributes).forEach(([k, v]) => node.setAttribute(k, v));
+    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
     return node;
   };
-  let state = null, selectedPlayer = null, timer, inflight = false, lastChartStamp = "", recapVersion = '';
-  const playerNodes = new Map(), overviewNodes = new Map(), charts = new Map();
+  const timeFormatter = (first, last) => {
+    const from = new Date(first), to = new Date(last);
+    const options = { hour: "2-digit", minute: "2-digit" };
+    if (from.toDateString() !== to.toDateString()) Object.assign(options, { month: "short", day: "numeric" });
+    if (from.getFullYear() !== to.getFullYear()) options.year = "2-digit";
+    return new Intl.DateTimeFormat(locale, options);
+  };
 
   class Chart {
     constructor(container) {
       this.container = container;
       this.hidden = new Set();
-      this.svg = svgNode("svg", { viewBox: "0 0 640 220", role: "img", "aria-label": window.HUB_I18N.t("Gemessener Verlauf, Details über den Zeitregler darunter") });
+      this.svg = svgNode("svg", { role: "img", "aria-label": t("Gemessener Verlauf, Details über den Zeitregler darunter") });
       this.grid = svgNode("g");
       this.paths = svgNode("g");
-      this.cursor = svgNode("line", { class: "chart-cursor", y1: 20, y2: 180, visibility: "hidden" });
+      this.cursor = svgNode("line", { class: "chart-cursor", visibility: "hidden" });
       this.svg.append(this.grid, this.paths, this.cursor);
-      this.tooltip = el("div", "", "chart-tooltip");
+      this.tooltip = el("div", null, "chart-tooltip");
       this.tooltip.hidden = true;
       this.legend = el("div", null, "chart-legend");
-      this.empty = el("p", window.HUB_I18N.t("Ab dem ersten erfolgreichen Abruf erscheint hier der Verlauf."), "chart-empty");
-      const label = el("label", window.HUB_I18N.t("Zeitpunkt im Diagramm"), "small muted");
-      this.range = el("input", null, "chart-time-selector");
-      this.range.type = "range"; this.range.min = "0"; this.range.step = "1";
-      label.append(this.range);
-      this.rangeLabel = label;
-      container.append(this.empty, this.svg, this.legend, this.tooltip, label);
+      this.empty = el("p", null, "chart-empty muted");
+      this.rangeLabel = el("label", t("Zeitpunkt im Diagramm"), "chart-range small muted");
+      this.range = el("input");
+      this.range.type = "range";
+      this.range.min = "0";
+      this.rangeLabel.append(this.range);
+      container.append(this.empty, this.svg, this.legend, this.tooltip, this.rangeLabel);
       this.svg.addEventListener("pointermove", event => {
-        if (!this.points?.length) return;
+        if (!this.points.length) return;
         const bounds = this.svg.getBoundingClientRect();
-        const target = (event.clientX - bounds.left) / bounds.width * (this.width || 640);
+        const target = event.clientX - bounds.left;
         let nearest = 0;
-        this.points.forEach((p, i) => {
-          if (Math.abs(this.x(i) - target) < Math.abs(this.x(nearest) - target)) nearest = i;
+        this.points.forEach((point, index) => {
+          if (Math.abs(this.x(point.time) - target) < Math.abs(this.x(this.points[nearest].time) - target)) nearest = index;
         });
         this.show(nearest);
       });
-      this.svg.addEventListener("pointerleave", () => { this.tooltip.hidden = true; this.cursor.setAttribute("visibility", "hidden"); });
+      this.svg.addEventListener("pointerleave", () => { if (document.activeElement !== this.range) this.hide(); });
+      this.range.addEventListener("focus", () => this.show(Number(this.range.value)));
       this.range.addEventListener("input", () => this.show(Number(this.range.value)));
-      this.range.addEventListener("blur", () => { this.tooltip.hidden = true; this.cursor.setAttribute("visibility", "hidden"); });
-      this.resize = new ResizeObserver(entries => {
-        if (entries[0].contentRect.width > 0 && this.points?.length) this.draw();
-      });
-      this.resize.observe(container);
+      this.range.addEventListener("blur", () => this.hide());
+      this.resize = new ResizeObserver(() => this.draw());
+      this.resize.observe(this.svg);
     }
-    update(points, series, percent = false, ceiling = null) {
-      this.points = points; this.series = series; this.percent = percent; this.ceiling = ceiling;
-      this.empty.hidden = points.length > 0;
-      this.svg.hidden = !points.length; this.legend.hidden = !points.length; this.rangeLabel.hidden = !points.length;
-      if (!points.length) return;
+
+    update(points, series, options = {}) {
+      const current = this.points?.[Number(this.range.value)]?.at;
+      this.points = points.map(point => ({ ...point, time: Date.parse(point.at) }));
+      this.series = series;
+      this.options = options;
+      const available = !!points.length;
+      this.empty.hidden = available;
+      this.empty.textContent = options.empty || t("Für diesen Zeitraum liegen keine Messpunkte vor.");
+      this.svg.hidden = this.legend.hidden = this.rangeLabel.hidden = !available;
+      if (!available) {
+        this.hide();
+        return;
+      }
       this.range.max = String(points.length - 1);
-      this.range.disabled = points.length === 1;
-      const signature = series.map(s => s.key + ":" + s.label).join("|");
+      const old = points.findIndex(point => point.at === current);
+      this.range.value = String(old < 0 ? points.length - 1 : old);
+      const signature = JSON.stringify(series.map(({ key, label }) => [key, label]));
       if (this.signature !== signature) {
-        this.legend.replaceChildren();
-        series.forEach(series => {
+        this.legend.replaceChildren(...series.map((series, index) => {
           const button = el("button", series.label);
-          button.type = "button"; button.style.setProperty("--series", series.color);
+          button.type = "button";
+          button.style.setProperty("--series", series.color);
+          button.style.setProperty("--series-pattern", index % 4 === 1 ? "dashed" : index % 4 === 2 ? "dotted" : "solid");
           button.setAttribute("aria-pressed", String(!this.hidden.has(series.key)));
           button.addEventListener("click", () => {
-            if (this.hidden.has(series.key)) this.hidden.delete(series.key); else this.hidden.add(series.key);
-            button.setAttribute("aria-pressed", String(!this.hidden.has(series.key)));
+            if (this.hidden.delete(series.key)) button.setAttribute("aria-pressed", "true");
+            else {
+              this.hidden.add(series.key);
+              button.setAttribute("aria-pressed", "false");
+            }
             this.draw();
           });
-          this.legend.append(button);
-        });
+          return button;
+        }));
         this.signature = signature;
       }
+      [...this.legend.children].forEach((button, index) => button.style.setProperty("--series", series[index].color));
       this.draw();
     }
-    x(index) {
-      const first = Date.parse(this.points[0].at), last = Date.parse(this.points.at(-1).at);
-      const span = (this.width || 640) - 68;
-      return last === first ? 48 + span / 2 : 48 + (Date.parse(this.points[index].at) - first) / (last - first) * span;
+
+    x(time) {
+      const span = this.last - this.first;
+      return this.left + (span ? (time - this.first) / span : 0.5) * (this.right - this.left);
     }
+
     draw() {
-      this.width = Math.max(320, Math.min(900, this.container.clientWidth || 640));
-      this.svg.setAttribute("viewBox", "0 0 " + this.width + " 220");
-      const active = this.series.filter(s => !this.hidden.has(s.key));
-      let maximum = this.percent ? 100 : this.ceiling || 1;
-      if (!this.percent) active.forEach(s => this.points.forEach(p => { maximum = Math.max(maximum, s.get(p) || 0); }));
-      this.grid.replaceChildren(); this.paths.replaceChildren();
-      for (let i = 0; i <= 4; i++) {
-        const y = 180 - i * 40;
-        this.grid.append(svgNode("line", { x1: 48, x2: this.width - 20, y1: y, y2: y, class: "chart-grid" }));
-        const label = svgNode("text", { x: 40, y: y + 4, "text-anchor": "end" });
-        label.textContent = value(maximum * i / 4) + (this.percent ? "%" : "");
+      if (!this.points?.length || !this.svg.clientWidth) return;
+      const width = this.svg.clientWidth, height = this.svg.clientHeight;
+      this.left = 47;
+      this.right = width - 18;
+      this.first = this.points[0].time;
+      this.last = this.points.at(-1).time;
+      const top = 14, bottom = height - 33;
+      const maximum = this.options.maximum || 100;
+      const axisDate = timeFormatter(this.first, this.last);
+      const y = value => bottom - Math.max(0, Math.min(maximum, value)) / maximum * (bottom - top);
+      this.svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+      this.grid.replaceChildren();
+      this.paths.replaceChildren();
+      const gaps = this.options.gaps || this.points.flatMap((point, index) =>
+        index && point.continuity !== this.points[index - 1].continuity
+          ? [[this.points[index - 1].time, point.time]] : []);
+      for (const [start, end] of gaps) {
+        const a = Math.max(start, this.first), b = Math.min(end, this.last);
+        if (b <= a) continue;
+        this.grid.append(svgNode("rect", { x: this.x(a), y: top, width: this.x(b) - this.x(a), height: bottom - top, class: "chart-gap" }));
+        for (const edge of [a, b]) this.grid.append(svgNode("line", { x1: this.x(edge), x2: this.x(edge), y1: top, y2: bottom, class: "chart-gap-edge" }));
+      }
+      const ticks = Math.min(4, maximum);
+      for (let index = 0; index <= ticks; index++) {
+        const value = maximum * index / ticks, ordinate = y(value);
+        this.grid.append(svgNode("line", { x1: this.left, x2: this.right, y1: ordinate, y2: ordinate, class: "chart-grid" }));
+        const label = svgNode("text", { x: this.left - 8, y: ordinate + 4, "text-anchor": "end" });
+        label.textContent = this.options.maximum ? number(value) : number(value) + "%";
         this.grid.append(label);
       }
-      [0, this.points.length - 1].forEach((index, n) => {
-        const label = svgNode("text", { x: n ? this.width - 20 : 48, y: 207, "text-anchor": n ? "end" : "start" });
-        label.textContent = date(this.points[index].at, true);
-        this.grid.append(label);
-      });
-      active.forEach(series => {
-        let path = "", previous = null;
-        this.points.forEach((point, index) => {
-          const v = series.get(point);
-          if (v == null) { previous = null; return; }
-          const x = this.x(index), y = 180 - Math.min(maximum, Math.max(0, v)) / maximum * 160;
-          path += (!previous || previous.segment !== point.segment ? "M" + x + "," + y
-            : series.step ? "H" + x + "V" + y : "L" + x + "," + y) + " ";
-          previous = point;
-          if (this.points.length === 1) this.paths.append(svgNode("circle", { cx: x, cy: y, r: 4, fill: series.color }));
+      const labelCount = this.first === this.last || this.last - this.first < 60000 ? 1 : Math.max(2, Math.floor(width / 146));
+      for (let index = 0; index < labelCount; index++) {
+        const ratio = labelCount === 1 ? 0.5 : index / (labelCount - 1);
+        const label = svgNode("text", {
+          x: this.left + (this.right - this.left) * ratio, y: bottom + 22,
+          "text-anchor": ratio === 0 ? "start" : ratio === 1 ? "end" : "middle"
         });
-        this.paths.append(svgNode("path", { d: path, stroke: series.color, class: "chart-line" }));
+        label.textContent = axisDate.format(this.first + ratio * (this.last - this.first));
+        this.grid.append(label);
+      }
+      this.series.forEach((series, index) => {
+        if (this.hidden.has(series.key)) return;
+        let path = "", previous = null;
+        this.points.forEach((point, pointIndex) => {
+          const value = series.get(point);
+          if (value == null) {
+            previous = null;
+            return;
+          }
+          const x = this.x(point.time), ordinate = y(value);
+          const segment = next => next.continuity ?? next.segment;
+          const connected = previous && !point.isolated && !previous.isolated && segment(previous) === segment(point);
+          path += connected ? series.step ? "H" + x + "V" + ordinate : "L" + x + "," + ordinate : "M" + x + "," + ordinate;
+          const next = this.points[pointIndex + 1];
+          if (!connected && (!next || point.isolated || next.isolated || segment(next) !== segment(point) || series.get(next) == null)) {
+            this.paths.append(svgNode("circle", { cx: x, cy: ordinate, r: 3, fill: series.color }));
+          }
+          if (series.goal?.(point)) {
+            const marker = svgNode("path", { d: "M" + x + "," + (ordinate - 6) + "l6 6-6 6-6-6z",
+              class: "chart-goal", fill: series.color });
+            const title = svgNode("title");
+            title.textContent = series.label + " · " + t("Ziel erreicht") + " · " + date(point.time);
+            marker.append(title);
+            this.paths.append(marker);
+          }
+          previous = point;
+        });
+        this.paths.prepend(svgNode("path", { d: path, stroke: series.color,
+          "stroke-dasharray": ["none", "8 4", "2 4", "10 4 2 4"][index % 4], class: "chart-line" }));
       });
-      if (!this.tooltip.hidden) this.show(Math.min(Number(this.range.value), this.points.length - 1));
+      this.cursor.setAttribute("y1", top);
+      this.cursor.setAttribute("y2", bottom);
+      if (!this.tooltip.hidden) this.show(Number(this.range.value));
     }
+
     show(index) {
       const point = this.points[index];
       if (!point) return;
       this.range.value = String(index);
-      const lines = [date(point.at, true), ...this.series.filter(s => !this.hidden.has(s.key))
-        .map(s => s.label + ": " + (this.percent ? pct(s.get(point)) : value(s.get(point))))];
-      this.tooltip.textContent = lines.join("\n"); this.tooltip.hidden = false;
-      this.cursor.setAttribute("x1", this.x(index)); this.cursor.setAttribute("x2", this.x(index));
+      const rows = this.series.filter(series => !this.hidden.has(series.key) && series.get(point) != null);
+      const lines = rows.map(series => series.label + " · " + (series.describe?.(point) ?? number(series.get(point))));
+      this.tooltip.replaceChildren(el("strong", date(point.time)), ...lines.map(line => el("span", line)));
+      this.tooltip.hidden = false;
+      this.cursor.setAttribute("x1", this.x(point.time));
+      this.cursor.setAttribute("x2", this.x(point.time));
       this.cursor.setAttribute("visibility", "visible");
-      this.range.setAttribute("aria-valuetext", lines.join(", "));
+      this.range.setAttribute("aria-valuetext", [date(point.time), ...lines].join(", "));
+    }
+
+    hide() {
+      this.tooltip.hidden = true;
+      this.cursor.setAttribute("visibility", "hidden");
     }
   }
+
+  function renderBars(container, rows, maximum) {
+    const signature = JSON.stringify([maximum, rows, rows.map(row => color(row.name))]);
+    if (container.dataset.signature === signature) return;
+    container.dataset.signature = signature;
+    const focus = container.contains(document.activeElement) ? document.activeElement.dataset.player : null;
+    const scale = el("div", null, "stat-bar-axis");
+    const ticks = [...new Set([0, Math.floor(maximum / 2), maximum])];
+    scale.setAttribute("aria-hidden", "true");
+    for (const tick of ticks) {
+      const label = el("span", number(tick));
+      label.style.left = (maximum ? tick / maximum * 100 : 0) + "%";
+      scale.append(label);
+    }
+    const list = el("ol", null, "stat-bar-rows");
+    for (const row of rows) {
+      const line = el("li", null, "stat-bar-row");
+      const name = el("span", row.name, "stat-slot");
+      const track = el("div", null, "stat-bar-track");
+      const total = el("strong", number(row.total));
+      if (row.description) {
+        const label = el("span", row.description, "stat-bar-tooltip");
+        track.tabIndex = 0;
+        track.dataset.player = row.name;
+        track.setAttribute("role", "img");
+        track.setAttribute("aria-label", row.name + " · " + row.description);
+        track.append(label);
+      }
+      line.style.setProperty("--player", color(row.name));
+      for (const segment of row.segments) {
+        if (!segment.count) continue;
+        const span = el("span", null, "stat-bar-segment");
+        span.dataset.class = segment.kind || "";
+        span.style.width = segment.count / (maximum || 1) * 100 + "%";
+        track.append(span);
+      }
+      line.append(name, track, total);
+      list.append(line);
+    }
+    container.replaceChildren(scale, list);
+    if (focus !== null) [...list.querySelectorAll("[data-player]")].find(node => node.dataset.player === focus)?.focus({ preventScroll: true });
+  }
+
   window.HUB_UI.Chart = Chart;
-  const chart = (id, points, series, percentage = false, ceiling = null) => {
-    if (!charts.has(id)) charts.set(id, new Chart($(id)));
-    charts.get(id).update(points, series, percentage, ceiling);
+  window.HUB_UI.statistics = { $, t, el, set, number, percent, date, color, timeFormatter, renderBars };
+
+  const pages = {
+    overview: "overview", players: "overview", history: "overview", comparisons: "overview",
+    "player-progress": "overview", "progress-history": "overview", interactions: "interactions",
+    "item-matrix": "interactions", "item-classes": "interactions", "trap-matrix": "interactions",
+    deathlinks: "deathlinks", "deathlink-ranking": "deathlinks", "deathlink-events": "deathlinks",
+    records: "records", "goal-events": "records", "record-hints": "records", events: "records"
   };
-  const seriesFor = players => players.map((p, i) => ({ key: p.key, label: p.name, color: window.HUB_UI.playerColor(p.name),
-    get: point => point.players.find(v => v.key === p.key)?.progress ?? null }));
 
-  function tab(name, changeHash = true) {
-    const requested = name;
-    name = ({events:'history', deathlinks:'history', comparisons:'players'})[name] || name;
-    if (!$("tab-" + name)) name = "overview";
-    root.querySelectorAll("[role=tab]").forEach(button => {
+  function showTab(target, scroll = false) {
+    const name = pages[target] || "overview";
+    for (const button of root.querySelectorAll("[data-tab]")) {
       const selected = button.dataset.tab === name;
-      button.setAttribute("aria-selected", String(selected)); button.tabIndex = selected ? 0 : -1;
-    });
-    root.querySelectorAll("[role=tabpanel]").forEach(panel => { panel.hidden = panel.id !== "live-" + name; });
-    if (changeHash) history.replaceState(null, "", "#live-" + name);
-    if (requested !== name) requestAnimationFrame(() => $('live-' + requested)?.scrollIntoView({block:'start'}));
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      $("live-" + button.dataset.tab).hidden = !selected;
+    }
+    if (target === "trap-matrix") {
+      $("live-item-class").value = "trap";
+      $("live-item-class").dispatchEvent(new Event("change"));
+    }
+    if (scroll) followAnchor(target);
   }
-  root.querySelectorAll("[data-tab]").forEach(button => {
-    button.addEventListener("click", () => tab(button.dataset.tab));
-    button.addEventListener("keydown", event => {
-      const buttons = [...root.querySelectorAll("[data-tab]")], index = buttons.indexOf(button);
-      const target = event.key === "ArrowRight" ? (index + 1) % buttons.length
-        : event.key === "ArrowLeft" ? (index + buttons.length - 1) % buttons.length
-        : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : null;
-      if (target != null) { event.preventDefault(); buttons[target].focus(); tab(buttons[target].dataset.tab); }
-    });
-  });
-  root.querySelectorAll("[data-switch]").forEach(link => link.addEventListener("click", event => { event.preventDefault(); tab(link.dataset.switch); }));
-  window.addEventListener("hashchange", () => tab(location.hash.replace("#live-", ""), false));
-  tab(location.hash.replace("#live-", ""), false);
 
-  function kpi(id, text) {
-    const target = $("kpi-" + id);
-    if (target.textContent === text) return;
-    target.textContent = text;
-    const card = target.closest("article");
-    card.classList.remove("live-changed");
-    requestAnimationFrame(() => card.classList.add("live-changed"));
+  function followAnchor(target) {
+    const id = { "trap-matrix": "item-matrix", events: "goal-events" }[target] || target;
+    const section = $("live-" + id);
+    if (!section || section.getAttribute("role") === "tabpanel") return;
+    if (section.matches("details")) section.open = true;
+    requestAnimationFrame(() => section.scrollIntoView({ block: "start" }));
   }
-  function rankings(id, rows, format = value) {
-    const container = $(id), known = rows.filter(row => row.value != null).sort((a, b) => b.value - a.value).slice(0, 12);
-    container.replaceChildren();
-    if (!known.length) { container.append(el("li", window.HUB_I18N.t("Nicht verfügbar – noch keine ausreichenden Daten."), "muted small")); return; }
-    const maximum = Math.max(1, ...known.map(row => row.value));
-    known.forEach(row => {
-      const li = el("li"), label = el("div", null, "ranking-label");
-      label.append(el("span", row.name), el("strong", format(row.value)));
-      const track = el("div", null, "ranking-track"), bar = el("span");
-      bar.style.width = Math.max(0, row.value) / maximum * 100 + "%";
-      bar.style.setProperty("--player", row.color || colors[0]);
-      track.append(bar); li.append(label, track); container.append(li);
+
+  const tabs = [...root.querySelectorAll("[data-tab]")];
+  const anchorTarget = () => location.hash.replace(/^#live-/, "");
+  function selectTab(name) {
+    history.replaceState(null, "", "#live-" + name);
+    showTab(name);
+  }
+  tabs.forEach((button, index) => {
+    button.addEventListener("click", () => selectTab(button.dataset.tab));
+    button.addEventListener("keydown", event => {
+      const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0, End: tabs.length - 1 }[event.key];
+      if (next == null) return;
+      event.preventDefault();
+      tabs[next].focus();
+      selectTab(tabs[next].dataset.tab);
     });
-  }
-  function timeline(container, events, limit = 100) {
-    const existing = new Map([...container.querySelectorAll("[data-event-id]")].map(node => [node.dataset.eventId, node]));
-    if (!events.length) { container.replaceChildren(el("li", window.HUB_I18N.t("Noch keine passenden Beobachtungen."), "muted")); return; }
-    [...container.children].filter(node => !node.dataset.eventId).forEach(node => node.remove());
-    const wanted = new Set();
-    events.slice(0, limit).forEach(event => {
-      const id = String(event.id); wanted.add(id);
-      let item = existing.get(id);
-      if (!item) {
-        item = el("li"); item.dataset.eventId = id; item.dataset.kind = event.kind;
-        const observed = el("time", window.HUB_I18N.t("Beobachtet ") + date(event.at, true) + (event.since ? " · seit " + date(event.since) : ""));
-        observed.dateTime = event.at;
-        item.append(el("span", event.text), observed);
+  });
+  root.addEventListener("click", event => {
+    const link = event.target.closest('#round-recap a[href^="#live-"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.pushState(null, "", link.hash);
+    showTab(anchorTarget(), true);
+  });
+  window.addEventListener("hashchange", () => showTab(anchorTarget(), true));
+  showTab(anchorTarget(), true);
+
+  const players = new Map(), covers = new Map([...root.querySelectorAll("[data-player-cover]")]
+    .map(template => [template.dataset.playerCover, template]));
+  const goalLabel = goal => goal === true ? t("Ziel erreicht") : goal === false ? t("Ziel offen") : t("Zielstatus unbekannt");
+
+  function playerRow(player) {
+    const row = el("li", null, "stat-player-row");
+    const identity = el("div", null, "stat-player-identity");
+    const names = el("div");
+    const button = el("button", player.name, "stat-player-name");
+    const game = el("small", player.game, "muted");
+    const track = el("div", null, "stat-player-track");
+    const fill = el("span");
+    const progress = el("strong", null, "stat-player-percent");
+    const checks = el("span", null, "stat-player-checks");
+    const goal = el("span", null, "stat-player-goal");
+    const panel = el("div", null, "stat-player-detail");
+    const details = el("p", null, "small muted");
+    button.type = "button";
+    button.setAttribute("aria-label", player.name);
+    button.setAttribute("aria-expanded", "false");
+    panel.hidden = true;
+    names.append(button, game);
+    const cover = covers.get(player.name);
+    if (cover) identity.append(cover.content.cloneNode(true));
+    identity.append(names);
+    track.append(fill);
+    panel.append(details);
+    row.append(identity, track, progress, checks, goal, panel);
+    button.addEventListener("click", () => {
+      const open = panel.hidden;
+      for (const entry of players.values()) {
+        entry.panel.hidden = true;
+        entry.button.setAttribute("aria-expanded", "false");
       }
-      container.append(item);
+      panel.hidden = !open;
+      button.setAttribute("aria-expanded", String(open));
     });
-    existing.forEach((node, id) => { if (!wanted.has(id)) node.remove(); });
+    return { row, button, panel, details, track, fill, progress, checks, goal };
   }
-  function playerDetail(focus = false) {
-    const player = state?.metrics?.players.find(p => p.key === selectedPlayer);
-    $("live-player-detail").hidden = !player;
-    if (!player) return;
-    set("live-player-title", player.name + " · " + player.game);
-    set("live-player-info", value(player.checks) + " / " + value(player.total) + window.HUB_I18N.t(" Checks · ") + pct(player.progress)
-      + " · " + value(player.received) + window.HUB_I18N.t(" empfangene Items · letzte Aktivität: ") + date(player.activity, true));
-    const series = seriesFor(state.metrics.players).find(s => s.key === player.key);
-    chart("player-chart", state.history, [series], true);
-    const categories = $("live-player-categories"); categories.replaceChildren();
-    Object.entries({ progression: "Progression", useful: window.HUB_I18N.t("Nützlich"), trap: window.HUB_I18N.t("Fallen"), filler: window.HUB_I18N.t("Füllitems") }).forEach(([field, label]) => {
-      const box = el("div");
-      box.append(el("span", label), el("strong", player.categories ? value(player.categories[field] || 0) : "—"));
-      categories.append(box);
-    });
-    if (focus) { $("live-player-detail").focus({ preventScroll: true }); $("live-player-detail").scrollIntoView({ behavior: "smooth", block: "start" }); }
-  }
-  function players(data) {
-    const overview = $("live-overview-players");
-    const visibleKeys = new Set();
-    data.players.slice(0, 6).forEach((player, i) => {
-      visibleKeys.add(player.key);
-      let card = overviewNodes.get(player.key);
-      if (!card) {
-        card = el("button", null, "overview-player"); card.type = "button";
-        const progress = el("div", null, "overview-player-progress");
-        progress.append(el("span"), el("span"));
-        const track = el("div", null, "progress-track"); track.append(el("span"));
-        card.append(el("strong"), el("small"), progress, track);
-        card.addEventListener("click", () => { tab("players"); selectedPlayer = player.key; playerDetail(true); });
-        overviewNodes.set(player.key, card); overview.append(card);
+
+  let state = null, timer, inflight = false, recapVersion = "", recapMarkup = "", historyVersion = "";
+  let chartPoints = [], historySampled = false, chartSignature = "";
+  const historyChart = new Chart($("history-chart"));
+  historyChart.update([], []);
+
+  function renderPlayers() {
+    const source = state?.overview?.players || [];
+    const sorted = [...source], sort = $("live-player-sort").value;
+    if (sort === "name") sorted.sort((a, b) => a.name.localeCompare(b.name, locale));
+    if (sort === "progress") sorted.sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1));
+    if (sort === "goal") sorted.sort((a, b) => (b.goal == null ? -1 : Number(b.goal)) - (a.goal == null ? -1 : Number(a.goal)));
+    const list = $("live-player-rows"), focused = list.contains(document.activeElement) ? document.activeElement : null;
+    for (const [name, entry] of players) {
+      if (!source.some(player => player.name === name)) {
+        entry.row.remove();
+        players.delete(name);
       }
-      card.style.setProperty("--player", window.HUB_UI.playerColor(player.name));
-      card.querySelector("strong").textContent = player.name;
-      card.querySelector("small").textContent = player.game;
-      card.querySelector(".overview-player-progress>span").textContent = pct(player.progress);
-      card.querySelector(".overview-player-progress>span:last-child").textContent = value(player.checks) + window.HUB_I18N.t(" Checks");
-      card.querySelector(".progress-track>span").style.width = Math.min(100, player.progress || 0) + "%";
+    }
+    sorted.forEach((player, index) => {
+      if (!players.has(player.name)) players.set(player.name, playerRow(player));
+      const { row, details, track, fill, progress, checks, goal } = players.get(player.name);
+      row.style.setProperty("--player", color(player.name));
+      track.dataset.unknown = String(player.progress == null);
+      fill.style.width = player.progress == null ? "0%" : clamp(player.progress) + "%";
+      progress.textContent = percent(player.progress);
+      checks.textContent = number(player.checks) + " / " + number(player.total);
+      goal.textContent = (player.goal === true ? "✓ " : "") + goalLabel(player.goal);
+      goal.dataset.reached = String(player.goal === true);
+      details.textContent = t("Letzter erfolgreicher Datenstand") + " · " + date(player.observed_at)
+        + (player.stale && player.observed_at ? " · " + t("Älterer Stand") : "")
+        + (player.received == null ? "" : " · " + t("Empfangene Items") + " " + number(player.received));
+      if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
     });
-    overviewNodes.forEach((node, id) => { if (!visibleKeys.has(id)) { node.remove(); overviewNodes.delete(id); } });
-    const container = $("live-player-cards"), order = $("live-player-sort").value;
-    const sorted = [...data.players].sort((a, b) => order === "slot" ? a.team - b.team || a.slot - b.slot
-      : (b[order] ?? -1) - (a[order] ?? -1));
-    if (!playerNodes.size) container.replaceChildren();
-    const present = new Set();
-    sorted.forEach(player => {
-      present.add(player.key);
-      let node = playerNodes.get(player.key);
-      if (!node) {
-        node = el("article", null, "panel live-player-card");
-        node.dataset.player = player.key;
-        const button = el("button", null, "player-title"); button.type = "button";
-        button.addEventListener("click", () => { selectedPlayer = player.key; playerDetail(true); });
-        const heading = el("h3"); heading.append(button);
-        node.append(heading, el("p", null, "player-game"), el("div", null, "live-player-number"));
-        const track = el("div", null, "live-progress-track"); track.append(el("span"));
-        const spark = svgNode("svg", { viewBox: "0 0 250 45", class: "player-mini-chart", "aria-hidden": "true" });
-        spark.append(svgNode("polyline"));
-        node.append(track, spark, el("div", null, "player-card-meta"), el("p", null, "small muted player-activity"));
-        playerNodes.set(player.key, node);
-      }
-      node.style.setProperty("--player", window.HUB_UI.playerColor(player.name));
-      node.querySelector("button").textContent = player.name + (data.players.some(p => p.team !== player.team) ? window.HUB_I18N.t(" · Team ") + (player.team + 1) : "");
-      node.querySelector(".player-game").textContent = player.game;
-      node.querySelector(".live-player-number").replaceChildren(el("span", value(player.checks)), el("small", " / " + value(player.total) + window.HUB_I18N.t(" Checks")));
-      node.querySelector(".live-progress-track>span").style.width = Math.min(100, player.progress || 0) + "%";
-      node.querySelector(".player-card-meta").replaceChildren(el("span", pct(player.progress)), el("span", value(player.received) + window.HUB_I18N.t(" Items")),
-        el("span", player.goal ? window.HUB_I18N.t("✓ Ziel erreicht") : player.goal === false ? window.HUB_I18N.t("Ziel noch offen") : window.HUB_I18N.t("Zielstatus unbekannt")));
-      node.querySelector(".player-activity").textContent = window.HUB_I18N.t("Aktivität: ") + date(player.activity, true);
-      const segment = state.history.at(-1)?.segment;
-      const points = state.history.filter(point => point.segment === segment).map(point => point.players.find(p => p.key === player.key)?.progress).filter(v => v != null);
-      node.querySelector("polyline").setAttribute("points", points.map((n, i) => (points.length === 1 ? 125 : i / (points.length - 1) * 250) + "," + (42 - Math.min(100, n) / 100 * 39)).join(" "));
-      node.querySelector(".player-mini-chart").hidden = points.length < 2;
-      // Keep card nodes and focus; only reorder when necessary.
-      const position = [...container.children].indexOf(node), expected = sorted.indexOf(player);
-      if (position !== expected) container.insertBefore(node, container.children[expected] || null);
-    });
-    playerNodes.forEach((node, id) => { if (!present.has(id)) { node.remove(); playerNodes.delete(id); } });
-    playerDetail();
+    if (focused && document.activeElement !== focused && focused.isConnected) focused.focus({ preventScroll: true });
+    $("live-no-players").hidden = !!sorted.length;
   }
-  function interactions(data) {
-    const missing = data.interactions == null;
-    const notice = $("live-interaction-notice");
-    notice.hidden = !missing;
-    notice.textContent = state.race ? window.HUB_I18N.t("Race-Modus: Empfangsdetails und Beziehungen sind ausgeblendet.") : window.HUB_I18N.t("Keine verlässlich zugeordneten Empfangsdaten verfügbar.");
-    set("live-foreign", value(data.foreign)); set("live-own", value(data.own));
-    const unassigned = data.players.every(p => p.unattributed != null) ? data.players.reduce((n, p) => n + p.unattributed, 0) : null;
-    set("live-unattributed", value(unassigned));
-    const container = $("live-matrix");
-    if (missing) { container.replaceChildren(el("p", window.HUB_I18N.t("Keine Matrix verfügbar."), "muted")); return; }
-    const signature = data.players.map(p => p.key).join("|");
-    let table = container.querySelector("table");
-    if (!table || table.dataset.signature !== signature) {
-      table = el("table"); table.dataset.signature = signature;
-      const head = el("thead"), row = el("tr"); row.append(el("th", window.HUB_I18N.t("Finder ↓ / Empfänger →")));
-      data.players.forEach(player => { const th = el("th", player.name); th.scope = "col"; row.append(th); });
-      head.append(row); const body = el("tbody");
-      data.players.forEach(finder => {
-        const tr = el("tr"), th = el("th", finder.name); th.scope = "row"; tr.append(th);
-        data.players.forEach(recipient => {
-          const td = el("td"), button = el("button"); button.type = "button";
-          button.dataset.edge = finder.key + "/" + recipient.key;
-          td.append(button); tr.append(td);
-        }); body.append(tr);
-      }); table.append(head, body); container.replaceChildren(table);
-    }
-    const edges = new Map(data.interactions.map(e => [e.finder + "/" + e.recipient, e.count]));
-    const maximum = Math.max(1, ...edges.values());
-    table.querySelectorAll("[data-edge]").forEach(button => {
-      const count = edges.get(button.dataset.edge) || 0, [finder, recipient] = button.dataset.edge.split("/");
-      const label = window.HUB_I18N.t('{v0} → {v1}: {v2} zugeordnete Empfangsmeldungen',{v0:data.players.find(p=>p.key===finder).name,v1:data.players.find(p=>p.key===recipient).name,v2:value(count)});
-      button.textContent = value(count); button.title = label; button.setAttribute("aria-label", label);
-      button.style.setProperty("--heat", count ? .12 + .75 * count / maximum : .025); button.dataset.strong = String(count / maximum > .6);
+
+  function renderHistory() {
+    const labels = state.tracker_slots || {};
+    const byName = new Map((state.overview?.players || []).map(player => [player.name, player]));
+    const points = chartPoints.map(point => ({ ...point, slots: new Map(point.players.map(player => [player.key, player])) }));
+    const series = Object.entries(labels).flatMap(([key, name]) => {
+      const slot = byName.get(name);
+      if (!slot) return [];
+      const find = point => {
+        const player = point.slots.get(key);
+        return player?.game === slot.game ? player : null;
+      };
+      return [{ key: name, label: name, color: color(name), get: point => find(point)?.progress ?? null,
+        goal: point => !!find(point) && point.goal_markers.includes(key),
+        describe: point => {
+          const player = find(point);
+          return percent(player.progress) + " · " + number(player.checks) + " / " + number(player.total) + " " + t("Checks")
+            + (point.goal_markers.includes(key) ? " · " + t("Ziel erreicht") : "");
+        }
+      }];
     });
-    rankings("live-help-ranking", data.players.map((p, i) => ({ name: p.name, value: p.sent_to_others, color: window.HUB_UI.playerColor(p.name) })));
+    const drawable = points.filter(point => series.some(line => line.get(point) != null));
+    const signature = JSON.stringify([historyVersion, points[0]?.id, points.length, series.map(s => [s.key, s.color]), state.seed_matches]);
+    if (signature === chartSignature) return;
+    chartSignature = signature;
+    historyChart.update(drawable.length ? points : [], series);
+    const hasGap = points.some((point, index) => index > 0 && point.continuity !== points[index - 1].continuity);
+    const hasGoal = points.some(point => point.goal_markers.length);
+    const notes = [hasGoal && t("◆ Aufgezeichnete Zielerreichung"), hasGap && t("Schattierung markiert Aufzeichnungslücken oder Tracker-Resets."),
+      historySampled && t("Für die Anzeige wurden echte Messpunkte ausgewählt.")].filter(Boolean);
+    $("live-history-caption").hidden = !notes.length;
+    set("live-history-caption", notes.join(" · "));
+    $("live-measurements").hidden = !points.length;
+    const table = $("live-history-table");
+    if ($("live-measurements").open) renderMeasurements(table);
   }
-  function render(payload) {
-    if (payload.recap_version) recapVersion = payload.recap_version;
-    if (payload.recap_html) {
-      const recap = new DOMParser().parseFromString(payload.recap_html, 'text/html').getElementById('round-recap');
-      if (recap) $('round-recap')?.replaceWith(recap);
-    }
-    if (payload.player_colors) window.HUB_UI.setPlayerColors(payload.player_colors);
-    document.dispatchEvent(new CustomEvent('hub:live-statistics', {detail:payload}));
-    if (payload.state === 'not_linked') { state = payload; return; }
-    if (state && state.connection_id !== payload.connection_id) {
-      ["checks", "progress", "players", "received", "goals", "games"].forEach(id => {
-        kpi(id, "—"); set("kpi-" + id + "-detail", window.HUB_I18N.t("Warte auf den neuen Raum."));
-      });
-      set("live-ring-label", "—"); $("live-ring").style.setProperty("--progress", "0%");
-      $("live-total-bar").style.width = "0%";
-      set("live-progress-caption", window.HUB_I18N.t("Für den neu verbundenen Raum liegen noch keine Daten vor."));
-      playerNodes.clear(); selectedPlayer = null;
-      overviewNodes.clear(); $("live-overview-players").replaceChildren();
-      $("live-player-cards").replaceChildren(el("p", window.HUB_I18N.t("Warte auf die Spieler des neuen Raums."), "panel muted"));
-      $("live-player-detail").hidden = true;
-      charts.forEach(instance => { instance.hidden.clear(); instance.signature = null; instance.update([], []); });
-      ["live-active-ranking", "live-help-ranking", "live-check-ranking", "live-progress-ranking", "live-gain-ranking", "live-game-ranking", "live-history-table"].forEach(id => $(id).replaceChildren());
-      ["live-recent", "live-events-list"].forEach(id => timeline($(id), []));
-      ["live-foreign", "live-own", "live-unattributed", "live-average", "live-spread", "live-goal-share"].forEach(id => set(id, "—"));
-      $("live-matrix").replaceChildren(el("p", window.HUB_I18N.t("Für den neuen Raum noch nicht verfügbar."), "muted"));
-      set("live-history-caption", window.HUB_I18N.t("Die Aufzeichnung dieses Raums beginnt mit seinem ersten erfolgreichen Abruf."));
-      set("live-gain-caption", window.HUB_I18N.t("Für den neuen Raum noch kein Vergleich verfügbar."));
-      lastChartStamp = "";
-    }
-    state = payload;
-    const data = payload.metrics;
-    set("live-room-code", payload.room_id);
-    $("live-room-link").href = payload.room_url;
-    set("live-status-chip", payload.completed ? window.HUB_I18N.t("Runde abgeschlossen") : payload.stale ? window.HUB_I18N.t("Warte auf aktuellen Stand")
-      : data && data.player_count > 0 && data.goals === data.player_count ? window.HUB_I18N.t("Alle Spielziele gemeldet") : window.HUB_I18N.t("Tracker verbunden"));
-    set("live-update", payload.updated_at ? window.HUB_I18N.t("Letzter erfolgreicher Datenstand: ") + date(payload.updated_at, true) : window.HUB_I18N.t("Warte auf den ersten erfolgreichen Abruf …"));
-    set("live-next", payload.completed ? window.HUB_I18N.t("Aufzeichnung abgeschlossen") : window.HUB_I18N.t("Gemeinsame Aktualisierung alle 60 Sekunden"));
-    $("live-warning").hidden = !payload.error && !payload.stale;
-    $("live-warning").textContent = payload.error
-      ? payload.error + (data ? window.HUB_I18N.t(" Der letzte erfolgreiche Datenstand bleibt sichtbar.") : window.HUB_I18N.t(" Es werden noch keine Werte angezeigt."))
-      : payload.stale ? data ? window.HUB_I18N.t("Der letzte erfolgreiche Stand ist älter als zwei Minuten. Er bleibt sichtbar, während neue Daten abgerufen werden.")
-        : window.HUB_I18N.t("Der erste Tracker-Datenstand wird vorbereitet. Die Anzeige aktualisiert sich automatisch.") : "";
-    $("live-seed-warning").hidden = payload.seed_matches !== false;
-    set("live-port", payload.room.port == null ? window.HUB_I18N.t("Nicht verfügbar") : String(payload.room.port));
-    set("live-room-activity", date(payload.room.last_activity, true));
-    set("live-server-state", payload.room.port ? window.HUB_I18N.t("Port gemeldet · Erreichbarkeit ungeprüft") : window.HUB_I18N.t("Noch kein gültiger Port gemeldet"));
-    set("live-recording", payload.recording_since ? date(payload.recording_since, true) : window.HUB_I18N.t("Noch kein erfolgreicher Abruf"));
-    $("live-tracker-link").hidden = !payload.tracker_id;
-    if (payload.tracker_id) {
-      $("live-tracker-link").href = "https://archipelago.gg/tracker/" + encodeURIComponent(payload.tracker_id);
-    } else {
-      $("live-tracker-link").removeAttribute("href");
-    }
-    if (!data) return;
-    kpi("checks", data.checks == null ? "—" : value(data.checks));
-    set("kpi-checks-detail", value(data.total) + window.HUB_I18N.t(" Gesamtchecks laut Tracker"));
-    kpi("progress", data.progress == null ? "—" : pct(data.progress));
-    kpi("players", value(data.player_count)); kpi("games", value(data.games));
-    set("kpi-progress-detail", window.HUB_I18N.t("Erledigte Checks / Gesamtchecks"));
-    set("kpi-players-detail", window.HUB_I18N.t("Individuelle Spielerslots, keine Gruppen"));
-    set("kpi-games-detail", window.HUB_I18N.t("Spiele der verknüpften Multiworld"));
-    kpi("received", data.received == null ? "—" : value(data.received));
-    set("kpi-received-detail", payload.race ? window.HUB_I18N.t("Im Race-Modus ausgeblendet") : data.received == null ? window.HUB_I18N.t("Nicht verfügbar") : window.HUB_I18N.t("Empfangsliste des Servers, kein Spielinventar"));
-    kpi("goals", data.known_goals ? value(data.goals) + " / " + value(data.known_goals) : "—");
-    set("kpi-goals-detail", data.known_goals === data.player_count ? window.HUB_I18N.t("Alle Zielstatus verfügbar") : window.HUB_I18N.t("Nur ") + data.known_goals + window.HUB_I18N.t(" von ") + data.player_count + window.HUB_I18N.t(" Zielstatus bekannt"));
-    set("live-ring-label", data.progress == null ? "—" : pct(data.progress));
-    $("live-ring").style.setProperty("--progress", Math.min(100, data.progress || 0) + "%");
-    $("live-total-bar").style.width = Math.min(100, data.progress || 0) + "%";
-    set("live-progress-caption", value(data.checks) + window.HUB_I18N.t(" von ") + value(data.total) + window.HUB_I18N.t(" Checks in ") + data.games + window.HUB_I18N.t(" Spielen. ") + data.goals + window.HUB_I18N.t(" gemeldete Spielziele erreicht."));
-    if (data.progress > 100) { $("live-warning").hidden = false; $("live-warning").textContent = window.HUB_I18N.t("Der Tracker meldet mehr Checks als die gespeicherten Gesamtzahlen. Statische Daten werden beim nächsten regulären Abruf geprüft."); }
-    players(data); interactions(data);
-    const filter = $("live-event-filter").value;
-    timeline($("live-events-list"), payload.events.filter(e => filter === "all" || e.kind === filter));
-    timeline($("live-recent"), payload.events, 4);
-    const rowFor = field => data.players.map((p, i) => ({ name: p.name, value: p[field], color: window.HUB_UI.playerColor(p.name) }));
-    rankings("live-check-ranking", rowFor("checks"));
-    rankings("live-progress-ranking", rowFor("progress"), pct);
-    rankings("live-gain-ranking", data.players.map((p, i) => ({ name: p.name, value: payload.gains[p.key], color: window.HUB_UI.playerColor(p.name) })));
-    set("live-gain-caption", payload.gains_since ? window.HUB_I18N.t("Seit ") + date(payload.gains_since, true) + window.HUB_I18N.t(" · höchstens die aufgezeichnete letzte Stunde.") : window.HUB_I18N.t("Noch kein Vergleich verfügbar."));
-    rankings("live-active-ranking", data.players.map((p, i) => {
-      return { name: p.name, value: payload.recent_gains[p.key], color: window.HUB_UI.playerColor(p.name) };
+
+  function renderMeasurements(table) {
+    table.replaceChildren(...chartPoints.map(point => {
+      const row = el("tr");
+      row.append(...[date(point.at), number(point.segment), number(point.checks), percent(point.progress),
+        point.known_goals ? number(point.goals) + " / " + number(point.known_goals) : "—"].map(value => el("td", value)));
+      return row;
     }));
-    const games = new Map();
-    data.players.forEach(p => {
-      const prior = games.get(p.game);
-      games.set(p.game, p.total == null || prior === null ? null : (prior || 0) + p.total);
-    });
-    rankings("live-game-ranking", [...games].map(([name, n]) => ({ name, value: n })));
-    set("live-average", pct(data.average_progress));
-    const progress = data.players.map(p => p.progress).filter(p => p != null);
-    set("live-spread", progress.length === data.players.length ? value(Math.max(...progress) - Math.min(...progress)) + window.HUB_I18N.t(" Prozentpunkte") : window.HUB_I18N.t("Nicht verfügbar"));
-    set("live-goal-share", data.known_goals === data.player_count ? pct(data.goals / data.player_count * 100) : window.HUB_I18N.t("Nicht verfügbar"));
-    set("live-history-caption", (payload.recording_since ? window.HUB_I18N.t("Aufzeichnung seit ") + date(payload.recording_since, true) + ". " : "")
-      + (payload.history_sampled ? window.HUB_I18N.t("Ausgewählte echte Messpunkte für diesen Zeitraum.") : window.HUB_I18N.t("Nur tatsächlich beobachtete Datenstände."))
-      + (payload.history.length < 2 ? window.HUB_I18N.t(" Weitere Abrufe ergänzen den Verlauf.") : ""));
-    const chartStamp = payload.connection_id + "/" + payload.updated_at + "/" + $("live-window").value;
-    if (lastChartStamp !== chartStamp) {
-      const total = [{ key: "total", label: window.HUB_I18N.t("Multiworld-Fortschritt"), color: colors[0], get: p => p.progress }];
-      chart("overview-chart", payload.history, total, true);
-      chart("history-chart", payload.history, seriesFor(data.players), true);
-      const activity = payload.history.map((point, i) => {
-        const before = payload.history[i - 1];
-        return { ...point, delta: before && point.segment === before.segment && point.checks != null && before.checks != null ? Math.max(0, point.checks - before.checks) : null };
+  }
+
+  function renderRecap(markup) {
+    if (!markup || markup === recapMarkup) return;
+    recapMarkup = markup;
+    const current = $("round-recap");
+    const next = new DOMParser().parseFromString(markup, "text/html").getElementById("round-recap");
+    if (!next) return;
+    for (const details of current.querySelectorAll("details[id]")) {
+      const replacement = next.querySelector("#" + details.id);
+      if (replacement) replacement.open = details.open;
+    }
+    const active = current.contains(document.activeElement) ? document.activeElement : null;
+    let replacement = null;
+    if (active?.closest("[data-record]")) replacement = next.querySelector('[data-record="' + active.closest("[data-record]").dataset.record + '"] a');
+    if (active?.matches("summary") && active.parentElement.id) replacement = next.querySelector("#" + active.parentElement.id + " summary");
+    if (active?.matches("[data-recap-export]")) replacement = next.querySelector("[data-recap-export]");
+    current.replaceWith(next);
+    for (const stamp of next.querySelectorAll("time[data-local-date]")) {
+      stamp.textContent = new Date(stamp.dateTime).toLocaleString(locale, {
+        day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
       });
-      chart("activity-chart", activity, [{ key: "checks", label: window.HUB_I18N.t("Neue Checks seit voriger Beobachtung"), color: colors[1], get: p => p.delta }]);
-      chart("goals-chart", payload.history, [{ key: "goals", label: window.HUB_I18N.t("Erreichte Ziele"), color: colors[2], get: p => p.known_goals ? p.goals : null }], false, data.player_count);
-      const table = $("live-history-table"); table.replaceChildren();
-      payload.history.forEach(point => {
-        const tr = el("tr");
-        [date(point.at, true), point.segment, value(point.checks), pct(point.progress), value(point.goals)].forEach(v => tr.append(el("td", v)));
-        table.append(tr);
-      });
-      lastChartStamp = chartStamp;
+    }
+    if (active) (replacement || $("tab-records")).focus({ preventScroll: true });
+    if (anchorTarget() === "goal-events" || anchorTarget() === "record-hints") {
+      const details = $("live-" + anchorTarget());
+      if (details) details.open = true;
     }
   }
-  async function load(manual = false) {
-    if (inflight) return;
-    clearTimeout(timer); inflight = true; $("live-refresh").disabled = true;
-    $("live-refresh").textContent = window.HUB_I18N.t("Wird aktualisiert …");
-    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15000);
+
+  function render(payload) {
+    const changedRoom = state && state.connection_id !== payload.connection_id;
+    if (changedRoom) {
+      for (const entry of players.values()) {
+        entry.panel.hidden = true;
+        entry.button.setAttribute("aria-expanded", "false");
+      }
+      chartPoints = [];
+      historyChart.hidden.clear();
+      historyChart.signature = null;
+    }
+    state = { ...(changedRoom ? null : state), ...payload };
+    if (payload.recap_version) recapVersion = payload.recap_version;
+    if (payload.stat_colors) colors = new Map(Object.entries(payload.stat_colors));
+    renderRecap(payload.recap_html);
+    if (payload.history) {
+      chartPoints = payload.history;
+      historySampled = payload.history_sampled;
+      historyVersion = payload.history_version;
+    }
+    const overview = state.overview || {};
+    const roster = overview.players || [];
+    set("kpi-checks", percent(overview.progress));
+    set("kpi-checks-detail", number(overview.checks) + " / " + number(overview.total) + " " + t("Checks"));
+    set("kpi-goals", overview.known_goals ? number(overview.goals) + " / " + number(overview.known_goals) : "—");
+    set("kpi-goals-detail", roster.length > overview.known_goals
+      ? t("{v0} Zielstatus unbekannt", { v0: number(roster.length - overview.known_goals) }) : "");
+    set("kpi-sends", number(state.exchange?.foreign));
+    set("kpi-sends-detail", state.exchange?.partial ? t("Teilaufzeichnung") : "");
+    set("kpi-deaths", number(state.deathlinks?.total));
+    const warning = payload.error ? t(payload.error) + (payload.updated_at ? " " + t("Der letzte erfolgreiche Datenstand bleibt sichtbar.") : "")
+      : roster.some(player => player.progress > 100) ? t("Die gemeldeten Checks überschreiten die verfügbaren Gesamtzahlen.")
+      : payload.stale && payload.updated_at && !payload.completed ? t("Der Tracker-Datenstand ist älter als zwei Minuten.") : "";
+    $("live-warning").hidden = !warning;
+    set("live-warning", warning);
+    $("live-seed-warning").hidden = payload.seed_matches !== false || !payload.updated_at;
+    const localStatus = state.deathlinks?.state === "recording" ? t("Hub-Aufzeichnung aktiv") : t("Kein WebHost-Tracker verbunden");
+    set("live-status-chip", payload.completed ? t("Historische Auswertung") : payload.state === "not_linked"
+      ? localStatus : payload.stale ? t("Tracker-Datenstand ausstehend") : t("Tracker verbunden"));
+    set("live-update", t("Letzter erfolgreicher Datenstand") + " · " + date(overview.updated_at || payload.updated_at));
+    set("live-room-code", payload.room_id || t("Noch kein Raum verbunden"));
+    set("live-port", payload.room?.port ?? "—");
+    set("live-recording", date(payload.recording_since));
+    set("live-room-activity", date(payload.room?.last_activity));
+    $("live-room-link").hidden = !payload.room_url;
+    if (payload.room_url) $("live-room-link").href = payload.room_url;
+    $("live-tracker-link").hidden = !payload.tracker_id || !payload.seed_matches || payload.race;
+    if (!$("live-tracker-link").hidden) $("live-tracker-link").href = "https://archipelago.gg/tracker/" + encodeURIComponent(payload.tracker_id);
+    if (payload.overview || changedRoom) renderPlayers();
+    renderHistory();
+    if (Object.hasOwn(payload, "exchange")) document.dispatchEvent(new CustomEvent("hub:live-statistics", { detail: { ...state, changedRoom } }));
+  }
+
+  let queued = false;
+  async function load(manual = false, windowChanged = false) {
+    if (inflight) {
+      queued ||= windowChanged;
+      return;
+    }
+    if (document.hidden && !manual && !windowChanged) return;
+    clearTimeout(timer);
+    inflight = true;
+    if (manual) $("live-refresh").setAttribute("aria-busy", "true");
+    const windowValue = $("live-window").value;
+    const params = new URLSearchParams({ statistics: "1", recap: "1", recap_version: recapVersion,
+      window: windowValue, history_version: historyVersion });
     try {
-      const windowValue = $("live-window")?.value || 'all';
-      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?window=" + encodeURIComponent(windowValue) + '&recap=1&recap_version=' + encodeURIComponent(recapVersion), {
-        method: manual ? "POST" : "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal,
-        headers: { "Accept": "application/json", ...(manual ? { "X-CSRF-Token": root.dataset.csrf } : {}) },
+      const response = await fetch((manual ? root.dataset.refreshUrl : root.dataset.url) + "?" + params, {
+        method: manual ? "POST" : "GET",
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+        headers: { Accept: "application/json", ...(manual ? { "X-CSRF-Token": root.dataset.csrf } : {}) }
       });
-      if(response.status===401){const auth=await response.json().catch(()=>({}));window.HUB_AUTH_REQUIRED?.(auth.login_url);}
-      if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? window.HUB_I18N.t("Bitte erneut anmelden oder die Lobbyberechtigung prüfen.") : window.HUB_I18N.t("Der Datenstand konnte nicht geladen werden."));
+      if (response.status === 401) {
+        const auth = await response.json().catch(() => ({}));
+        window.HUB_AUTH_REQUIRED?.(auth.login_url);
+      }
+      if (!response.ok) throw new Error(t("Der Datenstand konnte nicht geladen werden."));
       const payload = await response.json();
-      render(payload);
+      if (windowValue === $("live-window").value) render(payload);
     } catch (error) {
-      const warning = $("live-warning") || $('deathlink-status');
-      warning.hidden = false;
-      warning.textContent = (error.name === "AbortError" ? window.HUB_I18N.t("Der Abruf dauert zu lange.") : error.message) + (state?.metrics ? window.HUB_I18N.t(" Der letzte Datenstand bleibt sichtbar.") : "");
-      set("live-status-chip", window.HUB_I18N.t("Verbindung unterbrochen"));
+      set("live-warning", error.name === "TimeoutError" ? t("Der Abruf dauert zu lange.") : t("Der Datenstand konnte nicht geladen werden."));
+      $("live-warning").hidden = false;
+      if (!state?.completed) set("live-status-chip", t("Verbindung unterbrochen"));
     } finally {
-      clearTimeout(timeout); inflight = false; $("live-refresh").disabled = false; $("live-refresh").textContent = window.HUB_I18N.t("Jetzt aktualisieren");
-      if (!state?.completed) timer = setTimeout(() => load(), state?.refresh_pending ? 1200 : 5000);
+      inflight = false;
+      $("live-refresh").removeAttribute("aria-busy");
+      if (queued) {
+        queued = false;
+        load(false, true);
+      } else if (!state?.completed && !document.hidden) timer = setTimeout(load, state?.refresh_pending ? 1200 : 5000);
     }
   }
-  $("live-refresh")?.addEventListener("click", () => load(true));
-  $("live-window")?.addEventListener("change", () => load());
-  $("live-player-sort")?.addEventListener("change", () => { if (state?.metrics) players(state.metrics); });
-  $("live-event-filter")?.addEventListener("change", () => { if (state) timeline($("live-events-list"), state.events.filter(e => $("live-event-filter").value === "all" || e.kind === $("live-event-filter").value)); });
-  $("live-player-close")?.addEventListener("click", () => { selectedPlayer = null; $("live-player-detail").hidden = true; });
-  $("live-present")?.addEventListener("click", async () => {
-    const active = document.body.classList.toggle("live-presenting");
+
+  $("live-refresh").addEventListener("click", () => load(true));
+  $("live-window").addEventListener("change", () => load(false, true));
+  $("live-player-sort").addEventListener("change", renderPlayers);
+  $("live-measurements").addEventListener("toggle", () => {
+    if ($("live-measurements").open) renderMeasurements($("live-history-table"));
+  });
+  function presentation(active) {
+    document.body.classList.toggle("live-presenting", active);
     $("live-present").setAttribute("aria-pressed", String(active));
-    $("live-present").textContent = active ? window.HUB_I18N.t("Präsentation beenden") : window.HUB_I18N.t("Präsentationsmodus");
+    set("live-present", active ? t("Präsentation beenden") : t("Präsentationsmodus"));
+  }
+  $("live-present").addEventListener("click", async () => {
+    const active = !document.body.classList.contains("live-presenting");
+    presentation(active);
     if (active) {
-      tab("overview");
-      try { await document.documentElement.requestFullscreen?.(); } catch { /* CSS presentation also works without fullscreen. */ }
-    } else if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch { /* Optional browser feature. */ } }
+      selectTab("overview");
+      try { await document.documentElement.requestFullscreen?.(); } catch { /* The full-width layout also works in a window. */ }
+    } else if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    }
   });
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement) { document.body.classList.remove("live-presenting"); $("live-present").setAttribute("aria-pressed", "false"); $("live-present").textContent = window.HUB_I18N.t("Präsentationsmodus"); }
-  });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) presentation(false); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !state?.completed) load(); });
   window.addEventListener("pagehide", () => clearTimeout(timer));
   load();
 })();

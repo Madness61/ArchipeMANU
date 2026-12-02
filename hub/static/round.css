@@ -171,10 +171,26 @@
   .round-spoiler-toggle { padding-inline:8px }
 }
 
-.recap-records { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr)); gap:12px; }
-.recap-record { padding:14px; border:1px solid var(--line); border-radius:12px; min-width:0; overflow-wrap:anywhere; }
-.recap-record h3 { font-size:14px; margin:0 0 10px; }
-.recap-record p { margin:5px 0; }
+.recap-records { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.recap-record { padding:12px 14px; border:1px solid var(--line); border-radius:10px; min-width:0; overflow-wrap:anywhere; }
+.recap-record h3 { font-size:13px; margin:0 0 6px; }
+.recap-record p { margin:2px 0 3px; font-weight:700; font-variant-numeric:tabular-nums; }
+.recap-record small { display:block; font-size:11px; line-height:1.45; }
+.recap-record strong { font-size:14px; }
+.recap-featured { padding:17px; background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 10%,var(--surface-input)),var(--surface-input)); border-top:2px solid color-mix(in srgb,var(--accent) 70%,var(--line)); }
+.recap-featured h3 { font-size:14px; }
+.recap-featured strong { font-size:clamp(16px,1.8vw,22px); letter-spacing:-.02em; }
+.recap-emblem { display:inline-grid; place-items:center; width:27px; height:27px; margin-bottom:7px; color:var(--accent-hover); background:color-mix(in srgb,var(--accent) 13%,transparent); border-radius:7px; }
+.recap-emblem .icon { width:16px; height:16px; }
+.recap-featured .recap-emblem { width:35px; height:35px; }
+.recap-featured .recap-emblem .icon { width:19px; height:19px; }
+.recap-heading { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:9px 16px; margin-bottom:18px; }
+.recap-heading h2 { margin:0; }
+.recap-state { margin:5px 0 0; }
+.recap-heading button .icon { width:15px; height:15px; vertical-align:middle; }
+.recap-highlights, .round-recap #live-record-hints { margin-top:16px; }
+@media(max-width:1050px) { .recap-records { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:360px) { .recap-records { grid-template-columns:1fr; } }
 .recap-totals { margin-bottom:12px; }
 .round-recap { margin:18px 0; }
 
@@ -198,12 +214,14 @@
 .round-recap[data-completed="1"]{padding:clamp(20px,4vw,48px);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 14%,transparent),transparent 65%),var(--panel)}
 .round-recap .recap-title{font-size:clamp(26px,4vw,42px);line-height:1.15;margin:0;overflow-wrap:anywhere}
 .recap-participants{margin:20px 0}
-.recap-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:24px 0}
-.recap-metrics article{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--surface-input)}
+.recap-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.recap-metrics article{display:flex;flex-direction:column;gap:5px;padding:16px;background:var(--surface-input)}
+.recap-metrics article + article{border-inline-start:1px solid var(--line)}
+.recap-metrics article:first-child{background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent),var(--surface-input)}
 .recap-metric-label,.recap-metrics small{font-size:12px;color:var(--muted)}
-.recap-metric-value{font-size:clamp(28px,5vw,52px);line-height:1.2;letter-spacing:-1px}
+.recap-metric-value{font-size:clamp(25px,3vw,39px);line-height:1.2;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .recap-next{margin-top:28px;padding-top:20px;border-top:1px solid var(--line)}
-@media(max-width:420px){.recap-metrics{gap:8px}.recap-metrics article{padding:12px}.recap-metric-label{font-size:11px}}
+@media(max-width:690px){.recap-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.recap-metrics article{padding:12px}.recap-metrics article:nth-child(3){border-inline-start:0}.recap-metrics article:nth-child(n+3){border-block-start:1px solid var(--line)}.recap-metric-label{font-size:11px}}
 
 .library-collections{flex-basis:100%;gap:6px}
 .library-collections [aria-current]{background:var(--accent-solid);color:var(--accent-text)}

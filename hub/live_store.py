@@ -433,7 +433,7 @@ def start_collector():
         _collector.start()
 
 
-def round_summary(linked, build):
+def round_summary(linked, build, *, use_console=True):
     """Verified per-slot snapshots for the round. History stays in the dashboard."""
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
@@ -446,7 +446,8 @@ def round_summary(linked, build):
         if p['team'] == 0 and 1 <= p['slot'] <= len(room['players'])
         and p['game'] == room['players'][p['slot'] - 1][1]
     }
-    current_port = db.query('SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1', (build['id'],), one=True)
+    current_port = db.query('SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+                            (build['id'],), one=True) if use_console else None
     hosted_id = current_port['id'] if current_port else -1
     snapshots = {row['slot_name']: row for row in db.query(
         'SELECT * FROM progression_live WHERE build_id=? AND hosted_id=?', (build['id'], hosted_id))}
@@ -514,31 +515,59 @@ def round_summary(linked, build):
                     last_item]).encode()).hexdigest()])
 
 
-def presentation(linked, build, window="6h", now=None):
+def presentation(linked, build, window="6h", now=None, *, statistics=False, history_cursor=None):
     now = time.time() if now is None else now
     data = json.loads(linked["latest_json"]) if linked["latest_json"] else None
     metadata = db.loads(build["snapshot"])
     race = bool(metadata.get("race"))
-    cutoff = {"1h": now - 3600, "6h": now - 21600, "24h": now - 86400, "all": 0}.get(window, now - 21600)
-    count = db.query("SELECT COUNT(*) AS n FROM live_snapshots WHERE live_id=? AND observed_at>=?",
-                     (linked["id"], cutoff), one=True)["n"]
-    stride = max(1, math.ceil(count / 420))
-    rows = db.query("""WITH numbered AS (
-        SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS sample FROM live_snapshots
-        WHERE live_id=? AND observed_at>=?)
-        SELECT * FROM numbered WHERE (sample-1)%?=0 OR sample=? ORDER BY id""",
-                    (linked["id"], cutoff, stride, count))
-    history = [dict(id=r["id"], at=iso(r["observed_at"]), segment=r["segment"],
-                    **json.loads(r["payload"])) for r in rows]
     first = db.query("SELECT observed_at FROM live_snapshots WHERE live_id=? ORDER BY id LIMIT 1",
                      (linked["id"],), one=True)
     latest = db.query("SELECT * FROM live_snapshots WHERE live_id=? ORDER BY id DESC LIMIT 1",
                       (linked["id"],), one=True)
+    anchor = latest['observed_at'] if statistics and build['completed_at'] and latest else now
+    cutoff = {"1h": anchor - 3600, "6h": anchor - 21600, "24h": anchor - 86400, "all": 0}.get(window, anchor - 21600)
+    window_start = None
+    if statistics and window != 'all':
+        window_start = db.query('SELECT id FROM live_snapshots WHERE live_id=? AND observed_at>=? ORDER BY observed_at,id LIMIT 1',
+                                (linked['id'], cutoff), one=True)
+    history_version = f'{linked["id"]}/{latest["id"] if latest else 0}/{window}/{window_start["id"] if window_start else 0}'
+    history, stride = [], 1
+    history_changed = not statistics or history_version != history_cursor
+    if history_changed:
+        count = db.query("SELECT COUNT(*) AS n FROM live_snapshots WHERE live_id=? AND observed_at>=?",
+                         (linked["id"], cutoff), one=True)["n"]
+        stride = max(1, math.ceil(count / 420))
+        rows = db.query("""WITH goal_events AS (
+            SELECT snapshot_id,json_group_array(player_key) AS markers FROM live_events
+            WHERE live_id=? AND kind='goal' GROUP BY snapshot_id
+        ), observations AS (
+            SELECT s.*,
+                (SELECT json_group_object(COALESCE(json_extract(p.value,'$.key'),''),json_extract(p.value,'$.progress') IS NULL)
+                 FROM json_each(s.payload,'$.players') p) AS availability,
+                ROW_NUMBER() OVER (ORDER BY observed_at,id) AS sample
+            FROM live_snapshots s WHERE live_id=? AND observed_at>=?
+        ), boundaries AS (
+            SELECT *,
+                segment != LAG(segment,1,segment) OVER w OR
+                observed_at - LAG(observed_at,1,observed_at) OVER w > ? AS gap,
+                availability != LAG(availability,1,availability) OVER w AS changed
+            FROM observations WINDOW w AS (ORDER BY sample)
+        ), runs AS (
+            SELECT *, SUM(gap) OVER w AS continuity, LEAD(gap,1,0) OVER w AS before_gap,
+                LEAD(changed,1,0) OVER w AS before_change
+            FROM boundaries WINDOW w AS (ORDER BY sample)
+        )
+        SELECT runs.*,COALESCE(goal_events.markers,'[]') AS goals_at FROM runs
+        LEFT JOIN goal_events ON goal_events.snapshot_id=runs.id
+        WHERE (sample-1)%?=0 OR sample=? OR gap OR before_gap OR changed OR before_change OR goal_events.markers IS NOT NULL
+        ORDER BY sample""", (linked["id"], linked["id"], cutoff, 2 * POLL_SECONDS, stride, count))
+        history = [dict(id=r["id"], at=iso(r["observed_at"]), segment=r["segment"], continuity=r["continuity"],
+                        goal_markers=json.loads(r["goals_at"]), **json.loads(r["payload"])) for r in rows]
     delta = {}
     recent_delta = {}
     recent_since = None
     since = None
-    if latest:
+    if latest and not statistics:
         previous = db.query("SELECT * FROM live_snapshots WHERE live_id=? AND id<? AND segment=? ORDER BY id DESC LIMIT 1",
                             (linked["id"], latest["id"], latest["segment"]), one=True)
         if previous:
@@ -561,7 +590,7 @@ def presentation(linked, build, window="6h", now=None):
                 delta[p["key"]] = p["checks"] - previous if p["checks"] is not None and previous is not None else None
     events = [dict(id=r["id"], at=iso(r["observed_at"]), since=iso(r["since_at"]),
                    kind=r["kind"], player=r["player_key"], text=r["message"]) for r in db.query(
-        "SELECT * FROM live_events WHERE live_id=? ORDER BY id DESC LIMIT 100", (linked["id"],))]
+        "SELECT * FROM live_events WHERE live_id=? ORDER BY id DESC LIMIT 100", (linked["id"],))] if not statistics else []
     names={p['key']:p['name'] for p in (data or {}).get('players',[])}
     for event in events:
         prefix=names.get(event['player'],'')+': '
@@ -581,6 +610,15 @@ def presentation(linked, build, window="6h", now=None):
             for field in ("interactions", "attributed", "foreign", "own"):
                 data[field] = None
         events = [event for event in events if event["kind"] != "items"]
+    if statistics:
+        tracker_slots = {f'0:{index}': name for index, (name, _) in enumerate(room_info['players'], 1)} if matches else {}
+        if not matches:
+            history = []
+            history_changed = True
+        statistics_data = dict(tracker_slots=tracker_slots)
+    else:
+        statistics_data = dict(metrics=data, recent_gains=recent_delta, recent_since=recent_since,
+                               events=events, gains=delta, gains_since=since)
     return dict(connection_id=linked["id"], room_id=linked["room_id"], tracker_id=linked["tracker_id"] or None,
                 room_url=f"{live_api.ORIGIN}/room/{linked['room_id']}", state=linked["state"],
                 error=linked["error"] or None, stale=linked["state"] != "ready" or not linked["last_success"]
@@ -590,6 +628,7 @@ def presentation(linked, build, window="6h", now=None):
                 recording_since=iso(first["observed_at"]) if first else None, interval=POLL_SECONDS,
                 room=dict(port=live_metrics.number(room_info.get("last_port"), 1),
                           last_activity=live_metrics.stamp(room_info.get("last_activity"))),
-                seed_matches=matches, race=race, metrics=data, history=history,
-                recent_gains=recent_delta, recent_since=recent_since,
-                events=events, gains=delta, gains_since=since, history_sampled=stride > 1)
+                seed_matches=matches, race=race,
+                **(dict(history=history, history_sampled=stride > 1) if history_changed else {}),
+                history_version=history_version,
+                **statistics_data)

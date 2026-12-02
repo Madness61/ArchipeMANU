@@ -22,6 +22,7 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         round_url = a.url
         expect(a.locator('#console-notifications')).not_to_be_checked()
         a.get_by_role('link',name='Erweiterte Statistiken öffnen',exact=True).click()
+        a.get_by_role('tab', name='DeathLink', exact=True).click()
         expect(a.locator('#deathlink-total')).to_have_text('0')
         expect(a.locator('#deathlink-history')).to_contain_text('Noch keine DeathLinks beobachtet')
         dashboard = a.url
@@ -36,19 +37,24 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         expect(a.locator('#deathlink-unresolved')).to_contain_text('Unknown character')
         expect(a.locator('#deathlink-history')).to_contain_text('<img src=x onerror=alert(1)> Bob fell')
         expect(a.locator('#deathlink-history img')).to_have_count(0)
+        a.locator('.deathlink-marker').first.click()
+        expect(a.locator('#deathlink-event-filter')).to_contain_text('1 DeathLinks')
+        expect(a.locator('#deathlink-history li')).to_have_count(1)
+        a.get_by_role('button', name='Zeitfilter entfernen').click()
+        a.get_by_role('tab', name='Rundenrekorde').click()
         expect(a.locator('[data-record="deathlinks"]')).to_contain_text('Bob', timeout=15000)
         a.locator('[data-record="deathlinks"] a').click()
         expect(a.locator('#live-deathlinks')).to_be_visible()
         a.get_by_role('button', name='Jetzt aktualisieren', exact=True).click()
         expect(a.locator('[data-record="deathlinks"]')).to_contain_text('Bob')
-        expect(a.locator('#deathlink-chart .chart-legend button')).to_have_count(2)
+        expect(a.locator('#deathlink-chart .chart-legend button')).to_have_count(3)
         b.goto(dashboard)
         expect(b.locator('#deathlink-total')).to_have_text('2')
         for language in ('de','en'):
             set_preference(a,'language',language)
             for theme in ('light','dark'):
                 set_preference(a,'theme',theme)
-                expect(a.locator('#live-deathlinks h2')).to_have_text('DeathLink-Auswertung' if language=='de' else 'DeathLink statistics')
+                expect(a.locator('#live-deathlink-ranking h2')).to_have_text('DeathLink-Auswertung' if language=='de' else 'DeathLink statistics')
                 for width in (390,1440):
                     a.set_viewport_size(dict(width=width,height=950))
                     a.locator('#live-deathlinks').scroll_into_view_if_needed()

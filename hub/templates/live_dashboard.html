@@ -1,74 +1,154 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Live-Dashboard ·") }} {{ room.name }}{% endblock %}
+{% from "ui.html" import icon, game_art with context %}
+{% macro windows(id) -%}
+<label class="stat-control">{{ _('Zeitraum') }}
+  <select id="{{ id }}">
+    <option value="all">{{ _('Gesamt') }}</option>
+    <option value="24h">{{ _('24 h') }}</option>
+    <option value="6h">{{ _('6 h') }}</option>
+    <option value="1h">{{ _('1 h') }}</option>
+  </select>
+</label>
+{%- endmacro %}
+{% block title %}{{ _("Statistiken") }} · {{ room.name }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='live.css') }}">
-<div id="live-dashboard" data-url="{{ url_for('live.data', sid=room.id, build_id=build.id) }}" data-refresh-url="{{ url_for('live.refresh', sid=room.id, build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-linked="{{ '1' if linked else '0' }}">
-  <section class="live-hero">
-    <div><p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> {{ _("Multiworld live") }}</p><h1>{{ room.name }}</h1><p>{{ _("Ein gemeinsamer Abend. Jede Welt zählt.") }}</p><div class="live-hero-meta"><span>{{ _("Seed #") }}{{ build.id }}</span><span id="live-room-code">{{ linked.room_id if linked else _('Noch kein Raum verbunden') }}</span><span id="live-status-chip">{{ _("Verbindung wird vorbereitet") }}</span></div></div>
-    <div class="live-hero-actions"><button type="button" id="live-refresh">{{ _("Jetzt aktualisieren") }}</button><button type="button" id="live-present" aria-pressed="false">{{ _("Präsentationsmodus") }}</button></div>
-  </section>
-  {% if not linked %}
-  {% include "round_recap.html" %}
-  <section class="panel live-empty"><h2>{{ _("Eure Runde wartet auf den ersten Live-Stand") }}</h2><p>{{ _("Lade die Multiworld-ZIP bei Archipelago hoch und erstelle dort einen Raum. Verbinde dann hier den Raumlink.") }}</p>
-  {% if manager and not build.completed_at %}<a class="btn primary" href="{{ url_for('session_view',sid=room.id,build=build.id,_anchor='round-host-connection') }}">{{ _("Verbindung einrichten") }}</a>{% endif %}</section>
-  {% else %}
-  <div class="live-update-bar"><p id="live-update" role="status" aria-live="polite">{{ _("Der erste Datenstand wird geladen …") }}</p><p id="live-next" class="small muted"></p></div>
-  <div class="live-notice" id="live-warning" role="status" hidden></div>
-  <div class="live-notice" id="live-seed-warning" hidden>{{ _("Die Spieler und Spiele des Raums weichen vom lokalen Seed ab. Bitte den Raumlink prüfen. Hier werden ausschließlich die Daten des verknüpften Archipelago-Raums angezeigt.") }}</div>
-  <div class="live-tabs" role="tablist" aria-label="{{ _("Live-Statistiken") }}">
-    {% for id, label in [('overview',_('Rückblick')),('players',_('Spieler')),('interactions',_('Zusammenspiel')),('history',_('Verlauf'))] %}
-    <button type="button" role="tab" id="tab-{{ id }}" aria-controls="live-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ '0' if loop.first else '-1' }}" data-tab="{{ id }}">{{ _(label) }}</button>
+<div id="live-dashboard" data-url="{{ url_for('live.data', sid=room.id, build_id=build.id) }}"
+     data-refresh-url="{{ url_for('live.refresh', sid=room.id, build_id=build.id) }}" data-csrf="{{ csrf_token }}">
+  <header class="stat-header">
+    <div>
+      <h1>{{ room.name }}</h1>
+      <div class="stat-meta">
+        <span>{{ _('Seed #') }}{{ build.id }}</span>
+        {% set games = slots|map(attribute='game_name')|unique|list|length %}
+        <span>{{ _('1 Spieler') if slots|length == 1 else _('{v0} Spieler', v0=slots|length) }} · {{ _('1 Spiel') if games == 1 else _('{v0} Spiele', v0=games) }}</span>
+        <span id="live-status-chip" class="chip">{{ _('Historische Auswertung') if build.completed_at else _('Datenstand wird geladen …') }}</span>
+      </div>
+      <p class="small muted stat-updated" id="live-update" role="status">{{ _('Letzter erfolgreicher Datenstand') }} · —</p>
+    </div>
+    <div class="stat-actions">
+      <button type="button" class="small" id="live-refresh">{{ _('Jetzt aktualisieren') }}</button>
+      <a class="btn small" href="{{ url_for('mvp.build_stats', sid=room.id, build_id=build.id) }}">{{ _('Seed-Analyse') }} {{ icon('arrow') }}</a>
+      <button type="button" class="small" id="live-present" aria-pressed="false">{{ _('Präsentationsmodus') }}</button>
+    </div>
+  </header>
+
+  <p class="status-note warn" id="live-warning" role="status" hidden></p>
+  <p class="status-note warn" id="live-seed-warning" hidden>{{ _('Die Spieler und Spiele des verknüpften Raums stimmen nicht mit diesem Seed überein.') }}</p>
+
+  <div class="live-tabs" role="tablist" aria-label="{{ _('Live-Statistiken') }}">
+    {% for id, label, symbol in [('overview',_('Übersicht'),'dashboard'),('interactions',_('Zusammenspiel'),'connection'),('deathlinks',_('DeathLink'),'activity'),('records',_('Rundenrekorde'),'award')] %}
+    <button type="button" role="tab" id="tab-{{ id }}" aria-controls="live-{{ id }}" aria-selected="{{ 'true' if loop.first else 'false' }}"
+            tabindex="{{ '0' if loop.first else '-1' }}" data-tab="{{ id }}">{{ icon(symbol) }} <span>{{ label }}</span></button>
     {% endfor %}
   </div>
-  <section role="tabpanel" id="live-overview" aria-labelledby="tab-overview" class="live-view">
-    {% include "round_recap.html" %}
-    <div class="live-kpis">
-      {% for id, label, detail in [('checks',_('Checks erledigt'),_('Nur vom Tracker gemeldete Checks')),('progress',_('Gesamtfortschritt'),_('Erledigte Checks / Gesamtchecks')),('players',_('Spieler in der Runde'),_('Individuelle Spielerslots, keine Gruppen')),('received',_('Empfangene Items'),_('Vom Server gemeldete Empfangsliste')),('goals',_('Spielziele erreicht'),_('Vom Spielclient gemeldeter Zielstatus')),('games',_('Unterschiedliche Spiele'),_('Spiele der verknüpften Multiworld'))] %}
-      <article class="panel live-kpi"><span class="muted small">{{ _(label) }}</span><strong id="kpi-{{ id }}">—</strong><span class="small muted" id="kpi-{{ id }}-detail">{{ detail }}</span></article>
+
+  <section role="tabpanel" id="live-overview" aria-labelledby="tab-overview" class="stat-view">
+    <dl class="stat-kpis">
+      {% for id, label, symbol in [('checks',_('Checks erledigt'),'check'),('goals',_('Spielziele erreicht'),'flag'),('sends',_('Item-Sendungen an andere'),'connection'),('deaths',_('Aufgezeichnete DeathLinks'),'activity')] %}
+      <div class="stat-kpi"><dt>{{ icon(symbol) }} {{ label }}</dt><dd id="kpi-{{ id }}">—</dd><small id="kpi-{{ id }}-detail"></small></div>
       {% endfor %}
-    </div>
-    <div class="live-cockpit">
-      <article class="panel live-progress-panel"><div><p class="eyebrow">{{ _("Gemeinsam vorwärts") }}</p><h2>{{ _("Eure Multiworld") }}</h2><p id="live-progress-caption" class="muted">{{ _("Der Fortschritt erscheint nach dem ersten erfolgreichen Tracker-Abruf.") }}</p></div><div class="live-ring" id="live-ring"><span id="live-ring-label">—</span></div><div class="live-progress-track"><span id="live-total-bar"></span></div></article>
-      <article class="panel live-connection-panel"><p class="eyebrow">{{ _("Verbindung & Datenstand") }}</p><h2>{{ _("Die laufende Runde") }}</h2><dl><dt>{{ _("Raumstatus") }}</dt><dd id="live-server-state">{{ _("Wird ermittelt") }}</dd><dt>{{ _("Letzter gemeldeter Port") }}</dt><dd id="live-port">{{ _("Nicht verfügbar") }}</dd><dt>{{ _("Letzte Raumaktivität") }}</dt><dd id="live-room-activity">{{ _("Nicht verfügbar") }}</dd><dt>{{ _("Aufzeichnung seit") }}</dt><dd id="live-recording">{{ _("Noch kein erfolgreicher Abruf") }}</dd></dl><p class="small muted">{{ _("Ein gemeldeter Port bestätigt keine aktuelle Erreichbarkeit. Empfangslisten belegen keine lokale Itemzustellung im Spiel.") }}</p><div class="row"><a id="live-room-link" href="{{ 'https://archipelago.gg/room/' ~ linked.room_id }}" target="_blank" rel="noopener noreferrer">{{ _("Archipelago-Raum ↗") }}</a><a id="live-tracker-link" hidden target="_blank" rel="noopener noreferrer">{{ _("Offizieller Tracker ↗") }}</a></div></article>
-    </div>
-    <article class="panel live-chart-panel"><div class="row spread"><div><p class="eyebrow">{{ _("Der Abend im Verlauf") }}</p><h2>{{ _("Gemeinsamer Fortschritt") }}</h2></div><a href="#live-history" data-switch="history">{{ _("Verlauf im Detail →") }}</a></div><div id="overview-chart" class="live-chart"></div></article>
-    <div class="section-head"><div><h2>{{ _("Eure Spieler") }}</h2><p class="muted small">{{ _("Zuletzt gemeldeter Fortschritt, keine Online-Prüfung.") }}</p></div><a href="#live-players" data-switch="players">{{ _("Alle Spieler ansehen") }}</a></div><div id="live-overview-players" class="overview-players"></div>
-    <div class="live-bottom-grid"><article class="panel"><h2>{{ _("Zuletzt beobachtet") }}</h2><ol id="live-recent" class="live-timeline"><li class="muted">{{ _("Ereignisse erscheinen ab der ersten Beobachtung.") }}</li></ol></article><article class="panel"><h2>{{ _("Gerade in Bewegung") }}</h2><p class="small muted">{{ _("Check-Zuwachs seit dem vorherigen erfolgreichen Abruf.") }}</p><ol id="live-active-ranking" class="live-rankings"></ol></article></div>
-  </section>
-  <section role="tabpanel" id="live-players" aria-labelledby="tab-players" class="live-view" hidden>
-    <div class="section-head"><div><h2>{{ _("Jede Welt im Blick") }}</h2><p class="muted">{{ _("Klicke auf eine Karte für Fortschritt, Empfangsstatistik und Verlauf.") }}</p></div><label class="small">{{ _("Spieler sortieren") }}<select id="live-player-sort"><option value="slot">{{ _("Nach Slot") }}</option><option value="progress">{{ _("Nach Fortschritt") }}</option><option value="checks">{{ _("Nach Checks") }}</option></select></label></div>
-    <div id="live-player-cards" class="live-player-grid"><p class="panel muted">{{ _("Noch keine Spielerdaten verfügbar.") }}</p></div>
-    <article class="panel live-player-detail" id="live-player-detail" hidden tabindex="-1"><div class="row spread"><div><p class="eyebrow">{{ _("Spielerdetails") }}</p><h2 id="live-player-title"></h2></div><button type="button" id="live-player-close">{{ _("Details schließen") }}</button></div><p id="live-player-info"></p><div id="player-chart" class="live-chart"></div><div id="live-player-categories" class="live-category-grid"></div><p class="small muted">{{ _("Es werden keine zukünftigen Fundorte oder Itemnamen offengelegt. „Empfangen“ bezeichnet die Liste des Servers; Item-Link-Gruppen und Startinventar lassen sich nicht immer einzelnen Findern zuordnen.") }}</p></article>
-  <section id="live-comparisons" class="round-details">
-    <div class="section-head"><div><h2>{{ _("Euer Abend in Zahlen") }}</h2><p class="muted">{{ _("Verschiedene Spiele haben unterschiedlich viele und unterschiedlich aufwendige Checks. Die Vergleiche sind keine Leistungsbewertung.") }}</p></div></div>
-    <div class="live-kpis compact"><article class="panel live-kpi"><span>{{ _("Durchschnittlicher Slot-Fortschritt") }}</span><strong id="live-average">—</strong></article><article class="panel live-kpi"><span>{{ _("Abstand höchster / niedrigster Fortschritt") }}</span><strong id="live-spread">—</strong></article><article class="panel live-kpi"><span>{{ _("Anteil erreichter Ziele") }}</span><strong id="live-goal-share">—</strong></article></div>
-    <div class="live-bottom-grid"><article class="panel"><h2>{{ _("Die meisten Checks") }}</h2><ol id="live-check-ranking" class="live-rankings"></ol></article><article class="panel"><h2>{{ _("Höchster Fortschritt") }}</h2><ol id="live-progress-ranking" class="live-rankings"></ol></article><article class="panel"><h2>{{ _("Check-Zuwachs") }}</h2><p id="live-gain-caption" class="small muted">{{ _("Letzte Stunde, soweit aufgezeichnet.") }}</p><ol id="live-gain-ranking" class="live-rankings"></ol></article><article class="panel"><h2>{{ _("Check-Verteilung nach Spiel") }}</h2><ol id="live-game-ranking" class="live-rankings"></ol></article></div>
-  </section>
-  </section>
-  <section role="tabpanel" id="live-interactions" aria-labelledby="tab-interactions" class="live-view" hidden>
-    <div class="section-head"><div><h2>{{ _("Welten helfen Welten") }}</h2><p class="muted">{{ _("Bereits gemeldete Item-Empfänge mit einem passenden erledigten Check beim Finder.") }}</p></div></div>
-    <div id="live-interaction-notice" class="live-notice" hidden></div>
-    <div class="live-kpis compact"><article class="panel live-kpi"><span>{{ _("Für andere gefunden") }}</span><strong id="live-foreign">—</strong></article><article class="panel live-kpi"><span>{{ _("Aus der eigenen Welt") }}</span><strong id="live-own">—</strong></article><article class="panel live-kpi"><span>{{ _("Nicht eindeutig zugeordnet") }}</span><strong id="live-unattributed">—</strong></article></div>
-    <article class="panel"><h2>{{ _("Wer findet für wen?") }}</h2><p class="small muted">{{ _("Zeile = Finder · Spalte = Empfänger. Ein Item-Link kann mehrere Empfangsmeldungen aus einem Check erzeugen. Diese Matrix zählt zugeordnete Meldungen pro Empfänger, keine einzigartige Seed-Verteilung.") }}</p><div id="live-matrix" class="table-wrap live-matrix" tabindex="0" aria-label="{{ _("Item-Empfangsmatrix, horizontal scrollbar") }}"></div><p class="small muted">{{ _("Startinventar, Cheats, nicht zugeordnete Gruppen und nicht bestätigte Finder-Checks sind aus der Matrix ausgeschlossen. Die vollständige Seed-Verteilung wird hier nicht verwendet.") }}</p></article>
-    <article class="panel"><h2>{{ _("Helfer der Multiworld") }}</h2><ol id="live-help-ranking" class="live-rankings"></ol></article>
-  </section>
-  <section role="tabpanel" id="live-history" aria-labelledby="tab-history" class="live-view" hidden>
-    <div class="section-head"><div><h2>{{ _("So entwickelt sich euer Abend") }}</h2><p class="muted" id="live-history-caption">{{ _("Der Verlauf beginnt mit dem ersten erfolgreichen Abruf.") }}</p></div><label>{{ _("Zeitraum") }}<select id="live-window"><option value="1h">{{ _("Letzte Stunde") }}</option><option value="6h" selected>{{ _("Letzte 6 Stunden") }}</option><option value="24h">{{ _("Letzte 24 Stunden") }}</option><option value="all">{{ _("Gesamte Aufzeichnung") }}</option></select></label></div>
-    <article class="panel live-chart-panel"><h2>{{ _("Fortschritt je Spieler") }}</h2><div id="history-chart" class="live-chart"></div></article>
-    <div class="live-bottom-grid"><article class="panel live-chart-panel"><h2>{{ _("Neue Checks je Beobachtungsintervall") }}</h2><p class="small muted">{{ _("Intervalle können unterschiedlich lang sein. Keine geschätzten Spielzeitpunkte.") }}</p><div id="activity-chart" class="live-chart"></div></article><article class="panel live-chart-panel"><h2>{{ _("Erreichte Ziele im Verlauf") }}</h2><div id="goals-chart" class="live-chart"></div></article></div>
-    <details class="panel"><summary>{{ _("Gemessene Datenpunkte ansehen") }}</summary><div class="table-wrap"><table><thead><tr><th>{{ _("Beobachtet") }}</th><th>{{ _("Abschnitt") }}</th><th>{{ _("Checks") }}</th><th>{{ _("Fortschritt") }}</th><th>{{ _("Ziele") }}</th></tr></thead><tbody id="live-history-table"></tbody></table></div></details>
-  <section id="live-events" class="round-details">
-    <div class="section-head"><div><h2>{{ _("Was sich gerade verändert hat") }}</h2><p class="muted">{{ _("Beobachtungen aus dem Vergleich zweier Abrufe. Die tatsächliche Spielaktion kann früher stattgefunden haben.") }}</p></div><label>{{ _("Ereignisse filtern") }}<select id="live-event-filter"><option value="all">{{ _("Alle Ereignisse") }}</option><option value="checks">{{ _("Checks") }}</option><option value="goal">{{ _("Ziele") }}</option><option value="milestone">{{ _("Meilensteine") }}</option><option value="items">{{ _("Item-Empfänge") }}</option><option value="status">{{ _("Clientstatus") }}</option></select></label></div>
-    <article class="panel"><ol id="live-events-list" class="live-timeline"><li class="muted">{{ _("Noch keine Ereignisse aufgezeichnet.") }}</li></ol><p class="small muted">{{ _("Die letzten 100 Beobachtungen bleiben hier sichtbar. Unveränderte Daten erzeugen keine doppelten Meldungen.") }}</p></article>
-  </section>
-  {% include 'deathlink_panel.html' %}
+    </dl>
+    <section class="stat-panel" id="live-player-progress" aria-labelledby="player-progress-heading">
+      <div class="stat-section-head">
+        <h2 id="player-progress-heading">{{ _('Spielerfortschritt') }}</h2>
+        <label class="stat-control">{{ _('Sortieren') }}
+          <select id="live-player-sort">
+            <option value="slot">{{ _('Nach Slot') }}</option>
+            <option value="name">{{ _('Nach Name') }}</option>
+            <option value="progress">{{ _('Nach Fortschritt') }}</option>
+            <option value="goal">{{ _('Nach Zielstatus') }}</option>
+          </select>
+        </label>
+      </div>
+      <div class="stat-player-scale" aria-hidden="true"><span>{{ _('Spieler und Spiel') }}</span><div><span>0 %</span><span>50 %</span><span>100 %</span></div><span>{{ _('Checks') }}</span><span>{{ _('Spielziel') }}</span></div>
+      <ol id="live-player-rows" class="stat-player-rows"></ol>
+      <p id="live-no-players" class="muted small">{{ _('Noch keine Spielerdaten verfügbar.') }}</p>
+      {% for slot in slots %}<template data-player-cover="{{ slot.slot }}">{{ game_art(slot.game_name, slot.game, true) }}</template>{% endfor %}
+    </section>
+    <section class="stat-panel" id="live-progress-history" aria-labelledby="progress-history-heading">
+      <div class="stat-section-head"><h2 id="progress-history-heading">{{ _('Fortschrittsverlauf') }}</h2>{{ windows('live-window') }}</div>
+      <div id="history-chart" class="live-chart"></div>
+      <p id="live-history-caption" class="stat-chart-note small muted" hidden></p>
+      <details class="stat-disclosure" id="live-measurements" hidden>
+        <summary>{{ _('Gemessene Datenpunkte ansehen') }}</summary>
+        <div class="table-wrap">
+          <table><thead><tr>{% for label in (_('Beobachtet'),_('Abschnitt'),_('Checks'),_('Fortschritt'),_('Ziele')) %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+          <tbody id="live-history-table"></tbody></table>
+        </div>
+      </details>
+    </section>
   </section>
 
+  <section role="tabpanel" id="live-interactions" aria-labelledby="tab-interactions" class="stat-view" hidden>
+    <p id="live-interaction-notice" class="stat-panel muted">{{ _('Keine verlässlich zugeordneten Empfangsdaten verfügbar.') }}</p>
+    <div id="live-exchange" class="stat-view" hidden>
+      <dl class="stat-facts">
+        <div><dt>{{ _('Crossworld-Anteil') }}</dt><dd id="live-cross-share">—</dd><small id="live-cross-detail"></small></div>
+        <div><dt>{{ _('Progression an andere') }}</dt><dd id="live-progression-sends">—</dd></div>
+        <div><dt>{{ _('Stärkstes Spielerduo') }}</dt><dd id="live-duo">—</dd><small id="live-duo-detail"></small></div>
+      </dl>
+      <section class="stat-panel" id="live-item-matrix" aria-labelledby="item-matrix-title">
+        <div class="stat-section-head">
+          <div><h2 id="item-matrix-title">{{ _('Item-Heatmap') }}</h2><p class="small muted">{{ _('Zeilen zeigen Finder, Spalten Empfänger.') }}</p></div>
+          <label class="stat-control">{{ _('Itemklasse') }}
+            <select id="live-item-class">
+              {% for val,label in [('all',_('Alle Klassen')),('progression',_('Progression')),('useful',_('Useful')),('filler',_('Filler')),('trap',_('Trap')),('unknown',_('Unbekannt'))] %}
+              <option value="{{ val }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div id="live-matrix" class="table-wrap stat-matrix" role="region" tabindex="0" aria-label="{{ _('Item-Heatmap') }}"></div>
+        <div class="stat-matrix-legend small muted"><span>0</span><span class="stat-heat-scale" aria-hidden="true"></span><span id="live-heat-max">0</span><span class="stat-self-key">{{ _('Eigene Items') }}</span></div>
+        <div class="stat-inline-detail" id="live-item-detail" hidden>
+          <div class="stat-section-head"><h3 id="live-item-title" tabindex="-1"></h3><button type="button" class="small" id="live-item-close">{{ _('Details schließen') }}</button></div>
+          <p id="live-item-status" class="small muted" role="status"></p><ol id="live-item-list" class="stat-event-list"></ol>
+          <button type="button" class="small" id="live-item-more" hidden>{{ _('Weitere Sendungen laden') }}</button>
+        </div>
+      </section>
+      <section class="stat-panel" id="live-item-classes" aria-labelledby="item-classes-title">
+        <div class="stat-section-head">
+          <h2 id="item-classes-title">{{ _('Item-Sendungen nach Klasse') }}</h2>
+          <label class="stat-control">{{ _('Richtung') }}
+            <select id="live-item-direction"><option value="sent">{{ _('Für andere gefunden') }}</option><option value="received">{{ _('Von anderen erhalten') }}</option></select>
+          </label>
+        </div>
+        <ul class="stat-class-key small">
+          {% for kind,label in [('progression',_('Progression')),('useful',_('Useful')),('filler',_('Filler')),('trap',_('Trap')),('unknown',_('Unbekannt'))] %}<li data-class="{{ kind }}">{{ label }}</li>{% endfor %}
+        </ul>
+        <div id="live-item-bars"></div>
+      </section>
+    </div>
+  </section>
 
-  <details class="panel live-methods"><summary>{{ _("Datenquellen, Grenzen & Raumlink verwalten") }}</summary><p>{{ _("Automatische Abrufe erfolgen alle 60 Sekunden gemeinsam für alle Spieler. Statische Gesamtzahlen werden mindestens 5 Minuten zwischengespeichert. „Jetzt aktualisieren“ liest den gemeinsamen Datenstand und umgeht diese Grenzen nicht.") }}</p><p>{{ _("Clientstatus und Zeitangaben stammen vom Tracker und sind keine Live-Verbindungsprüfung. Ziele werden vom Spielclient gemeldet; persönliche „Ich bin fertig“-Bestätigungen in der Lobby bleiben davon getrennt. Historische Werte stammen ausschließlich aus gespeicherten Beobachtungen. Bei einem Tracker-Reset beginnt ein neuer Verlaufabschnitt.") }}</p><p><a href="https://github.com/ArchipelagoMW/Archipelago/blob/main/docs/webhost%20api.md" target="_blank" rel="noopener noreferrer">{{ _("Offizielle API-Dokumentation ↗") }}</a></p>{% set live_connection = linked %}{% include "live_connect.html" %}</details>
-  {% endif %}
-  {% if not linked %}{% include 'deathlink_panel.html' %}{% endif %}
-  <noscript><p class="status-note warn">{{ _("Für die automatische Live-Anzeige bitte JavaScript aktivieren. Raum und Seed bleiben über die Rundenseite erreichbar.") }}</p></noscript>
+  <section role="tabpanel" id="live-deathlinks" aria-labelledby="tab-deathlinks" class="stat-view" data-url="{{ url_for('live.deathlink_data', sid=room.id, build_id=build.id) }}" hidden>
+    {% include 'deathlink_panel.html' %}
+  </section>
+  <section role="tabpanel" id="live-records" aria-labelledby="tab-records" class="stat-view" hidden>
+    {% set in_statistics = true %}{% include 'round_recap.html' %}
+  </section>
+
+  <details class="stat-panel stat-methods">
+    <summary>{{ _('Datenquellen, Grenzen & Raumlink verwalten') }}</summary>
+    <dl class="stat-technical">
+      <dt>{{ _('Raumkennung') }}</dt><dd id="live-room-code">{{ linked.room_id if linked else _('Noch kein Raum verbunden') }}</dd>
+      <dt>{{ _('Letzter gemeldeter Port') }}</dt><dd id="live-port">—</dd>
+      <dt>{{ _('Letzte Raumaktivität') }}</dt><dd id="live-room-activity">—</dd>
+      <dt>{{ _('Tracker-Aufzeichnung seit') }}</dt><dd id="live-recording">—</dd>
+    </dl>
+    <div class="row"><a id="live-room-link" target="_blank" rel="noopener noreferrer" hidden>{{ _('Archipelago-Raum ↗') }}</a><a id="live-tracker-link" target="_blank" rel="noopener noreferrer" hidden>{{ _('Offizieller Tracker ↗') }}</a></div>
+    <p>{{ _('Der Hub liest den gemeinsamen Datenstand. Ein gemeldeter Port bestätigt keine aktuelle Erreichbarkeit.') }}</p>
+    <p>{{ _('Checks und Ziele stammen aus erfolgreichen Beobachtungen. Die Fortschrittslinie setzt nach Tracker-Resets und mehr als zwei Minuten ohne Messung neu an.') }}</p>
+    <p>{{ _('Die Item-Heatmap zählt bestätigte Sendungen aus dem öffentlichen Konsolenjournal und Tracker-Empfangslisten mit passendem Finder-Check. Startinventar, synthetische Items und nicht eindeutig zuordenbare Gruppen bleiben draußen. Eine Sendung pro Empfänger kann auch aus einem Item-Link stammen.') }}</p>
+    <p>{{ _('DeathLink-Zahlen umfassen nur beobachtete Auslöser. Todeszeit und Todesursache stammen vom Spielclient.') }}</p>
+    {% set live_connection = linked %}{% include 'live_connect.html' %}
+  </details>
+  <noscript><p class="status-note warn">{{ _('Für die automatische Live-Anzeige bitte JavaScript aktivieren. Raum und Seed bleiben über die Rundenseite erreichbar.') }}</p></noscript>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='live.js') }}" defer></script><script src="{{ url_for('static', filename='deathlinks.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='live.js') }}" defer></script>
+<script src="{{ url_for('static', filename='live_exchange.js') }}" defer></script>
+<script src="{{ url_for('static', filename='deathlinks.js') }}" defer></script>
+{% endblock %}

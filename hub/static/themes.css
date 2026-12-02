@@ -31,6 +31,11 @@
   --player-color-6: light-dark(#796018, #D8BE91);
   --player-color-7: light-dark(#3C741E, #A0D28D);
   --player-color-8: light-dark(#79449A, #C9A2EF);
+  --item-progression: light-dark(#6A4ED1, #A89CFF);
+  --item-useful: light-dark(#147C65, #55DABA);
+  --item-filler: light-dark(#687482, #A4AFBF);
+  --item-trap: light-dark(#A24338, #FA917E);
+  --item-unknown: light-dark(#896212, #DFBC72);
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
