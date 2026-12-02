@@ -368,6 +368,23 @@ class FinderTests(unittest.TestCase):
             self.assertTrue(all(r['check_status']=='unknown' for r in self.client.get(self.url+'/items').json['rows']))
             network.assert_not_called()
 
+    def test_stale_inventory_reports_its_observation_without_reusing_results(self):
+        self.grant()
+        at = time.time() - 301
+        model = dict(players=self.players, locations=[
+            dict(player=row['finder'], id=row['location_id'], item=dict(player=row['recipient'], id=row['item_id']))
+            for row in self.rows
+        ])
+        with patch.object(progression, 'manifest', return_value=dict(model=model)), \
+             patch.object(progression, 'observations', return_value={1: (dict(synchronized=True), at, 'console')}), \
+             patch.object(progression._pool, 'submit') as submit:
+            data = self.client.get(self.url + '/analysis').json
+            self.assertEqual((data['state'], data['reason']), ('unsupported', 'inventory_missing'))
+            self.assertEqual(data['observed_at'], at)
+            self.assertTrue(data['inventory_stale'])
+            self.assertNotIn('reachable', data)
+            submit.assert_not_called()
+
     def test_static_manifest_checksum_and_missing_yaml_fail_closed(self):
         from progression_model import digest
         model=dict(players=self.players,locations=[dict(player=r['finder'],id=r['location_id'],item=dict(player=r['recipient'],id=r['item_id'])) for r in self.rows])

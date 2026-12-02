@@ -218,6 +218,8 @@ class RealProgressionTests(unittest.TestCase):
         model=json.loads((output/'progression_seed.json').read_text(encoding='utf-8'))['model']
         target=next(location for location in model['locations'] if location['player']==2 and location['item']
                     and location['item']['player']==2 and type(location['item']['id']) is int)
+        live_check, missed_check = [location['id'] for location in model['locations'] if location['player']==1
+            and location['item'] and location['item']['player']==1 and type(location['id']) is int][:2]
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1',0));port=reservation.getsockname()[1]
         data=root/'hub-data'
@@ -323,6 +325,15 @@ class RealProgressionTests(unittest.TestCase):
                                         if packet.get('cmd')==cmd:return packet
                                 self.fail('Missing second recipient packet: '+cmd)
                             other_receive('Connected')
+                            start = time.time()
+                            other.send(json.dumps([dict(cmd='LocationChecks', locations=[live_check])]))
+                            def delivery(location):
+                                return next((row for row in events() if row.get('delivery', {}).get('location', {}).get('id') == location), None)
+                            wait(lambda: (row := delivery(live_check)) and row.get('receipt_index') == 0)
+                            original = delivery(live_check)
+                            self.assertEqual(original['source'], 'live')
+                            self.assertGreaterEqual(original['at'], start)
+                            self.assertIsNone(original['found_at'])
                             wire.send(json.dumps([bounce]))
                             self.assertEqual(receive('Bounced')['data'],bounce['data'])
                             self.assertEqual(other_receive('Bounced')['data'],bounce['data'])
@@ -337,11 +348,23 @@ class RealProgressionTests(unittest.TestCase):
                             receive('Bounced')
                             wait(lambda:deaths()['total']==3)
                             previous=reader.connected_at
-                            reader.wire.close(1012)
-                            wait(lambda:reader.state!='connected')
-                            wire.send(json.dumps([{**bounce,'data':dict(source='Missed while offline',time=1800000002)}]))
-                            receive('Bounced')
+                            with patch.object(ap_console,'RETRY_BASE',2):
+                                reader.wire.close(1012)
+                                wait(lambda:reader.state!='connected')
+                                gap_start = time.time()
+                                other.send(json.dumps([dict(cmd='LocationChecks',locations=[missed_check])]))
+                                other_receive('RoomUpdate')
+                                wire.send(json.dumps([{**bounce,'data':dict(source='Missed while offline',time=1800000002)}]))
+                                receive('Bounced')
                             wait(lambda:reader.state=='connected' and reader.connected_at>previous and reader.hint_seen is not None)
+                            wait(lambda: delivery(missed_check) is not None)
+                            recovered = delivery(missed_check)
+                            self.assertEqual(recovered['receipt_index'], 1)
+                            self.assertEqual(recovered['source'], 'received_items')
+                            self.assertIsNone(recovered['found_at'])
+                            self.assertGreaterEqual(recovered['synchronized_at'], gap_start)
+                            self.assertEqual(original, delivery(live_check))
+                            self.assertEqual(sum(row['kind']=='items' for row in events()), 2)
                             wire.send(json.dumps([bounce,{**bounce,'data':dict(source='NativeB',time=1800000003)}]))
                             receive('Bounced');receive('Bounced')
                             wait(lambda:deaths()['total']==4)

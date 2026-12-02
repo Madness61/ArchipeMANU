@@ -114,7 +114,7 @@ class Recorder(ap_console.Client):
             self.hint_keys.clear()
             self.hint_seen = None
 
-    def packet(self, packet):
+    def packet(self, packet, *, observed_at=None):
         cmd = packet.get('cmd')
         if cmd == 'Bounced':
             deathlinks.observe(self, packet)
@@ -125,13 +125,13 @@ class Recorder(ap_console.Client):
                 return  # The coverage journal and connection state represent the service.
             if self.state == 'connected':
                 if kind == 'ItemSend':
-                    super().packet(packet)
+                    super().packet(packet, observed_at=observed_at)
                 else:
                     self.public_event(packet, kind)
             elif self.pending_public is not None and self.pending_size <= HANDSHAKE_EVENT_LIMIT:
                 self.pending_size += len(db.dumps(packet).encode('utf-8'))
                 if self.pending_size <= HANDSHAKE_EVENT_LIMIT:
-                    self.pending_public.append(packet)
+                    self.pending_public.append((packet, observed_at))
             return
         if self.automatic and self.state == 'connected' and cmd in ('Retrieved', 'SetReply'):
             self.hint_snapshot(packet)
@@ -147,7 +147,7 @@ class Recorder(ap_console.Client):
                 raise ValueError('Der Host muss das Raumpasswort für die gemeinsame Liveansicht hinterlegen.' if self.automatic else
                                  'Für die Rundenaufzeichnung das Raumpasswort erneut eingeben. Es wird nicht gespeichert.')
         if cmd in ('RoomInfo','Connected','ConnectionRefused','ReceivedItems','DataPackage','RoomUpdate') or (cmd=='PrintJSON' and packet.get('type')=='ItemSend'):
-            super().packet(packet)
+            super().packet(packet, observed_at=observed_at)
         if cmd == 'Connected':
             self.deathlink_aliases = {}
         if cmd in ('Connected', 'RoomUpdate') and self.state == 'connected':
@@ -167,8 +167,8 @@ class Recorder(ap_console.Client):
             self.pending_size = 0
         elif cmd == 'Connected' and self.pending_public is not None:
             pending, self.pending_public = self.pending_public, None
-            for event in pending:
-                self.packet(event)
+            for event, at in pending:
+                self.packet(event, observed_at=at)
             if self.pending_size > HANDSHAKE_EVENT_LIMIT:
                 self.note('Beim Verbindungsaufbau konnten nicht alle öffentlichen Meldungen aufgezeichnet werden.')
             keys = [f'_read_hints_{self.team}_{slot}' for slot in sorted(self.players)]

@@ -9,6 +9,12 @@ from hub.integrations.console_commands import COMMANDS
 _TEXT_CLIENT_PRESENCE = re.compile(
     r"(?: has joined\.| has stopped viewing the game\.) Client\(\d+\.\d+\.\d+\), \['TextOnly'\]\.$"
 )
+_COVERAGE_NOTICE = {
+    'Itemaufzeichnung gestartet. Frühere Sendungen sind möglicherweise unvollständig.': 'Itemaufzeichnung gestartet',
+    'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.': 'Itemaufzeichnung unterbrochen · mögliche Lücke',
+    'Itemaufzeichnung fortgesetzt. Eine mögliche Lücke ist nicht vollständig rekonstruierbar.': 'Itemaufzeichnung fortgesetzt · mögliche Lücke',
+    'Textverbindung wiederhergestellt. Empfangsliste und Checks werden synchronisiert. Belegte Empfänge werden ergänzt; ein vollständiger Verlauf lässt sich daraus nicht rekonstruieren.': 'Textverbindung wiederhergestellt',
+}
 
 def migrate():
     with db.transaction() as conn:
@@ -61,13 +67,13 @@ def connection(path):
         conn.close()
 
 
-def record(path, build_id, user_id, kind, payload, key=None, hosted_id=None, *, transaction=None):
+def record(path, build_id, user_id, kind, payload, key=None, hosted_id=None, *, transaction=None, observed_at=None):
     if transaction is None:
         with connection(path) as conn:
-            return record(path,build_id,user_id,kind,payload,key,hosted_id,transaction=conn)
+            return record(path,build_id,user_id,kind,payload,key,hosted_id,transaction=conn,observed_at=observed_at)
     # Pagination bounds HTTP responses, not the persistent event history.
     return transaction.execute("INSERT OR IGNORE INTO console_events(build_id,user_id,kind,payload,observed_at,event_key,hosted_id) VALUES (?,?,?,?,?,?,?)",
-                               (build_id,user_id,kind,db.dumps(payload),time.time(),key,hosted_id)).rowcount
+                               (build_id,user_id,kind,db.dumps(payload),time.time() if observed_at is None else observed_at,key,hosted_id)).rowcount
 
 
 def record_goal(path, build_id, hosted_id, slot, *, transaction=None):
@@ -190,6 +196,9 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         text=display_payload(payload,packages)
         entry = dict(id=row["id"], kind=row["kind"], at=row["observed_at"], text=text,
                      visibility="team" if row["user_id"] is None else "personal")
+        summary = _COVERAGE_NOTICE.get(payload.get('text')) if payload.get('origin') == 'hub' else None
+        if summary:
+            entry['summary'] = i18n.t(summary)
         if payload.get('connection_role') == 'reader':
             entry['connection_role'] = 'reader'
             entry['server_text'] = text
@@ -212,7 +221,15 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         if payload.get("type") == "item":
             entry['flags'] = payload.get('flags')
             entry['source'] = payload.get('source', 'live')
+            entry['found_at'] = None  # AP ItemSend and ReceivedItems carry no check timestamp.
+            if entry['source'] == 'received_items':
+                entry['synchronized_at'] = row['observed_at']
+                if payload.get('sync_batch'):
+                    entry['sync_batch'] = payload['sync_batch']
+                    entry['sync_count'] = payload['sync_count']
             entry['receipt_index'] = payload.get('receipt_index')
+            if payload.get('receipt_observed_at'):
+                entry['receipt_observed_at'] = payload['receipt_observed_at']
             entry['for_me'],entry['from_me']=payload['recipient'] in own,payload['sender'] in own
             entry["delivery"] = dict(item_id=payload["item_id"], item=named(packages,payload["recipient_game"],"items",payload["item_id"]),
                 sender=dict(name=payload["sender"],game=payload["sender_game"]),

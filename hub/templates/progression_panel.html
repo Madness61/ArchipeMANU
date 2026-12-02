@@ -1,11 +1,9 @@
 {% if progression_enabled|default(false) %}
 <link rel="stylesheet" href="{{ url_for('static',filename='progression.css') }}">
 <dialog id="progression-panel" class="progression-panel" aria-labelledby="progression-title" data-base="{{ url_for('progression.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-revealed="{{ '1' if build.id in session.get('progression_spoilers', []) else '0' }}" {% if progression_standalone %}data-standalone="1"{% endif %}>
-  <div class="row spread"><div><p class="eyebrow">{{ _("Hilfe für eure Runde") }}</p><h2 id="progression-title">{{ _("Item-Finder & Progression") }}</h2><span class="chip" id="progression-support"></span></div><button type="button" id="progression-close">{{ _("Schließen") }}</button></div>
-  <p class="small muted">{{ _("Fundorte enthalten Spoiler für den gesamten Seed. Check-Status und Itemempfang werden getrennt angezeigt, jeweils mit dem zuletzt bekannten Stand.") }}</p>
-  <p class="small muted">{{ _("Die Suche zeigt verifizierte adressierte Platzierungen echter Spielerslots. Events, Startinventar und Gruppenslots sind darin nicht enthalten.") }}</p>
+  <div class="row spread"><h2 id="progression-title">{{ _("Item-Finder & Progression") }}</h2><button type="button" id="progression-close">{{ _("Schließen") }}</button></div>
   <p id="progression-error" class="err" role="alert" hidden></p>
-  <div id="progression-consent"><button class="primary" id="progression-reveal" type="button">{{ _("Fundort-Spoiler bewusst freigeben") }}</button></div>
+  <div id="progression-consent"><p class="small muted">{{ _("Fundorte enthalten Spoiler für den gesamten Seed.") }}</p><button class="primary" id="progression-reveal" type="button">{{ _("Fundort-Spoiler bewusst freigeben") }}</button></div>
   <div id="progression-content" hidden>
     <nav class="row" aria-label="{{ _("Progression-Bereiche") }}"><button type="button" data-progression-tab="finder">{{ _("Item-Finder") }}</button><button type="button" data-progression-tab="next">{{ _("Meine nächsten Möglichkeiten") }}</button><button type="button" data-progression-tab="goal">{{ _("Spielziel") }}</button><button type="button" id="progression-hide" class="small">{{ _("Spoiler wieder sperren") }}</button></nav>
     <section data-progression-section="finder">
@@ -20,16 +18,36 @@
       <div class="row"><button type="button" id="progression-previous">{{ _("Zurück") }}</button><span id="progression-page" class="small"></span><button type="button" id="progression-next">{{ _("Weiter") }}</button></div>
     </section>
     <section data-progression-section="next" hidden>
-      <h3>{{ _("Was bringt mich weiter?") }}</h3>
-      {% if own %}<form id="progression-analyze" class="row"><label>{{ _("Dein Slot") }}<select name="slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select></label><button class="primary">{{ _("Möglichkeiten berechnen") }}</button><button type="button" id="progression-refresh">{{ _("Aktualisieren") }}</button></form>
+      {% if own %}
+      <form id="progression-analyze" class="progression-analysis-head">
+        <div>
+          {% if own|length == 1 %}
+            <input type="hidden" name="slot" value="{{ own[0].slot }}">
+            <p class="progression-own-player" data-player-name="{{ own[0].slot }}">{{ own[0].slot }} · {{ own[0].game_name }}</p>
+          {% else %}
+            <label>{{ _("Dein Slot") }}<select name="slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select></label>
+          {% endif %}
+          <p id="progression-observed" class="small muted"></p>
+        </div>
+        <button class="primary" id="progression-refresh">{{ _("Möglichkeiten berechnen") }}</button>
+      </form>
       {% else %}<p>{{ _("Für eine persönliche Analyse brauchst du einen eigenen Spielslot.") }}</p>{% endif %}
-      {% if own %}<details><summary>{{ _("Optional: bestimmter Check oder Bereich") }}</summary><label>{{ _("Optional: bestimmter Check oder Bereich") }}<select id="progression-target" form="progression-analyze"><option value="">{{ _("Allgemeine Hilfe") }}</option></select></label></details>{% endif %}
-      <p id="progression-analysis-state" role="status"></p><p id="progression-observed" class="small muted"></p>
-      <p class="small muted">{{ _("Die Hilfe wertet die Spielregeln mit deinem gemeldeten Inventar aus. Sie liest keine lokalen Spielstände oder Story-Ereignisse. Erreichbar bedeutet in der APWorld-Logik möglich.") }}</p>
-      <p class="small muted">{{ _("Sortiert nach zusätzlichen Checks, dann neuen Bereichen und Itemname. Viele Checks bedeuten nicht automatisch, dass ein Item für das Spielziel notwendig ist.") }}</p>
+      <p id="progression-analysis-state" class="small" role="status" hidden></p>
+      <details id="progression-reachable-details" hidden><summary id="progression-reachable-count"></summary><ul id="progression-reachable"></ul></details>
       <div id="progression-helpful"></div>
-      <details id="progression-reachable-details"><summary>{{ _("Aktuell erreichbare Checks") }}</summary><ul id="progression-reachable"></ul></details>
-      <details><summary>{{ _("Theoretische Seed-Reihenfolge") }}</summary><p class="small muted">{{ _("Diese Reihenfolge wurde bei der Generierung berechnet. Sie beschreibt nicht deinen aktuellen Spielstand.") }}</p><div id="progression-spheres"></div></details>
+      <details id="progression-analysis-details" {% if not own %}hidden{% endif %}>
+        <summary>{{ _("Analyse-Details") }}</summary>
+        <p id="progression-support" class="small muted"></p>
+        <p id="progression-coverage" class="small muted progression-coverage"></p>
+        <p id="progression-analysis-reason" class="small muted" hidden></p>
+        {% if own %}<label>{{ _("Optional: bestimmter Check oder Bereich") }}<select id="progression-target" form="progression-analyze" disabled><option value="">{{ _("Allgemeine Hilfe") }}</option></select></label>{% endif %}
+        <details id="progression-sphere-details" hidden><summary>{{ _("Theoretische Seed-Reihenfolge") }}</summary><p class="small muted">{{ _("Diese Reihenfolge wurde bei der Generierung berechnet. Sie beschreibt nicht deinen aktuellen Spielstand.") }}</p><div id="progression-spheres"></div></details>
+        <details class="progression-zero" hidden><summary id="progression-zero-count"></summary><p class="small muted">{{ _("Diese Items können später oder zusammen mit anderen Items wichtig sein.") }}</p><div id="progression-zero-items"></div></details>
+        <details><summary>{{ _("Berechnungsmethode") }}</summary>
+          <p class="small muted">{{ _("Die Hilfe wertet die Spielregeln mit deinem gemeldeten Inventar aus. Sie liest keine lokalen Spielstände oder Story-Ereignisse. Erreichbar bedeutet in der APWorld-Logik möglich.") }}</p>
+          <p class="small muted">{{ _("Sortiert nach zusätzlichen Checks, dann neuen Bereichen und Itemname. Viele Checks bedeuten nicht automatisch, dass ein Item für das Spielziel notwendig ist.") }}</p>
+        </details>
+      </details>
     </section>
     <section data-progression-section="goal" hidden><h3>{{ _("Spielziel") }}</h3><p id="progression-goal-name"></p>{% if own %}<form id="progression-goal-analyze" class="row"><label>{{ _("Dein Slot") }}<select name="slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select></label><button class="primary">{{ _("Spielziel ausdrücklich prüfen") }}</button></form>{% endif %}<p id="progression-goal-status">{{ _('Zielstatus unbekannt') }}</p><div id="progression-goals"></div><p id="progression-goal-observed" class="small muted"></p><p class="small muted">{{ _("Erreicht bedeutet vom Server bestätigt. Die theoretische Erreichbarkeit wird nur auf Wunsch anhand der APWorld-Regeln geprüft und bestätigt keinen Spielabschluss.") }}</p></section>
   </div>

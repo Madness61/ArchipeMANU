@@ -1,2 +1,32 @@
 .progression-panel{width:min(1100px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:clamp(14px,3vw,28px);box-sizing:border-box}.progression-panel::backdrop{background:color-mix(in srgb,var(--bg) 75%,transparent)}.progression-panel h2{margin:0}.progression-panel nav{padding:16px 0;border-block:1px solid var(--line);margin:20px 0}.progression-panel nav [aria-current]{border-color:var(--accent);color:var(--accent)}.progression-panel label{min-width:0}.progression-panel input,.progression-panel select{max-width:100%}.progression-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr));gap:12px;margin-block:16px}.progression-item{border:1px solid var(--line);border-radius:12px;padding:16px;overflow-wrap:anywhere}.progression-item h4{margin:0 0 12px}.progression-item p{margin:6px 0}.progression-item [data-player-name]{border-left:3px solid var(--player);padding-left:8px}.progression-panel section[hidden]{display:none}.progression-panel details{margin-block:14px}.progression-panel ul{padding-left:22px}.progression-panel .row{align-items:end}.progression-panel .progression-recommendation{margin-block:12px}.progression-panel .progression-placement{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}@media(max-width:600px){.progression-panel .row>label{flex-basis:100%}.progression-panel nav{gap:6px}.progression-panel nav button{flex:1 1 auto}.progression-panel button{white-space:normal}}
-.progression-panel .progression-synergy{font-weight:700;color:var(--accent-hover)}.progression-panel .progression-coverage{font-weight:650}.progression-panel .progression-alternatives{margin:0 0 20px;padding:0 12px 12px;border-left:2px solid var(--line)}.progression-panel .progression-more{border:1px solid var(--line);border-radius:12px;padding:14px}.progression-panel .progression-effect-group{min-width:0}
+.progression-panel nav{padding:8px 0;margin:10px 0 14px;gap:6px}
+.progression-panel nav button{padding:6px 10px;font-size:.85rem}
+.progression-panel[data-view=next]{width:min(760px,calc(100vw - 24px))}
+.progression-analysis-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
+.progression-analysis-head p{margin:0}
+.progression-analysis-head select{width:100%}
+.progression-own-player{color:var(--player,var(--text));font-weight:700;overflow-wrap:anywhere}
+#progression-observed{margin-top:3px}
+#progression-reachable-details{border-block:1px solid var(--line)}
+#progression-reachable-count{font-weight:750;padding:8px 0}
+#progression-reachable{margin-top:0}
+.progression-recommendations h3{margin:0 0 4px;font-size:1rem}
+.progression-panel .progression-recommendation{margin:0;border-bottom:1px solid var(--line)}
+.progression-recommendation>summary{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;list-style:none;padding:7px 19px 7px 0;position:relative;font-size:.8rem;font-weight:400;line-height:1.3;overflow-wrap:anywhere}
+.progression-recommendation>summary::-webkit-details-marker{display:none}
+.progression-recommendation>summary::after{content:'';position:absolute;inset:12px 4px auto auto;width:6px;height:6px;border:solid var(--muted);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.progression-recommendation[open]>summary::after{transform:rotate(225deg)}
+.progression-recommendation-title{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.95rem}
+.progression-gain{color:var(--ok);font-weight:700;white-space:nowrap}
+.progression-finder{color:var(--player,var(--text))}
+.progression-location{color:var(--muted)}
+.progression-recommendation-body{padding:2px 0 8px 12px;border-inline-start:1px solid var(--line);font-size:.8rem;overflow-wrap:anywhere}
+.progression-recommendation-body ul{margin:2px 0 8px}
+.progression-copy-list{list-style:none;padding:0!important}
+.progression-copy-list li+li{margin-top:6px}
+.progression-copy-list span{display:block}
+.progression-panel summary{cursor:pointer}
+.progression-panel .progression-more{margin-block:8px}
+#progression-analysis-details{margin-block:14px 0;color:var(--muted);font-size:.85rem}
+#progression-analysis-details summary:hover{color:var(--text)}
+#progression-analysis-details label{max-width:100%}
