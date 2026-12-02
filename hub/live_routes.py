@@ -1,4 +1,6 @@
 """Lobby-authorized dashboard and cached JSON views."""
+import math
+
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
 from . import db, i18n, live_api, live_store, mvp
@@ -47,15 +49,18 @@ def dashboard(sid, build_id):
     if linked:
         collector()
     from .services import round_recap
+    metadata = db.loads(build['snapshot'])
     return render_template("live_dashboard.html", room=room, build=build, linked=linked,
                            recap=round_recap.presentation(build),
-                           race=bool(db.loads(build["snapshot"]).get("race")),
+                           race=bool(metadata.get('race')), slots=metadata.get('slots', []),
                            manager=mvp._manager(room))
 
 
 @bp.route("/sessions/<int:sid>/builds/<int:build_id>/live/data")
 def data(sid, build_id):
     room, build = access(sid, build_id)
+    if request.args.get('detail') == 'items':
+        return item_details(build)
     linked = live_store.current(build_id)
     if request.args.get("summary") == "1":
         if linked:
@@ -79,28 +84,74 @@ def data(sid, build_id):
         conn.execute('BEGIN')
         linked = live_store.current(build_id)
         extra = recap_payload(room, build) if request.args.get('recap') == '1' else dict(player_colors=identities(build_id))
-        response = jsonify(**live_store.presentation(linked, build, request.args.get("window", "6h")), **extra)
+        response = jsonify(tracker_payload(linked, build) | extra)
     response.headers["Cache-Control"] = "no-store"
     return response
+
+
+def tracker_payload(linked, build):
+    statistics = request.args.get('statistics') == '1'
+    default = 'all' if statistics else '6h'
+    window = request.args.get('window', default)
+    return live_store.presentation(linked, build, window if window in ('all', '1h', '6h', '24h') else default,
+                                   statistics=statistics,
+                                   history_cursor=request.args.get('history_version'))
 
 
 def recap_payload(room, build):
     from .services import deathlinks, round_recap
     from .services.console_journal import identities
-    deaths = deathlinks.presentation(build)
     version = round_recap.revision(build)
+    if request.args.get('statistics') == '1':
+        result = dict(recap_version=version)
+        if request.args.get('recap_version') == version and request.method != 'POST':
+            return result
+        recap = round_recap.presentation(build, version=version)
+        result.update(
+            stat_colors=recap['colors'], overview=recap['summary'],
+            exchange=recap['exchange'], race=recap['race'], mixed_runs=bool(recap.get('history_notice')),
+            duo=next((record for record in recap['records'] if record['key'] == 'duo'), None),
+            deathlinks=deathlinks.presentation(build, visual=True) if not recap.get('history_notice') else None,
+            recap_html=render_template('round_recap.html', room=room, build=build, recap=recap, in_statistics=True),
+        )
+        return result
+    recap = round_recap.presentation(build, version=version)
+    deaths = deathlinks.unavailable('mixed_runs') if recap['history_notice'] else deathlinks.presentation(build)
     result = dict(deathlinks=deaths, recap_version=version, player_colors=identities(build['id']))
     if request.args.get('recap_version') != version or request.method == 'POST':
-        result['recap_html'] = render_template('round_recap.html', room=room, build=build,
-            recap=round_recap.presentation(build, deaths))
+        result['recap_html'] = render_template('round_recap.html', room=room, build=build, recap=recap)
     return result
+
+
+def item_details(build):
+    from .services import round_exchange, round_recap
+    recap = round_recap.presentation(build)
+    if recap['race'] or recap.get('history_notice'):
+        abort(403)
+    response = jsonify(round_exchange.details(
+        build, recap['deliveries'], request.args.get('finder'), request.args.get('recipient'),
+        request.args.get('class', 'all'), max(0, request.args.get('offset', 0, type=int))))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @bp.get('/sessions/<int:sid>/builds/<int:build_id>/live/deathlinks')
 def deathlink_data(sid, build_id):
-    from .services import deathlinks
+    from .services import deathlinks, round_recap
     _, build = access(sid, build_id)
-    response = jsonify(deathlinks.presentation(build))
+    recap = round_recap.presentation(build)
+    if request.args.get('activity') == '1':
+        if recap['race'] or recap.get('history_notice'):
+            abort(403)
+        start, end = (request.args.get(field, type=float) for field in ('start', 'end'))
+        if any(stamp is not None and not math.isfinite(stamp) for stamp in (start, end)):
+            abort(400)
+        response = jsonify(deathlinks.event_page(build, slot=request.args.get('slot'), start=start, end=end,
+                                                before=request.args.get('before', type=int)))
+    elif recap.get('history_notice'):
+        response = jsonify(deathlinks.unavailable('mixed_runs'))
+    else:
+        response = jsonify(deathlinks.presentation(build))
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -135,7 +186,7 @@ def refresh(sid, build_id):
     with db.get() as conn:
         conn.execute('BEGIN')
         linked = live_store.current(build_id)
-        payload = live_store.presentation(linked, build, request.args.get("window", "6h")) if linked else {'state': 'not_linked', 'completed': bool(build['completed_at'])}
-        response = jsonify(**payload, **recap_payload(room, build))
+        payload = tracker_payload(linked, build) if linked else {'state': 'not_linked', 'completed': bool(build['completed_at'])}
+        response = jsonify(payload | recap_payload(room, build))
     response.headers['Cache-Control'] = 'no-store'
     return response

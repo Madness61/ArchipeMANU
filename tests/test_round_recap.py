@@ -2,6 +2,7 @@
 import unittest
 
 import test_mvp as fixtures
+from test_live_dashboard import responses, TRACKER_ID, ROOM_URL
 from hub import db, live_store
 from hub.services import deathlinks, round_recap
 
@@ -50,7 +51,7 @@ class RoundRecapTests(unittest.TestCase):
                            (self.bid, str(index), 'Friend', 'Friend', index + 100, index + 100))
             result = round_recap.presentation(self.build())
         records = {r['key']: r for r in result['records']}
-        self.assertEqual(len(records), 10)
+        self.assertEqual(len(records), 9)
         self.assertEqual(result['sends'], 3)
         self.assertEqual(records['helper']['winners'], [['Host']])
         self.assertEqual(records['helper']['value'], 2)
@@ -63,21 +64,74 @@ class RoundRecapTests(unittest.TestCase):
         self.assertEqual(records['hints']['winners'], [['Host']])
         self.assertEqual(records['first_goal']['winners'], [['Friend'], ['Host']])
         self.assertEqual(records['deathlinks']['value'], 2)
-        self.assertIsNone(records['check_gain']['value'])
+        self.assertNotIn('check_gain', records)
 
-    def test_check_gain_never_bridges_segments_or_unmatched_rooms(self):
+    def test_statistics_merge_observations_and_protect_details(self):
+        self.prepare()
+        url = f'/sessions/1/builds/{self.bid}/live/data'
+        with self.app.app_context():
+            fixture = responses()
+            dynamic = fixture['tracker']
+            dynamic['player_items_received'][0]['items'] += [
+                [501, 2001, 2, 1], [800, 2001, 3, 0], [801, 3888, 2, 4], [802, -9, 2, 1],
+            ]
+            dynamic['player_items_received'][1]['items'] += [[600, 2001, 2, 4]]
+            lid = live_store.attach(self.bid, ROOM_URL, 1)
+            db.execute("UPDATE hosted_rooms SET host='archipelago.gg',room_url=? WHERE id=?", (ROOM_URL, self.hid))
+            db.execute("UPDATE live_rooms SET tracker_id=?,last_success=150,room_json=? WHERE id=?",
+                       (TRACKER_ID, db.dumps(fixture['room_status']), lid))
+            db.execute("INSERT INTO live_api_cache(endpoint,identifier,payload,fetched_at) VALUES ('tracker',?,?,150)",
+                       (TRACKER_ID, db.dumps(dynamic)))
+            db.execute("INSERT INTO live_api_cache(endpoint,identifier,payload,fetched_at) VALUES ('static_tracker',?,?,150)",
+                       (TRACKER_ID, db.dumps(fixture['static_tracker'])))
+            self.event(dict(type='item', sender='Friend', recipient='Host', item_id=501, location_id=2001,
+                            flags=1), at=110, kind='items')
+            self.event(dict(type='item', sender='Host', recipient='Friend', item_id=303, location_id=12,
+                            flags=None), at=120, kind='items')
+            self.event(dict(type='item', sender='Host', recipient='Friend', item_id=999, location_id=14,
+                            flags=0), at=130, user=2, kind='items')
+        payload = self.client.get(url + '?recap=1&statistics=1').json
+        exchange = payload['exchange']
+        self.assertEqual((exchange['foreign'], exchange['attributed'], exchange['progression']), (3, 4, 1))
+        self.assertEqual(payload['duo']['value'], 3)
+        self.assertFalse(exchange['partial'])
+        self.assertNotIn('deliveries', payload)
+        details = url + '?detail=items&finder=Host&recipient=Friend'
+        rows = self.friend.get(details).json['rows']
+        self.assertEqual({row['kind'] for row in rows}, {'unknown', 'useful'})
+        self.assertEqual({row['name'] for row in rows}, {'Item #303', 'Item #502'})
+        same = self.client.get(url + '?recap=1&statistics=1&recap_version=' + payload['recap_version']).json
+        self.assertNotIn('exchange', same)
+        with self.app.app_context():
+            db.execute("UPDATE hosted_rooms SET host='localhost' WHERE id=?", (self.hid,))
+        manual = self.client.get(url + '?recap=1&statistics=1').json
+        self.assertTrue(manual['manual_endpoint'])
+        self.assertFalse(manual['mixed_runs'])
+        self.assertEqual((manual['exchange']['foreign'], manual['exchange']['attributed']), (2, 2))
+        self.assertEqual(manual['tracker_slots'], {})
+        self.assertEqual(manual['history'], [])
+        with self.app.app_context():
+            db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(dict(slots=self.slots, race=True)), self.bid))
+        race = self.client.get(url + '?recap=1&statistics=1').json
+        self.assertIsNone(race['exchange'])
+        self.assertIsNone(race['deathlinks']['total'])
+        self.assertEqual(self.friend.get(details).status_code, 403)
+        self.assertEqual(self.friend.get(url.replace('/data', '/deathlinks?activity=1')).status_code, 403)
+
+    def test_record_suppression_keeps_history_across_tracker_segments(self):
         self.prepare()
         with self.app.app_context():
-            lid = db.execute("INSERT INTO live_rooms(build_id,room_id,created_at,room_json) VALUES (?,'test',1,?)",
-                             (self.bid, db.dumps({'players': [['Host', 'Test World'], ['Friend', 'Test World']]})))
+            lid = live_store.attach(self.bid, ROOM_URL, 1)
+            db.execute("UPDATE hosted_rooms SET host='archipelago.gg',room_url=? WHERE id=?", (ROOM_URL, self.hid))
+            db.execute("UPDATE live_rooms SET room_json=? WHERE id=?",
+                       (db.dumps({'players': [['Host', 'Test World'], ['Friend', 'Test World']]}), lid))
             for stamp, segment, counts in [(1, 1, (1, 5)), (2, 1, (5, 7))]:
                 players = [dict(name=name, checks=count) for name, count in zip(('Host', 'Friend'), counts)]
                 db.execute('INSERT INTO live_snapshots(live_id,observed_at,source_at,segment,payload) VALUES (?,?,?,?,?)',
                            (lid, stamp, stamp, segment, db.dumps({'players': players})))
             result = round_recap.presentation(self.build())
-            gain = next(row for row in result['records'] if row['key'] == 'check_gain')
-            self.assertEqual(gain['value'], 4)
-            self.assertEqual(gain['winners'], [['Host']])
+            self.assertFalse(result['history_notice'])
+            self.assertNotIn('check_gain', {row['key'] for row in result['records']})
             for stamp, counts in [(3, (100, 100)), (4, (100, 101))]:
                 players = [dict(name=name, checks=count) for name, count in zip(('Host', 'Friend'), counts)]
                 db.execute('INSERT INTO live_snapshots(live_id,observed_at,source_at,segment,payload) VALUES (?,?,?,?,?)',
@@ -87,7 +141,7 @@ class RoundRecapTests(unittest.TestCase):
             self.assertEqual(reset['records'], [])
             self.assertEqual(len(db.query('SELECT id FROM live_snapshots')), 4)
             db.execute("UPDATE live_rooms SET room_json='{}' WHERE id=?", (lid,))
-            self.assertIsNone(next(row for row in round_recap.presentation(self.build())['records'] if row['key'] == 'check_gain')['value'])
+            self.assertFalse(round_recap.presentation(self.build())['history_notice'])
 
     def test_zero_deathlinks_remain_observation_counts_and_race_hides_records(self):
         self.prepare()
@@ -167,7 +221,7 @@ class RoundRecapTests(unittest.TestCase):
         self.assertNotEqual(changed['recap_version'], version)
         self.assertEqual(changed['deathlinks']['total'], 1)
         self.assertIn('data-record="deathlinks"', changed['recap_html'])
-        self.assertIn('#live-deathlinks', changed['recap_html'])
+        self.assertIn('#live-deathlink-ranking', changed['recap_html'])
 
     def test_changed_room_link_on_same_custom_address_does_not_merge_records(self):
         self.prepare()

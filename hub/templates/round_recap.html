@@ -1,36 +1,87 @@
 {% from "ui.html" import icon with context %}
+{% set round_id = room.id if room is defined else s.id %}
+{% set round_name = room.name if room is defined else s.name %}
+{% set record_links = {
+    'deathlinks': ('skull', 'live-deathlink-ranking'),
+    'helper': ('connection', 'live-item-classes'),
+    'progression': ('chart', 'live-item-classes'),
+    'traps': ('trap', 'live-item-classes'),
+    'trap_magnet': ('trap', 'live-trap-matrix'),
+    'magnet': ('download', 'live-item-matrix'),
+    'duo': ('users', 'live-item-matrix'),
+    'hints': ('search', 'live-record-hints'),
+    'first_goal': ('flag', 'live-goal-events')
+} %}
 <section class="panel round-recap" id="round-recap" data-completed="{{ '1' if build.completed_at else '0' }}">
-  <p class="eyebrow">{{ _('Euer gemeinsames Abenteuer') }}</p>
-  {% if build.completed_at %}<div class="row spread"><h2 class="recap-title">{{ room.name if room is defined else s.name }}</h2><button type="button" class="small" data-recap-export>{{ _('Als PNG speichern') }}</button></div><p class="small muted">{{ _('Rundenrückblick') }} · {{ _('Seed #') }}{{ build.id }}</p>
-  {% else %}<h2>{{ _('Rundenrekorde') }}</h2>{% endif %}
-  {% if not build.completed_at %}<p class="small muted">{{ _('Vorläufige Rekorde · werden automatisch aktualisiert.') }}</p>{% endif %}
-  {% if recap.history_notice %}<p class="status-note warn" data-recap-history-notice>{{ _('Mehrere Räume oder Tracker-Abschnitte aufgezeichnet. Rundenrekorde bleiben ausgeblendet, damit verschiedene Durchläufe nicht vermischt werden. Die gespeicherte Historie bleibt erhalten.') }}</p>{% endif %}
-  <p><a class="small" href="{{ url_for('live.dashboard',sid=room.id if room is defined else s.id,build_id=build.id,_anchor='live-deathlinks') }}">{{ _('DeathLink-Rangliste & Verlauf') }}</a></p>
+  <div class="recap-heading">
+    <div>
+      {% if build.completed_at and not in_statistics %}<h2 class="recap-title">{{ round_name }}</h2>
+      {% else %}<h2>{{ _('Rundenrekorde') }}</h2>{% endif %}
+      <p class="small muted recap-state">{{ _('Rundenrückblick') if build.completed_at else _('Vorläufige Rekorde') }} · {{ _('Seed #') }}{{ build.id }}</p>
+    </div>
+    {% if build.completed_at %}<button type="button" class="small" data-recap-export data-round-name="{{ round_name }}">{{ icon('download') }} {{ _('Als PNG speichern') }}</button>{% endif %}
+  </div>
+  {% if recap.history_notice %}<p class="status-note warn" data-recap-history-notice>{{ _('Mehrere Aufzeichnungskontexte erkannt. Gemeinsame Austausch- und DeathLink-Zahlen sowie Rundenrekorde sind für diese Aufzeichnung nicht verfügbar.') }}</p>{% endif %}
 
   {% if build.completed_at %}
-  <ul class="round-participants recap-participants small">
-    {% for player in recap.players %}<li><span><strong class="recap-player" data-player-name="{{ player.name }}">{{ player.name }}</strong> · {{ player.game }}</span><span>{{ _('Ziel erreicht') if player.goal is sameas true else _('Ziel offen') if player.goal is sameas false else _('Zielstatus unbekannt') }}</span></li>{% endfor %}
-  </ul>
-  <div class="recap-metrics">
-    <article data-recap-metric><span class="recap-metric-label">{{ icon('activity') }} {{ _('Gesamtfortschritt') }}</span><strong class="recap-metric-value">{{ recap.summary.progress|localnumber ~ ' %' if recap.summary.progress is not none else '—' }}</strong><small>{{ recap.summary.checks if recap.summary.checks is not none else '—' }} / {{ recap.summary.total if recap.summary.total is not none else '—' }} {{ _('Checks') }}</small></article>
-    <article data-recap-metric><span class="recap-metric-label">{{ icon('check') }} {{ _('Bestätigte Spielziele') }}</span><strong class="recap-metric-value">{{ recap.summary.goals }} / {{ recap.players|length }}</strong><small>{{ _('Unbekannt') }}: {{ recap.players|length - recap.summary.known_goals }}</small></article>
-    {% if not recap.race %}<article data-recap-metric><span class="recap-metric-label">{{ icon('connection') }} {{ _('Beobachtete Item-Sendungen') }}</span><strong class="recap-metric-value">{{ recap.sends|localnumber if recap.sends is not none else '—' }}</strong></article><article data-recap-metric><span class="recap-metric-label">{{ icon('users') }} {{ _('Aufgezeichnete DeathLinks') }}</span><strong class="recap-metric-value">{{ recap.deaths|localnumber if recap.deaths is not none else '—' }}</strong></article>{% endif %}
+  <div class="recap-export-data" {% if in_statistics %}hidden{% endif %}>
+    <ul class="round-participants recap-participants small">
+      {% for player in recap.players %}
+      <li><span><strong class="recap-player" style="--player:{{ recap.colors[player.name] }}">{{ player.name }}</strong> · {{ player.game }}</span><span>{{ _('Ziel erreicht') if player.goal is sameas true else _('Ziel offen') if player.goal is sameas false else _('Zielstatus unbekannt') }}</span></li>
+      {% endfor %}
+    </ul>
+    <div class="recap-metrics">
+      <article data-recap-metric><span class="recap-metric-label">{{ icon('check') }} {{ _('Checks erledigt') }}</span><strong class="recap-metric-value">{{ recap.summary.progress|localnumber ~ ' %' if recap.summary.progress is not none else '—' }}</strong><small>{{ recap.summary.checks|localnumber if recap.summary.checks is not none else '—' }} / {{ recap.summary.total|localnumber if recap.summary.total is not none else '—' }} {{ _('Checks') }}</small></article>
+      <article data-recap-metric><span class="recap-metric-label">{{ icon('flag') }} {{ _('Spielziele erreicht') }}</span><strong class="recap-metric-value">{{ recap.summary.goals|localnumber ~ ' / ' ~ recap.summary.known_goals|localnumber if recap.summary.known_goals else '—' }}</strong><small>{{ _('{v0} Zielstatus unbekannt', v0=(recap.players|length - recap.summary.known_goals)|localnumber) if recap.summary.known_goals < recap.players|length else '' }}</small></article>
+      {% if not recap.race %}
+      <article data-recap-metric><span class="recap-metric-label">{{ icon('connection') }} {{ _('Item-Sendungen an andere') }}</span><strong class="recap-metric-value">{{ recap.sends|localnumber if recap.sends is not none else '—' }}</strong>{% if recap.exchange and recap.exchange.partial %}<small>{{ _('Teilaufzeichnung') }}</small>{% endif %}</article>
+      <article data-recap-metric><span class="recap-metric-label">{{ icon('activity') }} {{ _('Aufgezeichnete DeathLinks') }}</span><strong class="recap-metric-value">{{ recap.deaths|localnumber if recap.deaths is not none else '—' }}</strong></article>
+      {% endif %}
+    </div>
+    {% if recap.summary.updated_at %}<p class="small muted">{{ _('Älterer Stand') if recap.summary.stale else _('Datenstand') }} · {{ recap.summary.updated_at|localdate }}</p>{% endif %}
   </div>
-  {% if recap.summary.updated_at %}<p class="small muted">{{ _('Älterer Stand') if recap.summary.stale else _('Datenstand') }}: {{ recap.summary.updated_at|localdate }}</p>{% endif %}
   {% endif %}
-  {% if recap.race %}<p class="small muted">{{ _('Im Race-Modus bleiben Item- und DeathLink-Rekorde ausgeblendet.') }}</p>{% else %}
-  <div class="recap-records">
-    {% for record in recap.records if record.winners %}<article class="recap-record" data-record="{{ record.key }}"><a class="recap-record-link" href="{{ url_for('live.dashboard',sid=room.id if room is defined else s.id,build_id=build.id,_anchor='live-deathlinks' if record.key == 'deathlinks' else 'live-comparisons' if record.key == 'check_gain' else 'live-history' if record.key == 'first_goal' else 'live-interactions') }}"><h3>{{ _(record.title) }}</h3>
-      <strong>{% for winners in record.winners %}{% for name in winners %}<span class="recap-player" data-player-name="{{ name }}">{{ name }}</span>{{ ' & ' if not loop.last else '' }}{% endfor %}{{ ' · ' if not loop.last else '' }}{% endfor %}</strong>
-      <p>{% if record.key == 'first_goal' %}{{ record.at|localdate }}{% else %}{{ record.value|localnumber }}{% endif %}{% if record.winners|length > 1 %} · {{ _('Gleichstand') }}{% endif %}</p>
-      <small class="muted">{{ _(record.explanation) }}</small></a>
-    </article>{% endfor %}
-  </div>
-  {% set missing=recap.records|rejectattr('winners')|list %}
-  {% if missing %}<details class="technical-options"><summary>{{ _('Weitere Rundenrekorde') }} ({{ missing|length }})</summary><p class="small muted">{{ _('Noch kein passendes Ereignis zuverlässig aufgezeichnet.') }}</p><ul class="small">{% for record in missing %}<li><strong>{{ _(record.title) }}</strong> · {{ _(record.explanation) }}</li>{% endfor %}</ul></details>{% endif %}
-  {% if recap.highlights %}<details class="technical-options recap-highlights" {% if build.completed_at %}open{% endif %}><summary>{{ _('Besondere aufgezeichnete Ereignisse') }}</summary><ul class="small">{% for event in recap.highlights %}<li>{{ event.at|localdate }} · {{ event.player }} · {{ _('Ziel erreicht') }}</li>{% endfor %}</ul></details>{% endif %}
-  {% endif %}
-  <details class="technical-options recap-methods"><summary>{{ _('Datenquellen und Aufzeichnungslücken') }}</summary>  <p class="small muted">{{ _('Nur gespeicherte Beobachtungen: Lücken und nachträglich bestätigte Items erlauben keine Aussage über vollständige Spielzeiten oder tatsächliche Ereignisreihenfolgen.') }}</p></details>
-  {% if build.completed_at %}<div class="recap-next"><form method="post" action="{{ url_for('session_clone',sid=room.id if room is defined else s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="build_id" value="{{ build.id }}"><button class="primary">{{ _('Neue Runde mit derselben Gruppe') }}</button></form><p class="small muted" data-recap-export-status role="status" hidden></p></div>{% endif %}
-</section>
 
+  {% if recap.race %}<p class="small muted">{{ _('Im Race-Modus bleiben Item- und DeathLink-Rekorde ausgeblendet.') }}</p>
+  {% elif not recap.history_notice %}
+    {% set awarded = recap.records|selectattr('winners')|list %}
+    {% if awarded %}
+    <div class="recap-records">
+      {% for record in awarded %}
+      {% set symbol, target = record_links[record.key] %}
+      <article class="recap-record {{ 'recap-featured' if loop.index <= 4 else '' }}" data-record="{{ record.key }}">
+        <a class="recap-record-link" href="{{ '#' ~ target if in_statistics else url_for('live.dashboard',sid=round_id,build_id=build.id,_anchor=target) }}">
+          <span class="recap-emblem">{{ icon(symbol) }}</span>
+          <h3>{{ _(record.title) }}</h3>
+          <strong>{% for winners in record.winners %}{% for name in winners %}<span class="recap-player" style="--player:{{ recap.colors[name] }}">{{ name }}</span>{{ ' & ' if not loop.last else '' }}{% endfor %}{{ ' · ' if not loop.last else '' }}{% endfor %}</strong>
+          <p>{% if record.key == 'first_goal' %}{{ record.at|localdate }}{% else %}{{ record.value|localnumber }}{% endif %}{% if record.winners|length > 1 %} · {{ _('Gleichstand') }}{% endif %}</p>
+          <small class="muted">{{ _(record.explanation) }}</small>
+        </a>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}<p class="small muted">{{ _('Noch keine Rundenrekorde aufgezeichnet.') }}</p>{% endif %}
+    {% if recap.highlights %}
+    <details class="stat-disclosure recap-highlights" id="live-goal-events" {% if build.completed_at %}open{% endif %}>
+      <summary>{{ _('Aufgezeichnete Spielziele') }}</summary>
+      <ul class="small">{% for event in recap.highlights %}<li>{{ event.at|localdate }} · <span class="recap-player" style="--player:{{ recap.colors[event.player] }}">{{ event.player }}</span></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% if recap.hints and in_statistics %}
+    <details class="stat-disclosure" id="live-record-hints"><summary>{{ _('Aufgezeichnete öffentliche Hinweise') }}</summary>
+      <ul class="small">{% for player, count in recap.hints|dictsort %}<li><span class="recap-player" style="--player:{{ recap.colors[player] }}">{{ player }}</span> · {{ count|localnumber }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  {% endif %}
+  {% if not in_statistics %}
+  <details class="technical-options recap-methods"><summary>{{ _('Datenquellen und Aufzeichnungslücken') }}</summary>
+    <p class="small muted">{{ _('Zahlen basieren auf gespeicherten Beobachtungen. Aufzeichnungslücken können Ereignisse verbergen.') }}</p>
+  </details>
+  {% endif %}
+  {% if build.completed_at %}
+  <div class="recap-next">
+    {% if not in_statistics %}<form method="post" action="{{ url_for('session_clone',sid=round_id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="build_id" value="{{ build.id }}"><button class="primary">{{ _('Neue Runde mit derselben Gruppe') }}</button></form>{% endif %}
+    <p class="small muted" data-recap-export-status role="status" hidden></p>
+  </div>
+  {% endif %}
+</section>

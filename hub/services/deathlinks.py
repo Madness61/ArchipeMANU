@@ -87,7 +87,11 @@ def observe(reader, packet):
                      (reader.build_id, key, source, stamp, cause, slot, time.time()))
 
 
-def presentation(build, now=None):
+def unavailable(state):
+    return dict(state=state, total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
+
+
+def presentation(build, now=None, *, visual=False, summary_only=False):
     now = time.time() if now is None else now
     completed_at = None
     if build['completed_at']:
@@ -98,12 +102,15 @@ def presentation(build, now=None):
         except (ValueError, TypeError):
             pass
     if db.loads(build['snapshot']).get('race'):
-        return dict(state='race', total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
+        return unavailable('race')
     conn = db.get()
     args = (build['id'],)
-    total = conn.execute('SELECT COUNT(*) FROM deathlink_events WHERE build_id=?', args).fetchone()[0]
+    total, first_event, last_event = conn.execute(
+        'SELECT COUNT(*),MIN(observed_at),MAX(observed_at) FROM deathlink_events WHERE build_id=?', args).fetchone()
     ranking = [dict(r) for r in conn.execute('''SELECT slot,COUNT(*) AS count FROM deathlink_events
         WHERE build_id=? AND slot IS NOT NULL GROUP BY slot ORDER BY count DESC,slot''', args)]
+    if summary_only:
+        return dict(total=total, ranking=ranking)
     unresolved = [dict(r) for r in conn.execute('''SELECT source,COUNT(*) AS count FROM deathlink_events
         WHERE build_id=? AND slot IS NULL GROUP BY source ORDER BY count DESC,source''', args)]
     recent = [dict(r) for r in conn.execute('''SELECT source,death_time,cause,slot,observed_at
@@ -126,7 +133,8 @@ def presentation(build, now=None):
     players = [dict(slot=slot['slot'], count=counts.get(slot['slot'], 0), color=colors.get(slot['slot']))
                for slot in db.loads(build['snapshot']).get('slots', [])]
     players.sort(key=lambda row: (-row['count'], row['slot']))
-    stamps = conn.execute('SELECT slot,observed_at FROM deathlink_events WHERE build_id=? AND slot IS NOT NULL ORDER BY observed_at,id', args).fetchall()
+    stamps = conn.execute('''SELECT slot,observed_at FROM deathlink_events
+        WHERE build_id=? AND (slot IS NOT NULL OR ?) ORDER BY observed_at,id''', (*args, visual)).fetchall()
     stride = max(1, math.ceil(len(stamps) / 400))
     running = {row['slot']: 0 for row in players}
     since = periods[0]['started_at'] if periods else None
@@ -134,22 +142,68 @@ def presentation(build, now=None):
              if index % stride == 0 or index == len(stamps) - 1}
     if since is not None:
         times.add(since)
-    if stamps or since is not None:
+    if not visual and (stamps or since is not None):
         times.add(max(now, stamps[-1]['observed_at'] if stamps else since))
+    if visual and until is not None:
+        times.add(until)
     for gap in gaps:
         times.add(gap['start'])
         if gap['end'] is not None:
             times.add(gap['end'])
-    timeline, index = [], 0
+    timeline, index, gap_index, unassigned = [], 0, 0, 0
     for stamp in sorted(times):
         while index < len(stamps) and stamps[index]['observed_at'] <= stamp:
-            if stamps[index]['slot'] in running:
-                running[stamps[index]['slot']] += 1
+            slot = stamps[index]['slot']
+            if slot in running:
+                running[slot] += 1
+            elif slot is None:
+                unassigned += 1
             index += 1
-        timeline.append(dict(at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(), counts=dict(running),
-                             segment=sum(stamp > gap['start'] for gap in gaps)))
+        while gap_index < len(gaps) and stamp > gaps[gap_index]['start']:
+            gap_index += 1
+        covered = not visual or (since is not None and since <= stamp <= (until or stamp)
+            and (gap_index == 0 or (gaps[gap_index - 1]['end'] is not None and stamp >= gaps[gap_index - 1]['end'])))
+        point = dict(at=datetime.fromtimestamp(stamp, timezone.utc).isoformat(), counts=dict(running), segment=gap_index)
+        if visual:
+            point.update(isolated=not covered, unassigned=unassigned)
+        timeline.append(point)
+    extra = {}
+    if visual:
+        activity = []
+        if total:
+            bucket = max(1, math.ceil((last_event - first_event) / 72))
+            activity = [dict(row) for row in conn.execute('''SELECT slot,COUNT(*) AS count,
+                MIN(observed_at) AS start,MAX(observed_at) AS end FROM deathlink_events WHERE build_id=?
+                GROUP BY slot,CASE WHEN ? <= 300 THEN id ELSE CAST((observed_at-?)/? AS INTEGER) END
+                ORDER BY start''', (*args, total, first_event, bucket))]
+        extra = dict(activity=activity, observed_history=event_page(build),
+                     activity_start=min(t for t in (first_event, since) if t is not None) if total or since else None,
+                     activity_end=max(t for t in (last_event, until) if t is not None) if total or until else None,
+                     visual_gaps=gaps)
     return dict(state='completed' if build['completed_at'] else 'recording' if active else 'waiting',
                 total=total, ranking=ranking, unresolved=unresolved, recent=recent,
                 players=players, timeline=timeline, timeline_sampled=stride > 1,
                 since=periods[0]['started_at'] if periods else None,
-                gaps=gaps[-10:], gap_count=len(gaps), invalid_events=sum(p['invalid_events'] for p in periods))
+                gaps=gaps[-10:], gap_count=len(gaps), invalid_events=sum(p['invalid_events'] for p in periods),
+                **extra)
+
+
+def event_page(build, *, slot=None, start=None, end=None, before=None):
+    filters, params = ['build_id=?'], [build['id']]
+    if slot is not None:
+        filters.append('slot=?' if slot else 'slot IS NULL')
+        if slot:
+            params.append(slot)
+    if start is not None:
+        filters.append('observed_at>=?')
+        params.append(start)
+    if end is not None:
+        filters.append('observed_at<=?')
+        params.append(end)
+    if before is not None:
+        filters.append('''(observed_at,id)<(SELECT observed_at,id FROM deathlink_events
+            WHERE build_id=? AND id=?)''')
+        params.extend((build['id'], before))
+    rows = db.query(f'''SELECT id,source,slot,observed_at,death_time,cause FROM deathlink_events
+        WHERE {' AND '.join(filters)} ORDER BY observed_at DESC,id DESC LIMIT 16''', params)
+    return dict(rows=[dict(row) for row in rows[:15]], more=len(rows) > 15)

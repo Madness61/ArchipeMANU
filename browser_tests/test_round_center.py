@@ -301,6 +301,12 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         a.goto('/')
         expect(a.locator('[data-round-id="1"]')).to_have_count(1)
         expect(a.locator('#main-navigation>a')).to_have_count(3)
+        # The manual server must record Alice's send for the helper award. A
+        # co-configured WebHost tracker is not proof of a send on this server.
+        server.send(server.clients[0], [dict(cmd='PrintJSON', type='ItemSend', receiving=2,
+            item=[502, 1002, 1, 0], data=[])])
+        a.goto(lobby.split('#')[0] + '#play')
+        expect(a.locator('#console-log')).to_contain_text('Alice → Bob: Potion')
         b.goto(lobby.split('#')[0])
         b.get_by_role('link',name='Mein Spiel, Dateien & Verbindung',exact=True).click()
         expect(b.locator('#round-host-connection')).to_have_count(0)
