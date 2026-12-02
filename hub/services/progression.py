@@ -128,14 +128,16 @@ def prepare(build, slot):
     if not player:
         return None,'identity'
     observed = observations(build,summary['players'],rows).get(player['id'])
-    if not observed or time.time()-observed[1]>300:
+    if not observed:
         return None,'inventory_missing'
     live, at, source = observed
+    if time.time()-at>300:
+        return dict(observed_at=at,inventory_stale=True),'inventory_missing'
     if not live.get('synchronized',True):
-        return None,'inventory_missing'
+        return dict(observed_at=at),'inventory_missing'
     if source == 'webhost':
         if not live.get('received_complete'):
-            return None,'inventory_missing'
+            return dict(observed_at=at),'inventory_missing'
         locations = {r['location_id'] for r in rows if r['finder']==player['id']}
         live['missing'] = sorted(locations-set(live['checked']))
     folder = config.SESSIONS/'_seeds'/str(build['id'])/'players'
@@ -159,7 +161,7 @@ def job(build, slot, user_id, start=False, target=None, mode='items'):
         raise ValueError('analysis_mode')
     data, reason = prepare(build,slot)
     if reason:
-        return dict(state='unsupported',reason=reason)
+        return dict(state='unsupported',reason=reason,**(data or {}))
     data['mode'] = mode
     data['target'] = target
     data['analysis_version'] = ANALYSIS_VERSION

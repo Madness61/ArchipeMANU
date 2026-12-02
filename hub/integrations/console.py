@@ -418,16 +418,16 @@ class Client:
                 frame = self.wire.recv(timeout=0.5)
             except TimeoutError:
                 continue
+            observed_at = self.last_contact = time.time()
             data = json.loads(frame)
-            self.last_contact = time.time()
             if not isinstance(data, list) or len(data) > 5000:
                 raise ValueError("Ungültiges Archipelago-Paket.")
             for packet in data:
                 if not isinstance(packet, dict):
                     raise ValueError("Ungültiges Archipelago-Paket.")
-                self.packet(packet)
+                self.packet(packet, observed_at=observed_at)
 
-    def packet(self, packet):
+    def packet(self, packet, *, observed_at=None):
         cmd = packet.get("cmd")
         if cmd == "RoomInfo":
             if self.state != "authenticating":
@@ -510,10 +510,10 @@ class Client:
             if index == 0:
                 self.received = items
                 self.items_synced = True
-                self.confirm_receipts(items, 0)
+                self.confirm_receipts(items, 0, observed_at)
             elif index == len(self.received):
                 self.received.extend(items)
-                self.confirm_receipts(items, index)
+                self.confirm_receipts(items, index, observed_at)
             else:
                 self.items_synced = False
                 self.wire.send('[{"cmd":"Sync"}]')
@@ -530,7 +530,7 @@ class Client:
                 if self.managed:
                     return
                 item = network_item(packet["item"])
-                self.delivery(item, integer(packet['receiving']), 'live')
+                self.delivery(item, integer(packet['receiving']), 'live', observed_at=observed_at)
             else:
                 if administrative_message(packet) or reader_presence(packet) or (self.managed and self.public_type(packet)):
                     return  # The sole room reader journals public events once.
@@ -593,11 +593,11 @@ class Client:
         except Exception:
             _state_logger.warning('Optional inventory snapshot could not be saved.')
 
-    def delivery(self, item, receiving, source, receipt_index=None, transaction=None):
+    def delivery(self, item, receiving, source, receipt_index=None, transaction=None, *, observed_at=None):
         sender, recipient = self.players.get(item['player']), self.players.get(receiving)
         # Negative locations represent synthetic/start items without a check identity.
         if item['location'] < 0 or not sender or not recipient:
-            return
+            return 0
         payload = dict(type='item',item_id=item['item'],location_id=item['location'],
                        sender=sender['name'],sender_game=sender['game'],recipient=recipient['name'],
                        recipient_game=recipient['game'],source=source,receipt_index=receipt_index,flags=item.get('flags'))
@@ -605,26 +605,42 @@ class Client:
         def insert(conn):
             # Older journals used flags in their hashes. Flags classify an item;
             # they aren't another delivery. Keep those rows and recognize them.
-            existing=conn.execute('''SELECT 1 FROM console_events WHERE build_id=? AND hosted_id=? AND kind='items'
+            existing=conn.execute('''SELECT id, json_extract(payload,'$.receipt_index') AS receipt_index
+                FROM console_events WHERE build_id=? AND hosted_id=? AND kind='items'
                 AND json_extract(payload,'$.sender')=? AND json_extract(payload,'$.recipient')=?
                 AND json_extract(payload,'$.location_id')=? AND json_extract(payload,'$.item_id')=?''',
                 (self.build_id,self.endpoint['id'],payload['sender'],payload['recipient'],item['location'],item['item'])).fetchone()
-            if not existing:
-                record(self.path,self.build_id,None,'items',payload,identity,self.endpoint['id'],transaction=conn)
+            if existing:
+                if receipt_index is not None and existing['receipt_index'] is None:
+                    conn.execute("""UPDATE console_events
+                        SET payload=json_set(payload,'$.receipt_index',?,'$.receipt_observed_at',?) WHERE id=?""",
+                                 (receipt_index, observed_at, existing['id']))
+                return 0
+            return record(self.path,self.build_id,None,'items',payload,identity,self.endpoint['id'],
+                          transaction=conn,observed_at=observed_at)
         if transaction is not None:
-            insert(transaction)
-        else:
-            with connection(self.path) as conn:
-                conn.execute('BEGIN IMMEDIATE')
-                insert(conn)
-
-    def confirm_receipts(self, items, index):
-        if self.managed:
-            return
+            return insert(transaction)
         with connection(self.path) as conn:
             conn.execute('BEGIN IMMEDIATE')
+            return insert(conn)
+
+    def confirm_receipts(self, items, index, observed_at=None):
+        if self.managed or not items:
+            return
+        if observed_at is None:
+            observed_at = time.time()
+        with connection(self.path) as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            boundary = conn.execute('SELECT COALESCE(MAX(id),0) FROM console_events').fetchone()[0]
+            added = 0
             for offset,item in enumerate(items):
-                self.delivery(item,self.slot,'received_items',index+offset,transaction=conn)
+                added += self.delivery(item,self.slot,'received_items',index+offset,transaction=conn,
+                                       observed_at=observed_at)
+            # Only rows inserted by this receipt packet belong to its batch.
+            if added >= 5:
+                conn.execute("""UPDATE console_events
+                    SET payload=json_set(payload,'$.sync_batch',last_insert_rowid(),'$.sync_count',?) WHERE id>?""",
+                             (added, boundary))
 
     def handle_command(self, text):
         command, _, argument = text.partition(" ")

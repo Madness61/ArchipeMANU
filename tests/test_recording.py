@@ -57,6 +57,40 @@ class SharedRoomTests(unittest.TestCase):
         self.assertEqual([reader.players[i]['name'] for i in (1,2)], ['Host','Friend'])
         self.assertFalse(any(p['cmd'] in ('Say','ConnectUpdate') for p in self.server.packets))
 
+    def test_receipt_batches_preserve_live_evidence_and_keep_distinct_packet_boundaries(self):
+        self.server.before_connected = [dict(cmd='PrintJSON', type='ItemSend', receiving=1, item=[501,1001,2,1])]
+        reader = self.room()
+        self.wait_for(lambda: reader.catalog_ready and reader.items_synced)
+        original, = self.state(query='?kind=items')['events']
+        self.assertEqual(original['source'], 'live')
+        self.assertLessEqual(original['at'], reader.connected_at)
+        self.assertIsNone(original['found_at'])
+        self.assertEqual(original['receipt_index'], 0)
+        self.assertNotIn('synchronized_at', original)
+
+        first = [[502, location, 2, 0] for location in range(2001,2007)]
+        second = [[502, location, 2, 0] for location in range(2007,2014)]
+        self.server.send(self.server.clients[0], [
+            dict(cmd='ReceivedItems', index=1, items=first),
+            dict(cmd='ReceivedItems', index=7, items=second),
+        ])
+        self.wait_for(lambda: len(self.state(query='?kind=items')['events']) == 14)
+        rows = self.state(query='?kind=for_me')['events']
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(rows[0], original)
+        self.assertEqual([row['receipt_index'] for row in rows], list(range(14)))
+        self.assertEqual({row['source'] for row in rows[1:]}, {'received_items'})
+        self.assertEqual({row['found_at'] for row in rows[1:]}, {None})
+        self.assertEqual({row['synchronized_at'] for row in rows[1:]}, {rows[1]['at']})
+        self.assertEqual({row['sync_batch'] for row in rows[1:7]}, {rows[6]['id']})
+        self.assertEqual({row['sync_batch'] for row in rows[7:]}, {rows[-1]['id']})
+        self.assertEqual([row['sync_count'] for row in rows[1:]], [6] * 6 + [7] * 7)
+        friend_rows = self.state(self.friend, query='?kind=from_me')['events']
+        self.assertEqual([row['id'] for row in friend_rows], [row['id'] for row in rows])
+        self.assertEqual(self.state(query='?kind=others')['events'], [])
+        match, = self.state(query='?q=Check+%232001')['events']
+        self.assertEqual(match['id'], rows[1]['id'])
+
     def test_commands_automatically_use_own_slots_and_replies_stay_private(self):
         self.server.suppress_empty_receipts=True  # Real AP omits empty initial/Sync packets.
         reader=self.room();self.wait_for(lambda:reader.state=='connected')

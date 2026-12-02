@@ -100,7 +100,17 @@
 .console-popout .console-filters{gap:5px}
 .console-popout .console-quick-filters button{font-size:10px;min-height:26px;padding:3px 7px}
 .console-popout #console-search{min-height:26px;font-size:11px}
+.console-workspace .console-log,.console-popout .console-log{padding:4px 8px;line-height:1.35}
+.console-log .console-line{grid-template-columns:66px minmax(0,1fr);gap:8px;padding:4px 5px}
+.console-stamp{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.console-items .console-stamp::after{content:' —'}
+.console-log .console-item-place{margin:0;line-height:1.25}
+.console-log .console-item-name{min-height:0;line-height:inherit}
+.console-sync>summary{padding:5px;color:var(--muted);cursor:pointer;border-bottom:1px solid var(--line)}
+.console-sync>div{margin-inline-start:8px}
+.console-sync>button{margin:4px 0;font-size:11px}
 @media(max-width:650px){
+  .console-log .console-line{grid-template-columns:57px minmax(0,1fr);gap:4px}
   .console-workspace .console-quick-filters{flex-basis:100%}
   .console-quick-filters button{padding:6px 8px;min-height:34px;font-size:10px}
 }

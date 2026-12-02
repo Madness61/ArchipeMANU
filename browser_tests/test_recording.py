@@ -1,5 +1,6 @@
 """Persistent capture and independent diagnostics through the real browser UI."""
 import json
+import re
 from playwright.sync_api import expect
 
 from .fake_ap import FakeAP
@@ -25,7 +26,9 @@ def test_host_recording_without_open_pages_and_independent_diagnostics(actors,li
         configure_room(alice,'Only in memory')
         expect(alice.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS')
         expect(alice.locator('#console-connect')).to_have_count(0)
-        expect(alice.locator('#console-log')).to_contain_text('Fundzeit unbekannt')
+        stamp = alice.locator('.console-items .console-stamp')
+        expect(stamp).to_have_text('—')
+        expect(stamp).to_have_attribute('title', re.compile('Fundzeit unbekannt'))
         # No round page is open while the dedicated recording receives this item.
         alice.goto('about:blank');bob.goto('about:blank')
         packet=dict(cmd='PrintJSON',type='ItemSend',receiving=2,item=dict(item=502,location=1002,player=1,flags=0),data=[])
@@ -102,7 +105,9 @@ def test_recording_resumes_after_real_isolated_hub_process_restart(actors,live_s
         expect(bob.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS',timeout=35000)
         expect(bob.locator('.console-items')).to_have_count(2)
         expect(bob.locator('#console-log')).to_contain_text('Bob → Alice: Potion')
-        expect(bob.locator('#console-log')).to_contain_text('Nachträglich bestätigt · Fundzeit unbekannt')
+        stamp = bob.locator('.console-items').filter(has_text='Potion').locator('.console-stamp')
+        expect(stamp).to_have_text('—')
+        expect(stamp).to_have_attribute('title', re.compile('Nachträglich bestätigt · Fundzeit unbekannt'))
         expect(bob.locator('#console-log')).to_contain_text('Lücke')
         connects=[p for p in server.packets if p['cmd']=='Connect']
         assert len(connects)==2

@@ -67,6 +67,71 @@ def test_long_merged_history_quick_filters_and_unavailable_notifications(actors,
         a.screenshot(path=str(artifact_dir / f'long-history-{width}.png'))
 
 
+def test_recovered_delivery_batch_in_console_and_popout(actors, artifact_dir):
+    from .test_preferences import set_preference
+    a = actors.alice
+    a.add_init_script("""window.itemNotifications = [];
+      window.Notification = class {
+        static permission = 'granted';
+        static requestPermission() { return Promise.resolve('granted'); }
+        constructor(title, options) { itemNotifications.push(options.body); }
+      };""")
+    with FakeAP(game=GAME, names=('Alice',), seed='BROWSER_TEST') as server:
+        server.emit_live = False
+        server.history[1] = [[501, location, 1, 1] for location in range(3000, 3128)]
+        register(a, 'Alice'); upload_world(a); create_lobby(a, 'Recovered deliveries')
+        select_game(a); mark_ready(a, 'Alice'); a.reload()
+        a.get_by_role('button', name='Seed generieren', exact=True).click()
+        host = generated(a)
+        host.get_by_label('Serveradresse', exact=True).fill('127.0.0.1')
+        host.get_by_label('Port', exact=True).fill(str(server.port))
+        host.get_by_role('button', name='Verbindung speichern', exact=True).click()
+        expect(a.locator('#console-state')).to_contain_text('Mit Archipelago verbunden', timeout=20000)
+        batch = a.locator('.console-sync')
+        expect(batch.locator('summary')).to_have_text('128 frühere Items synchronisiert')
+        expect(batch).not_to_have_attribute('open', '')
+        batch.locator('summary').click()
+        expect(batch.locator('.console-stamp').first).to_have_text('—')
+        expect(batch.locator('.console-stamp').first).to_have_attribute('title', re.compile('Fundzeit unbekannt'))
+        batch.get_by_role('button', name='Frühere Nachrichten').click()
+        expect(batch.locator('.console-items')).to_have_count(128)
+        expect(batch.get_by_role('button', name='Frühere Nachrichten')).to_be_hidden()
+        expect(batch.locator('.console-item-place')).to_have_count(128)
+        a.locator('#console-search').fill('Check #3000')
+        expect(a.locator('#console-log .console-items')).to_have_count(1)
+        expect(a.locator('#console-log .console-item-place')).to_contain_text('Check #3000')
+        expect(batch).to_have_count(0)
+        a.locator('#console-search').fill('')
+        expect(batch.locator('summary')).to_have_text('128 frühere Items synchronisiert')
+        a.locator('#console-settings > summary').click()
+        a.locator('#console-notifications').check()
+        a.locator('#console-settings > summary').click()
+        server.send(server.clients[0], [
+            dict(cmd='ReceivedItems', index=128, items=[[502, location, 1, 0] for location in range(4100, 4105)]),
+            dict(cmd='PrintJSON', type='ItemSend', receiving=1, item=[502, 1002, 1, 1]),
+        ])
+        expect(a.locator('.console-sync > summary').last).to_have_text('5 frühere Items synchronisiert')
+        live = a.locator('#console-log > .console-items')
+        expect(live.locator('time')).to_have_text(re.compile(r'^\d\d:\d\d:\d\d$'))
+        expect(live.locator('.console-item-name')).to_have_text('Potion')
+        assert len(a.evaluate('itemNotifications')) == 1
+        a.screenshot(path=str(artifact_dir / 'compact-console-desktop.png'))
+        popup = a.context.new_page()
+        popup.set_viewport_size(dict(width=360, height=670))
+        popup.goto(a.locator('#ap-console').get_attribute('data-base') + '?popout=1')
+        expect(popup.locator('.console-sync > summary').first).to_have_text('128 frühere Items synchronisiert')
+        expect(popup.locator('#console-log > .console-items .console-item-name')).to_have_text('Potion')
+        assert popup.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        popup.screenshot(path=str(artifact_dir / 'compact-console-popout-mobile.png'))
+        popup.close()
+        set_preference(a, 'language', 'en')
+        set_preference(a, 'theme', 'light')
+        a.set_viewport_size(dict(width=390, height=920))
+        expect(batch.locator('summary').first).to_have_text('128 earlier items synced')
+        assert a.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        a.locator('#console-log').screenshot(path=str(artifact_dir / 'compact-console-mobile-light.png'))
+
+
 def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):
     from .test_players import login
     from .test_redesign import capture

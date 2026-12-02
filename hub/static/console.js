@@ -175,6 +175,14 @@
     state.textContent = labels.disconnected;
     state.className = 'chip';
   }
+  function clearHistory() {
+    deathCursor = deathFirst = unseen = cursor = first = 0;
+    notice.hidden = true;
+    ids.clear();
+    archiveLoaded = historyLoaded = false;
+    log.querySelectorAll(':scope > .console-line, :scope > .console-sync').forEach(row => row.remove());
+    empty.hidden = false;
+  }
   let lastHubContact=null,hubReachable=null,lastData=null;
   const dateText=seconds=>seconds?new Date(seconds*1000).toLocaleString(window.HUB_I18N.locale):window.HUB_I18N.t('noch keiner');
   function diagnostics(data=lastData){
@@ -227,10 +235,24 @@
     }
     return data;
   }
+  const compareRows = (a, b) => Number(a.dataset.at) - Number(b.dataset.at)
+    || a.dataset.eventId.localeCompare(b.dataset.eventId, 'en', {numeric:true});
+
+  function insertRows(container, additions) {
+    const existing = [...container.children].filter(row => row.hasAttribute('data-event-id'));
+    let position = 0;
+    for (const row of additions.sort(compareRows)) {
+      while (position < existing.length && compareRows(existing[position], row) <= 0) position++;
+      container.insertBefore(row, existing[position] || null);
+    }
+  }
+
   function append(entries, prepend=false, live=false) {
     if (!entries.length) return;
     let added = 0;
     const additions = [];
+    const batches = new Map();
+    const t = window.HUB_I18N.t, locale = window.HUB_I18N.locale;
     entries.forEach(entry => {
       if (ids.has(entry.id)) return;
       ids.add(entry.id);
@@ -248,14 +270,30 @@
       if (entry.hint_key && entry.visibility === 'team') {
         log.querySelectorAll(`[data-private-hint="${CSS.escape(entry.hint_key)}"]`).forEach(node => node.remove());
       }
-      if(compact){
-        if(live && entry.source === 'live' && (entry.for_me || entry.from_me)) line.classList.add('console-own-live');
-      }else if(entry.for_me)line.classList.add('console-for-me');
+      if (entry.for_me) line.classList.add('console-for-me');
+      else if (compact && live && entry.source === 'live' && entry.from_me) line.classList.add('console-own-live');
       line.dataset.text = entry.text.toLocaleLowerCase(window.HUB_I18N.locale);
-      const stamp = document.createElement('time');
-      stamp.dateTime = new Date(entry.at * 1000).toISOString();
-      stamp.textContent = new Date(entry.at * 1000).toLocaleTimeString(window.HUB_I18N.locale);
-      stamp.title = window.HUB_I18N.t('Vom Hub aufgezeichnet: ') + new Date(entry.at * 1000).toLocaleString(window.HUB_I18N.locale);
+      const historical = entry.source === 'received_items';
+      const shownAt = entry.found_at ?? (historical ? null : entry.at);
+      const stamp = document.createElement(shownAt == null ? 'span' : 'time');
+      stamp.className = 'console-stamp';
+      if (shownAt != null) {
+        const shown = new Date(shownAt * 1000);
+        stamp.dateTime = shown.toISOString();
+        stamp.textContent = shown.toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false});
+      } else {
+        stamp.textContent = '—';
+      }
+      const evidence = [];
+      if (historical && entry.found_at == null) evidence.push(t('Nachträglich bestätigt · Fundzeit unbekannt'));
+      evidence.push((historical ? t('Synchronisiert um {v0}', {v0: dateText(entry.synchronized_at ?? entry.at)})
+        : t('Vom Hub aufgezeichnet: ') + dateText(entry.at)));
+      if (entry.receipt_index != null) {
+        evidence.push(t('Empfangsreihenfolge für diesen Slot: {v0}', {v0:(entry.receipt_index + 1).toLocaleString(locale)}));
+      }
+      if (entry.receipt_observed_at) evidence.push(t('Empfang bestätigt') + ' · ' + dateText(entry.receipt_observed_at));
+      stamp.title = evidence.join('\n');
+      stamp.setAttribute('aria-label', stamp.title);
       const text = document.createElement('span');
       if(entry.delivery){
         const route=document.createElement('span');route.className='console-item-route';
@@ -280,36 +318,52 @@
         text.textContent=entry.text;
         text.title=entry.server_text;
         text.className='muted';
+      }else if(entry.summary){
+        text.textContent=entry.summary;
+        text.title=entry.text;
       }else messageText(text,entry.text);
-      if(entry.source==='received_items'){
-        const evidence=document.createElement('small');evidence.className='console-item-place';
-        evidence.textContent=window.HUB_I18N.t('Nachträglich bestätigt · Fundzeit unbekannt');
-        if(entry.receipt_index!=null)evidence.title=window.HUB_I18N.t('Empfangsreihenfolge für diesen Slot: {v0}',{v0:(entry.receipt_index+1).toLocaleString(window.HUB_I18N.locale)});
-        text.append(evidence);
-      }
       if(entry.visibility==='personal'){
         const privateLabel=document.createElement('small');privateLabel.className='console-private-label';privateLabel.textContent=window.HUB_I18N.t('Nur für dich')+(entry.actor?' · '+entry.actor.slot:'');text.append(privateLabel);
       }
       line.append(stamp,text);
-      additions.push(line);
+      if (entry.sync_batch && !search?.value.trim()) {
+        if (!batches.has(entry.sync_batch)) batches.set(entry.sync_batch, {rows: [], count: entry.sync_count});
+        batches.get(entry.sync_batch).rows.push(line);
+      } else {
+        additions.push(line);
+      }
     });
     if (!added) return;
     const previousHeight = log.scrollHeight;
     const previousTop = log.scrollTop;
     const atBottom = nearBottom();
     const logTop = log.getBoundingClientRect().top;
-    const anchor = prepend ? [...log.querySelectorAll('.console-line')].find(line => line.getBoundingClientRect().bottom > logTop) : null;
+    const anchor = prepend ? [...log.querySelectorAll('.console-line, .console-sync > summary')]
+      .find(line => line.getBoundingClientRect().bottom > logTop) : null;
     const anchorTop = anchor?.getBoundingClientRect().top;
-    // Insert only new rows, preserving selections and existing DOM nodes.
-    const compare = (a, b) => Number(a.dataset.at) - Number(b.dataset.at)
-      || a.dataset.eventId.localeCompare(b.dataset.eventId, 'en', {numeric:true});
-    additions.sort(compare);
-    const existing = [...log.querySelectorAll('.console-line')];
-    let position = 0;
-    for (const line of additions) {
-      while (position < existing.length && compare(existing[position], line) <= 0) position++;
-      log.insertBefore(line, existing[position] || null);
+    for (const [id, batch] of batches) {
+      let group = log.querySelector(`.console-sync[data-event-id="${CSS.escape(String(id))}"]`);
+      if (!group) {
+        group = document.createElement('details');
+        group.className = 'console-sync';
+        group.dataset.at = batch.rows[0].dataset.at;
+        group.dataset.eventId = id;
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.textContent = older.textContent;
+        more.addEventListener('click', () => load(true));
+        group.append(document.createElement('summary'), document.createElement('div'), more);
+        additions.push(group);
+      }
+      const [summary, items, more] = group.children;
+      insertRows(items, batch.rows);
+      const loaded = items.childElementCount;
+      const total = ['all', 'items', 'for_me'].includes(kind.value) ? batch.count ?? loaded : loaded;
+      summary.textContent = t('{v0} frühere Items synchronisiert', {v0: total.toLocaleString(locale)});
+      more.hidden = loaded === total || items.lastElementChild.dataset.eventId !== String(id);
     }
+    // Keep disclosed batches and existing rows in place across polls and pagination.
+    insertRows(log, additions);
     empty.hidden = ids.size > 0;
     if (prepend) log.scrollTop = anchor ? previousTop + anchor.getBoundingClientRect().top - anchorTop
       : previousTop + log.scrollHeight - previousHeight;
@@ -366,10 +420,8 @@
         });
       }
       if (changedCatalog) {
-        deathCursor=deathFirst=unseen=0; notice.hidden=true;
-        cursor=0;first=0;ids.clear();archiveLoaded=false;historyLoaded=false;
-        log.querySelectorAll('.console-line').forEach(line=>line.remove());
-        empty.hidden=false;return;
+        clearHistory();
+        return;
       }
       const state = document.getElementById('console-state');
       const shared=data.room_connection||data;
@@ -460,10 +512,9 @@
     finally{sending=false;if(submit)submit.disabled=!lastData?.server||startingRoom(lastData);}
   });
   kind.addEventListener('change',() => {
-    deathCursor=deathFirst=unseen=0; notice.hidden=true; savePreferences();
-    generation++; cursor=0; first=0; ids.clear(); archiveLoaded=false; historyLoaded=false;
-    log.querySelectorAll('.console-line').forEach(line => line.remove());
-    empty.hidden=false;
+    savePreferences();
+    generation++;
+    clearHistory();
     load();
   });
   search?.addEventListener('input',() => {

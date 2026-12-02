@@ -39,22 +39,37 @@
   }
   function selectTab(value){
     view=value;
+    setTitle(value);
     root.querySelectorAll('[data-progression-section]').forEach(n=>n.hidden=n.dataset.progressionSection!==view);
     root.querySelectorAll('[data-progression-tab]').forEach(n=>{if(n.dataset.progressionTab===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
     if(revealed){if(view==='finder')find();else analysis(false);}
+  }
+  function setTitle(value){
+    root.dataset.view=value;
+    $('progression-title').textContent=value==='next'?t('Was bringt mich weiter?'):t('Item-Finder & Progression');
   }
   function consent(value){
     const changed=revealed!==value;
     revealed=value;$('progression-consent').hidden=value;$('progression-content').hidden=!value;
     if($('live-item-consent'))$('live-item-consent').hidden=value||!$('live-item-query').value.trim()||root.open;
     if(!value&&$('live-item-output')){$('live-item-output').hidden=true;$('live-item-results').replaceChildren();}
-    if(!value){clearTimeout(timer);$('progression-results').replaceChildren();$('progression-helpful').replaceChildren();$('progression-goals').replaceChildren();$('progression-reachable').replaceChildren();$('progression-spheres').replaceChildren();}
+    if(!value){
+      clearTimeout(timer);
+      for (const id of ['progression-results','progression-goals','progression-helpful','progression-reachable',
+        'progression-reachable-count','progression-spheres','progression-zero-items','progression-coverage',
+        'progression-analysis-reason','progression-observed']) $(id)?.replaceChildren();
+      $('progression-reachable-details').hidden=true;
+      resetTargets();
+      lastAnalysis=null;
+    }
     if(changed)document.dispatchEvent(new Event('hub:progression-consent'));
   }
   async function open(value){
     if($('live-item-consent'))$('live-item-consent').hidden=true;
-    fail('');if(!root.open)root.showModal();
-    try{const state=await api('/state');$('progression-support').textContent=state.support==='partial'?t('Teilweise Unterstützung'):t('Basisunterstützung');consent(state.revealed);selectTab(value);}
+    fail('');
+    setTitle(value);
+    if(!root.open)root.showModal();
+    try{const state=await api('/state');analysisSupport=state.support;consent(state.revealed);selectTab(value);}
     catch(error){fail(error.message);}
   }
   document.querySelectorAll('[data-progression-open]').forEach(button=>button.addEventListener('click',()=>{
@@ -62,9 +77,12 @@
       for(const id of ['progression-analyze','progression-goal-analyze']){
         const select=$(id)?.elements.slot;
         const selected=$('round-player-detail').dataset.slot;
-        if(select && [...select.options].some(option=>option.value===selected)){
+        if(select?.options && [...select.options].some(option=>option.value===selected) && select.value!==selected){
           select.value=selected;
-          if (id==='progression-analyze') $('progression-target')?.replaceChildren(new Option(t('Allgemeine Hilfe'),''));
+          if (id==='progression-analyze') {
+            resetTargets();
+            renderAnalysis({state:'loading'},'items');
+          }
         }
       }
     }
@@ -526,24 +544,66 @@
   $('progression-search').querySelectorAll('select').forEach(n=>n.addEventListener('change',()=>{page=1;find();}));
   $('progression-previous').addEventListener('click',()=>{page--;find();});
   $('progression-next').addEventListener('click',()=>{page++;find();});
-  function recommendation(row){
-    const box=node('article',null,'progression-item progression-recommendation');
+  const foundPending = copy => copy.check_status==='checked' && copy.receipt_status!=='received';
+  const placementRank = copy => {
+    if (copy.receipt_status==='received') return 3;
+    if (copy.check_status==='unchecked') return 0;
+    return foundPending(copy) ? 1 : 2;
+  };
+  const number = value => value.toLocaleString(window.HUB_I18N.locale);
+  function finderName(copy){
+    const name=copy.finder_player.name;
+    const finder=node('span',t('In der Welt von {v0}',{v0:name}),'progression-finder');
+    finder.style.setProperty('--player',window.HUB_UI.playerColor(name));
+    return finder;
+  }
+  function recommendation(row, targets, expanded){
     const item=row.items[0];
-    box.append(node('h4',item.name),node('p','+'+row.new_checks.length+' '+t('zusätzliche Checks')+' · +'+row.new_regions.length+' '+t('neue Bereiche')));
-    if(row.target_gain)box.append(node('p',t('Der gewählte Bereich wird erreichbar'),'ok'));
-    const placements=item.placements||[];
-    if(placements.length)box.append(placement(placements[0]));
-    else box.append(node('p',t('Kein verifizierter Fundort verfügbar.'),'muted small'));
-    if(placements.length>1){
-      const found=node('details');found.append(node('summary',t('Weitere Exemplare und Fundorte')+' ('+(placements.length-1)+')'));
-      placements.slice(1).forEach(p=>found.append(placement(p)));box.append(found);
+    const box=node('details',null,'progression-recommendation');
+    box.dataset.item=item.name;
+    box.open=expanded.has(item.name);
+    const copies=[...(item.placements||[])].sort((a,b)=>placementRank(a)-placementRank(b));
+    const [main]=copies;
+    const checks=row.new_checks.length, regions=row.new_regions.length;
+    const gain=checks ? (checks===1?t('+1 Check'):t('+{v0} Checks',{v0:number(checks)}))
+      : regions ? (regions===1?t('+1 Bereich'):t('+{v0} Bereiche',{v0:number(regions)})) : '';
+    const summary=node('summary');
+    const title=node('span',null,'progression-recommendation-title');
+    title.append(node('strong',item.name),node('span',gain,'progression-gain'));
+    summary.append(title);
+    if(main){
+      summary.append(finderName(main),node('span',main.location,'progression-location'));
+      if(foundPending(main)) summary.append(node('span',t('Gefunden · Empfang unbestätigt'),'warn'));
+      else if(copies.some(foundPending)) summary.append(node('span',t('Weiteres Exemplar gefunden · Empfang unbestätigt'),'warn'));
+      if(main.receipt_status==='received') summary.append(node('span',labels.received,'muted'));
+      else if(main.check_status==='unknown') summary.append(node('span',inlineStatus.unknown,'muted'));
+    }else{
+      summary.append(node('span',t('Kein verifizierter Fundort verfügbar.'),'muted'));
     }
-    function locations(checks,regions,label){
-      const detail=node('details');detail.append(node('summary',label));const list=node('ul');
-      checks.forEach(id=>list.append(node('li',analysisTargets.find(l=>l.id===id)?.name||String(id))));regions.forEach(name=>list.append(node('li',name)));
-      detail.append(list);box.append(detail);
+    box.append(summary);
+    const details=node('div',null,'progression-recommendation-body');
+    if(row.target_gain) details.append(node('p',t('Der gewählte Bereich wird erreichbar'),'ok'));
+    for (const [label, entries] of [[t('Neue Checks'),row.new_checks.map(id=>targets.get(id)||String(id))],
+      [t('Neue Bereiche'),row.new_regions]]) {
+      if (!entries.length) continue;
+      const list=node('ul');
+      entries.forEach(text=>list.append(node('li',text)));
+      details.append(node('strong',label),list);
     }
-    locations(row.new_checks,row.new_regions,t('Neue Checks und Bereiche ansehen'));
+    if(copies.length){
+      if(copies.length>1)details.append(node('strong',t('Exemplare und Fundorte')));
+      const list=node('ul',null,'progression-copy-list');
+      copies.forEach(copy=>{
+        const detail=node('li');
+        if(copy!==main)detail.append(finderName(copy),node('span',copy.location,'progression-location'));
+        detail.append(node('span',labels[copy.check_status]+' · '+labels[copy.receipt_status],foundPending(copy)?'warn':''));
+        if(copy.check_at)detail.append(node('span',t('Check-Stand')+' · '+observation(copy.check_at),'muted'));
+        if(copy.receipt_at)detail.append(node('span',t('Empfangsstand')+' · '+observation(copy.receipt_at),'muted'));
+        list.append(detail);
+      });
+      details.append(list);
+    }
+    box.append(details);
     return box;
   }
   function normalize(data){
@@ -559,20 +619,13 @@
       a.items[0].name.toLowerCase().localeCompare(b.items[0].name.toLowerCase(),'en')||a.items[0].name.localeCompare(b.items[0].name,'en'));
     return data;
   }
-  function recommendationSection(rows,label,emptyText,kind){
-    const section=node('section',null,'progression-recommendations');section.dataset.recommendationKind=kind;section.append(node('h4',label));
-    if(!rows.length){section.append(node('p',emptyText,'muted small'));return section;}
-    rows.slice(0,10).forEach(row=>section.append(recommendation(row)));
-    if(rows.length>10){
-      const more=node('details',null,'progression-more');more.append(node('summary',t('Mehr anzeigen')+' ('+(rows.length-10)+')'));
-      rows.slice(10).forEach(row=>more.append(recommendation(row)));section.append(more);
-    }
-    return section;
+  let analysisSupport, lastAnalysis;
+  function resetTargets(){
+    const target=$('progression-target');
+    if(target){target.replaceChildren(new Option(t('Allgemeine Hilfe'),''));target.disabled=true;}
   }
-  let analysisTargets=[];
   function renderAnalysis(data,mode){
     const isGoal=mode==='goal',state=$(isGoal?'progression-goal-status':'progression-analysis-state');
-    state.textContent=data.state==='ready'?t('Spielregeln und Seed stimmen überein'):data.state==='loading'?t('Die Spielregeln werden im Hintergrund geprüft …'):data.state==='idle'?t('Starte die Berechnung bei Bedarf ausdrücklich.'):data.state==='busy'?t('Die Analyse ist ausgelastet. Bitte kurz warten.'):reasons[data.reason]||reasons.worker_failed;
     if(isGoal){
       $('progression-goal-name').textContent=data.goal_name?t('Konfiguriertes Spielziel: {v0}',{v0:data.goal_name}):t('Die genaue Zielbeschreibung ist für diesen Seed nicht zuverlässig verfügbar.');
       state.textContent=data.goal_reached===true?t('Ziel erreicht'):data.goal_reached===false?t('Ziel offen'):t('Zielstatus unbekannt');
@@ -585,35 +638,76 @@
       $('progression-goals').append(node('p',theoretical));
       return;
     }
-    $('progression-observed').textContent=data.observed_at?t('Inventarstand')+': '+observation(data.observed_at):t('Inventarstand unbekannt');
-    $('progression-spheres').replaceChildren();
-    (data.static?.spheres||[]).forEach(s=>{$('progression-spheres').append(node('p',(s.unreachable?t('Nicht erreichbar'):t('Schritt')+' '+s.number)+': '+s.locations.map(l=>l.name).join(', '),'small'));});
-    $('progression-helpful').replaceChildren();$('progression-reachable').replaceChildren();
-    if(data.state!=='ready')return;
-    data=normalize(data);analysisTargets=data.targets||[];
+    $('progression-observed').textContent=data.observed_at?t('Inventarstand {v0}',{v0:observation(data.observed_at)}):t('Inventarstand unbekannt');
+    const ready=data.state==='ready';
+    const stale=data.inventory_stale;
+    const reason=reasons[data.reason]||reasons.worker_failed;
+    const warning=stale?t('Der Inventarstand ist veraltet.')
+      :data.state==='loading'?t('Berechnung läuft …')
+      :data.state==='busy'?t('Die Analyse ist ausgelastet. Bitte kurz warten.')
+      :data.state==='unsupported'?(data.reason==='inventory_missing'?t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
+        :['historical_seed','placements_missing'].includes(data.reason)?reason:t('Für diesen Stand ist keine verlässliche Analyse verfügbar.'))
+      :ready&&!data.singles_complete?t('Die Analyse ist unvollständig.') : '';
+    state.hidden=!warning;state.textContent=warning;
+    state.classList.toggle('warn',Boolean(warning)&&data.state!=='loading');
+    $('progression-refresh').textContent=ready?t('Aktualisieren'):t('Möglichkeiten berechnen');
+    const technical=$('progression-analysis-reason');
+    technical.hidden=data.state!=='unsupported'||reason===warning;
+    technical.textContent=technical.hidden?'':reason;
+    $('progression-support').textContent=ready?t('Spielregeln und Seed stimmen überein')
+      :analysisSupport==='partial'?t('Teilweise Unterstützung'):t('Basisunterstützung');
+    $('progression-coverage').textContent=ready?t('{v0} von {v1} Itemarten untersucht',{
+      v0:number(data.singles_tested),v1:number(data.candidates_total)}):'';
+    const {observed_at, ...results}=data;
+    const signature=JSON.stringify(results);
+    if(signature===lastAnalysis)return;
+    lastAnalysis=signature;
+    const spheres=data.static?.spheres||[];
+    $('progression-sphere-details').hidden=!spheres.length;
+    $('progression-spheres').replaceChildren(...spheres.map(s=>node('p',
+      (s.unreachable?t('Nicht erreichbar'):t('Schritt')+' '+s.number)+' · '+s.locations.map(l=>l.name).join(', '),'small')));
+    const helpful=$('progression-helpful'), zeroItems=$('progression-zero-items');
+    const expanded=new Set([...root.querySelectorAll('.progression-recommendation[open]')].map(detail=>detail.dataset.item));
+    const moreOpen=Boolean(helpful.querySelector('.progression-more[open]'));
+    const reachable=$('progression-reachable'), zeroDetails=zeroItems.parentElement;
+    $('progression-reachable-details').hidden=!ready;
+    helpful.replaceChildren();reachable.replaceChildren();zeroItems.replaceChildren();zeroDetails.hidden=true;
+    if(!ready)return;
+    data=normalize(data);
+    const targets=data.targets||[];
     const target=$('progression-target');
     if(target){
       const selected=target.value,choices=[new Option(t('Allgemeine Hilfe'),'')];
-      analysisTargets.forEach(loc=>choices.push(new Option(loc.name,'location:'+loc.id)));
-      [...new Set(analysisTargets.map(loc=>loc.region))].forEach(name=>choices.push(new Option(name,'region:'+name)));
-      target.replaceChildren(...choices);target.value=selected||'';
+      targets.forEach(loc=>choices.push(new Option(loc.name,'location:'+loc.id)));
+      [...new Set(targets.map(loc=>loc.region))].forEach(name=>choices.push(new Option(name,'region:'+name)));
+      target.replaceChildren(...choices);target.value=selected;target.disabled=choices.length===1;
     }
-    $('progression-support').textContent=data.singles_complete?t('Verifizierte Logikhilfe'):t('Teilweise Unterstützung');
-    $('progression-helpful').append(node('p',(data.reachable||[]).length+' '+t('aktuell erreichbare, offene Checks')));
-    $('progression-helpful').append(node('p',data.singles_tested+' '+t('von')+' '+data.candidates_total+' '+t('Progression-Itemarten untersucht'),'small progression-coverage'));
-    if(!data.singles_complete)$('progression-helpful').append(node('p',t('Die Analyse ist unvollständig. Nicht untersuchte Items wurden nicht als unwichtig eingestuft.'),'warn small'));
-    $('progression-helpful').append(recommendationSection(data.singles.filter(row=>row.helpful),t('Einzelne hilfreiche Items'),t('Unter den geprüften Einzelitems wurde kein unmittelbarer Zusatznutzen gefunden.'),'singles'));
+    const openChecks=data.reachable||[];
+    $('progression-reachable-count').textContent=openChecks.length===1?t('1 erreichbarer Check'):
+      t('{v0} erreichbare Checks',{v0:number(openChecks.length)});
+    reachable.append(...openChecks.map(loc=>node('li',loc.name+' · '+loc.region)));
+    if(!openChecks.length)reachable.append(node('li',t('Keine offenen Checks erreichbar.')));
+    const targetNames=new Map(targets.map(loc=>[loc.id,loc.name]));
+    const rows=data.singles.filter(row=>row.helpful);
+    const section=node('section',null,'progression-recommendations');
+    section.dataset.recommendationKind='singles';section.append(node('h3',t('Hilfreiche Items')));
+    section.append(...rows.slice(0,5).map(row=>recommendation(row,targetNames,expanded)));
+    if(!rows.length)section.append(node('p',t('Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.'),'muted small'));
+    if(rows.length>5){
+      const more=node('details',null,'progression-more');more.open=moreOpen;
+      more.append(node('summary',t('Mehr anzeigen')+' ('+number(rows.length-5)+')'),
+        ...rows.slice(5).map(row=>recommendation(row,targetNames,expanded)));
+      section.append(more);
+    }
+    helpful.append(section);
     const zero=data.singles.filter(row=>!row.helpful);
-    if(zero.length){
-      const detail=node('details',null,'progression-zero');detail.append(node('summary',t('Weitere untersuchte Items ohne unmittelbaren Einzeleffekt')+' ('+zero.length+')'));
-      detail.append(node('p',t('Diese Items können später oder zusammen mit anderen Items wichtig sein.'),'small muted'));
-      zero.forEach(row=>detail.append(recommendation(row)));$('progression-helpful').append(detail);
-    }
-    (data.reachable||[]).forEach(loc=>$('progression-reachable').append(node('li',loc.name+' · '+loc.region)));
+    zeroDetails.hidden=!zero.length;
+    $('progression-zero-count').textContent=t('Weitere untersuchte Items ohne unmittelbaren Einzeleffekt')+' ('+number(zero.length)+')';
+    zeroItems.append(...zero.map(row=>recommendation(row,targetNames,expanded)));
   }
   let pendingAnalysis=null;
   async function analysis(start){
-    if(!revealed||!root.open)return;
+    if(!revealed||!root.open||view==='finder')return;
     if(analysisBusy){pendingAnalysis={start:start||Boolean(pendingAnalysis?.start),view};return;}
     const mode=view==='goal'?'goal':'items',form=$(mode==='goal'?'progression-goal-analyze':'progression-analyze');
     if(!form)return;
@@ -626,7 +720,7 @@
     const selectedSlot=settings.slot;
     try{
       const data=await api('/analysis'+(start?'':'?'+new URLSearchParams(settings)),start?settings:null);
-      if(!revealed||form.elements.slot.value!==selectedSlot||(view==='goal'?'goal':'items')!==mode||
+      if(!revealed||!root.open||view==='finder'||form.elements.slot.value!==selectedSlot||(view==='goal'?'goal':'items')!==mode||
          (mode==='items'&&target!==($('progression-target')?.value||'')))return;
       renderAnalysis(data,mode);
       if(data.state==='loading'&&root.open)timer=setTimeout(()=>analysis(false),1200);
@@ -635,11 +729,18 @@
   ['progression-analyze','progression-goal-analyze'].forEach(id=>{
     $(id)?.addEventListener('submit',event=>{event.preventDefault();analysis(true);});
     $(id)?.elements.slot.addEventListener('change',()=>{
-      if(id==='progression-analyze'&&$('progression-target'))$('progression-target').replaceChildren(new Option(t('Allgemeine Hilfe'),''));
+      if(id==='progression-analyze'){
+        resetTargets();
+        renderAnalysis({state:'loading'},'items');
+      }
       analysis(false);
     });
   });
-  $('progression-target')?.addEventListener('change',()=>analysis(false));
-  $('progression-refresh')?.addEventListener('click',()=>analysis(true));
+  $('progression-target')?.addEventListener('change',()=>{
+    renderAnalysis({state:'loading'},'items');
+    analysis(false);
+  });
+  const ownPlayer=root.querySelector('.progression-own-player');
+  if(ownPlayer)ownPlayer.style.setProperty('--player',window.HUB_UI.playerColor(ownPlayer.dataset.playerName));
   if(root.dataset.standalone)open('finder');
 })();
