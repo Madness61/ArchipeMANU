@@ -115,11 +115,11 @@ def recap_payload(room, build):
             recap_html=render_template('round_recap.html', room=room, build=build, recap=recap, in_statistics=True),
         )
         return result
-    deaths = deathlinks.presentation(build)
+    recap = round_recap.presentation(build, version=version)
+    deaths = deathlinks.unavailable('mixed_runs') if recap['history_notice'] else deathlinks.presentation(build)
     result = dict(deathlinks=deaths, recap_version=version, player_colors=identities(build['id']))
     if request.args.get('recap_version') != version or request.method == 'POST':
-        result['recap_html'] = render_template('round_recap.html', room=room, build=build,
-            recap=round_recap.presentation(build, deaths))
+        result['recap_html'] = render_template('round_recap.html', room=room, build=build, recap=recap)
     return result
 
 
@@ -149,8 +149,7 @@ def deathlink_data(sid, build_id):
         response = jsonify(deathlinks.event_page(build, slot=request.args.get('slot'), start=start, end=end,
                                                 before=request.args.get('before', type=int)))
     elif recap.get('history_notice'):
-        response = jsonify(state='mixed_runs', total=None, ranking=[], players=[], timeline=[],
-                           unresolved=[], recent=[], gaps=[])
+        response = jsonify(deathlinks.unavailable('mixed_runs'))
     else:
         response = jsonify(deathlinks.presentation(build))
     response.headers['Cache-Control'] = 'no-store'

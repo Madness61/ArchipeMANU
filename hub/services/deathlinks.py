@@ -87,6 +87,10 @@ def observe(reader, packet):
                      (reader.build_id, key, source, stamp, cause, slot, time.time()))
 
 
+def unavailable(state):
+    return dict(state=state, total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
+
+
 def presentation(build, now=None, *, visual=False, summary_only=False):
     now = time.time() if now is None else now
     completed_at = None
@@ -98,7 +102,7 @@ def presentation(build, now=None, *, visual=False, summary_only=False):
         except (ValueError, TypeError):
             pass
     if db.loads(build['snapshot']).get('race'):
-        return dict(state='race', total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
+        return unavailable('race')
     conn = db.get()
     args = (build['id'],)
     total, first_event, last_event = conn.execute(

@@ -76,7 +76,7 @@ def _presentation(build, death_data=None):
     summary = live_store.round_summary(linked, build, use_console=same_room)
     if metadata.get('race'):
         return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
-                    highlights=[], race=True, exchange=None, deliveries={}, hints={}, colors=colors)
+                    highlights=[], race=True, history_notice=False, exchange=None, deliveries={}, hints={}, colors=colors)
 
     events = [(row, db.loads(row['payload'])) for row in db.query("""
         SELECT kind,payload,observed_at FROM console_events WHERE build_id=? AND user_id IS NULL
@@ -146,7 +146,7 @@ def _presentation(build, death_data=None):
                         explanation='Zuerst vom Hub aufgezeichnetes Serverziel; der tatsächliche Zieleinlauf kann früher gewesen sein.'))
     return dict(players=summary['players'], summary=summary, records=records,
                 sends=exchange['foreign'] if exchange else None,
-                deaths=deaths['total'], highlights=highlights, race=False,
+                deaths=deaths['total'], highlights=highlights, race=False, history_notice=False,
                 exchange=exchange, deliveries=deliveries, colors=colors,
                 hints={name: len(keys) for name, keys in hints.items()})
 
