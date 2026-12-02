@@ -2469,5 +2469,7 @@
   "live_redesign_79": "{v0} Spiele",
   "live_redesign_80": "Finder",
   "live_redesign_81": "Hub-Aufzeichnung aktiv",
-  "live_redesign_82": "Die gemeldeten Checks überschreiten die verfügbaren Gesamtzahlen."
+  "live_redesign_82": "Die gemeldeten Checks überschreiten die verfügbaren Gesamtzahlen.",
+  "live_redesign_83": "Für die manuell gespeicherte Serveradresse ist kein bestätigter Tracker-Verlauf verfügbar.",
+  "live_redesign_84": "Daten aus dem Hub-Journal"
 }

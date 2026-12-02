@@ -2469,5 +2469,7 @@
   "live_redesign_79": "{v0} games",
   "live_redesign_80": "Finder",
   "live_redesign_81": "Hub recording active",
-  "live_redesign_82": "Reported checks exceed the available totals."
+  "live_redesign_82": "Reported checks exceed the available totals.",
+  "live_redesign_83": "No verified tracker history is available for the manually saved server address.",
+  "live_redesign_84": "Data from the hub log"
 }

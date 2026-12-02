@@ -419,7 +419,9 @@
     const signature = JSON.stringify([historyVersion, points[0]?.id, points.length, series.map(s => [s.key, s.color]), state.seed_matches]);
     if (signature === chartSignature) return;
     chartSignature = signature;
-    historyChart.update(drawable.length ? points : [], series);
+    historyChart.update(drawable.length ? points : [], series, {
+      empty: state.manual_endpoint ? t("Für die manuell gespeicherte Serveradresse ist kein bestätigter Tracker-Verlauf verfügbar.") : null
+    });
     const hasGap = points.some((point, index) => index > 0 && point.continuity !== points[index - 1].continuity);
     const hasGoal = points.some(point => point.goal_markers.length);
     const notes = [hasGoal && t("◆ Aufgezeichnete Zielerreichung"), hasGap && t("Schattierung markiert Aufzeichnungslücken oder Tracker-Resets."),
@@ -469,7 +471,8 @@
   }
 
   function render(payload) {
-    const changedRoom = state && state.connection_id !== payload.connection_id;
+    const changedRoom = state && (state.connection_id !== payload.connection_id
+      || Boolean(state.manual_endpoint) !== Boolean(payload.manual_endpoint));
     if (changedRoom) {
       for (const entry of players.values()) {
         entry.panel.hidden = true;
@@ -498,16 +501,19 @@
     set("kpi-sends", number(state.exchange?.foreign));
     set("kpi-sends-detail", state.exchange?.partial ? t("Teilaufzeichnung") : "");
     set("kpi-deaths", number(state.deathlinks?.total));
-    const warning = payload.error ? t(payload.error) + (payload.updated_at ? " " + t("Der letzte erfolgreiche Datenstand bleibt sichtbar.") : "")
+    const warning = !payload.manual_endpoint && payload.error ? t(payload.error) + (payload.updated_at ? " " + t("Der letzte erfolgreiche Datenstand bleibt sichtbar.") : "")
       : roster.some(player => player.progress > 100) ? t("Die gemeldeten Checks überschreiten die verfügbaren Gesamtzahlen.")
-      : payload.stale && payload.updated_at && !payload.completed ? t("Der Tracker-Datenstand ist älter als zwei Minuten.") : "";
+      : !payload.manual_endpoint && payload.stale && payload.updated_at && !payload.completed ? t("Der Tracker-Datenstand ist älter als zwei Minuten.") : "";
     $("live-warning").hidden = !warning;
     set("live-warning", warning);
-    $("live-seed-warning").hidden = payload.seed_matches !== false || !payload.updated_at;
+    $("live-seed-warning").hidden = payload.manual_endpoint || payload.seed_matches !== false || !payload.updated_at;
     const localStatus = state.deathlinks?.state === "recording" ? t("Hub-Aufzeichnung aktiv") : t("Kein WebHost-Tracker verbunden");
+    const trackerStatus = payload.manual_endpoint ? t("Daten aus dem Hub-Journal")
+      : payload.stale ? t("Tracker-Datenstand ausstehend") : t("Tracker verbunden");
     set("live-status-chip", payload.completed ? t("Historische Auswertung") : payload.state === "not_linked"
-      ? localStatus : payload.stale ? t("Tracker-Datenstand ausstehend") : t("Tracker verbunden"));
-    set("live-update", t("Letzter erfolgreicher Datenstand") + " · " + date(overview.updated_at || payload.updated_at));
+      ? localStatus : trackerStatus);
+    const updatedAt = overview.updated_at || (payload.manual_endpoint ? null : payload.updated_at);
+    set("live-update", t("Letzter erfolgreicher Datenstand") + " · " + date(updatedAt));
     set("live-room-code", payload.room_id || t("Noch kein Raum verbunden"));
     set("live-port", payload.room?.port ?? "—");
     set("live-recording", date(payload.recording_since));

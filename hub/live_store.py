@@ -119,6 +119,16 @@ def official_address(room_url, host, identifier=None):
         return False
 
 
+def manual_endpoint_for_link(linked, endpoint):
+    """A room URL saved with a custom address does not verify the WebHost tracker."""
+    if not linked or not endpoint or endpoint['host'] == 'archipelago.gg':
+        return False
+    try:
+        return live_api.room_id(endpoint['room_url']) == linked['room_id']
+    except ValueError:
+        return False
+
+
 def wake_eligible(conn, build_id):
     row = conn.execute("""SELECT l.*,b.snapshot,b.seed_name,h.host AS saved_host,h.room_url AS saved_url
         FROM live_rooms l JOIN seed_builds b ON b.id=l.build_id JOIN sessions s ON s.id=b.session_id
@@ -520,6 +530,8 @@ def presentation(linked, build, window="6h", now=None, *, statistics=False, hist
     data = json.loads(linked["latest_json"]) if linked["latest_json"] else None
     metadata = db.loads(build["snapshot"])
     race = bool(metadata.get("race"))
+    manual = statistics and manual_endpoint_for_link(linked, db.query(
+        'SELECT host,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1', (build['id'],), one=True))
     first = db.query("SELECT observed_at FROM live_snapshots WHERE live_id=? ORDER BY id LIMIT 1",
                      (linked["id"],), one=True)
     latest = db.query("SELECT * FROM live_snapshots WHERE live_id=? ORDER BY id DESC LIMIT 1",
@@ -527,13 +539,14 @@ def presentation(linked, build, window="6h", now=None, *, statistics=False, hist
     anchor = latest['observed_at'] if statistics and build['completed_at'] and latest else now
     cutoff = {"1h": anchor - 3600, "6h": anchor - 21600, "24h": anchor - 86400, "all": 0}.get(window, anchor - 21600)
     window_start = None
-    if statistics and window != 'all':
+    if statistics and not manual and window != 'all':
         window_start = db.query('SELECT id FROM live_snapshots WHERE live_id=? AND observed_at>=? ORDER BY observed_at,id LIMIT 1',
                                 (linked['id'], cutoff), one=True)
-    history_version = f'{linked["id"]}/{latest["id"] if latest else 0}/{window}/{window_start["id"] if window_start else 0}'
+    history_version = ('manual' if manual else
+                       f'{linked["id"]}/{latest["id"] if latest else 0}/{window}/{window_start["id"] if window_start else 0}')
     history, stride = [], 1
     history_changed = not statistics or history_version != history_cursor
-    if history_changed:
+    if history_changed and not manual:
         count = db.query("SELECT COUNT(*) AS n FROM live_snapshots WHERE live_id=? AND observed_at>=?",
                          (linked["id"], cutoff), one=True)["n"]
         stride = max(1, math.ceil(count / 420))
@@ -611,11 +624,11 @@ def presentation(linked, build, window="6h", now=None, *, statistics=False, hist
                 data[field] = None
         events = [event for event in events if event["kind"] != "items"]
     if statistics:
-        tracker_slots = {f'0:{index}': name for index, (name, _) in enumerate(room_info['players'], 1)} if matches else {}
+        tracker_slots = {f'0:{index}': name for index, (name, _) in enumerate(room_info['players'], 1)} if matches and not manual else {}
         if not matches:
             history = []
             history_changed = True
-        statistics_data = dict(tracker_slots=tracker_slots)
+        statistics_data = dict(tracker_slots=tracker_slots, manual_endpoint=manual)
     else:
         statistics_data = dict(metrics=data, recent_gains=recent_delta, recent_since=recent_since,
                                events=events, gains=delta, gains_since=since)

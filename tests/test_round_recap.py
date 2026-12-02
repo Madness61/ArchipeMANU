@@ -103,6 +103,14 @@ class RoundRecapTests(unittest.TestCase):
         same = self.client.get(url + '?recap=1&statistics=1&recap_version=' + payload['recap_version']).json
         self.assertNotIn('exchange', same)
         with self.app.app_context():
+            db.execute("UPDATE hosted_rooms SET host='localhost' WHERE id=?", (self.hid,))
+        manual = self.client.get(url + '?recap=1&statistics=1').json
+        self.assertTrue(manual['manual_endpoint'])
+        self.assertFalse(manual['mixed_runs'])
+        self.assertEqual((manual['exchange']['foreign'], manual['exchange']['attributed']), (2, 2))
+        self.assertEqual(manual['tracker_slots'], {})
+        self.assertEqual(manual['history'], [])
+        with self.app.app_context():
             db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(dict(slots=self.slots, race=True)), self.bid))
         race = self.client.get(url + '?recap=1&statistics=1').json
         self.assertIsNone(race['exchange'])

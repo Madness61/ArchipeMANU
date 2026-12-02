@@ -73,7 +73,9 @@ def _presentation(build, death_data=None):
     endpoint = endpoints[-1] if endpoints else None
     same_room = not linked or not endpoint or live_store.official_address(
         endpoint['room_url'], endpoint['host'], linked['room_id'])
-    summary = live_store.round_summary(linked, build, use_console=same_room)
+    manual = live_store.manual_endpoint_for_link(linked, endpoint)
+    tracker = None if manual else linked
+    summary = live_store.round_summary(tracker, build, use_console=same_room or manual)
     if metadata.get('race'):
         return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
                     highlights=[], race=True, history_notice=False, exchange=None, deliveries={}, hints={}, colors=colors)
@@ -85,17 +87,17 @@ def _presentation(build, death_data=None):
     contexts = {(row['id'], row['segment']) for row in db.query("""
         SELECT lr.id,lr.room_json,ls.segment FROM live_snapshots ls
         JOIN live_rooms lr ON lr.id=ls.live_id WHERE lr.build_id=? GROUP BY lr.id,ls.segment""", (build['id'],))
-        if live_store.seed_matches(db.loads(row['room_json']), slots)}
+        if live_store.seed_matches(db.loads(row['room_json']), slots)} if not manual else set()
     endpoint_keys = {row['room_url'] if live_store.official_address(row['room_url'], row['host'])
                      else (row['host'], row['port'], row['room_url']) for row in endpoints}
     observed_reset = any(payload.get('public_type') == 'ObservationReset' and payload.get('player_slot') in names
                          for _, payload in events)
-    history_notice = observed_reset or len(contexts) > 1 or len(endpoint_keys) > 1 or not same_room
+    history_notice = observed_reset or len(contexts) > 1 or len(endpoint_keys) > 1 or not (same_room or manual)
     if history_notice:
         return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
                     highlights=[], race=False, history_notice=True, exchange=None, deliveries={}, hints={}, colors=colors)
 
-    exchange, deliveries = round_exchange.observe(build, linked, slots, events)
+    exchange, deliveries = round_exchange.observe(build, tracker, slots, events)
     goals, hints, highlights = {}, defaultdict(set), []
     for row, payload in events:
         if payload.get('public_type') == 'Goal' and payload.get('player_slot') in names:
