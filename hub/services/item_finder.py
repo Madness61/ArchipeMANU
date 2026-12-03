@@ -113,8 +113,11 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             key = (payload['sender'], payload['location_id'], payload['recipient'], payload['item_id'])
             at = event['observed_at']
             found_at[key] = max(at, found_at.get(key, 0))
+            receipt_at = payload.get('receipt_observed_at')
             if payload.get('source') == 'received_items':
-                delivered_at[key] = max(at, delivered_at.get(key, 0))
+                receipt_at = at
+            if receipt_at:
+                delivered_at[key] = max(receipt_at, delivered_at.get(key, 0))
     query = query.casefold()
     answer = []
     for index, row in enumerate(rows):

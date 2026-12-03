@@ -79,6 +79,20 @@ class FinderTests(unittest.TestCase):
         for value in ('-1','0','51','abc'):
             self.assertEqual(self.client.get(self.url+'/items?limit='+value).status_code,400)
 
+    def test_journal_receipt_confirms_only_the_matching_found_copy(self):
+        from hub.services.console_journal import record
+        with self.app.app_context():
+            item = dict(type='item',sender='Friend',recipient='Host',sender_game='Game B',
+                        recipient_game='Game A',item_id=51,source='live')
+            record(config.DB_PATH,self.bid,None,'items',
+                   dict(item,location_id=20,receipt_observed_at=120),hosted_id=self.hid,observed_at=110)
+            record(config.DB_PATH,self.bid,None,'items',
+                   dict(item,location_id=21),hosted_id=self.hid,observed_at=111)
+        self.grant()
+        copies = self.client.get(self.url+'/items?q=Sword').json['rows']
+        self.assertEqual([(copy['check_status'], copy['receipt_status'], copy['receipt_at']) for copy in copies],
+                         [('checked', 'received', 120), ('checked', 'unknown', None)])
+
     def test_player_sheet_groups_exact_copies_and_preserves_spoiler_permissions(self):
         with self.app.app_context():
             inventory = dict(checked=[10], missing=[11], received=[dict(item=51, location=20, player=2, flags=1)])

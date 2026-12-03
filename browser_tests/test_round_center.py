@@ -228,9 +228,9 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         a.locator('[data-round-player="Alice"]').click()
         expect(a.locator('#round-analysis-suggestion')).to_have_text('Prüfe Old Fortress.')
         expect(a.locator('#round-analysis-context')).to_contain_text('2 offene Checks laut Spiellogik')
-        for label in ('Was kann ich gerade machen?', 'Was bringt mich weiter?', 'Wer hat etwas für mich?', 'Wem kann ich helfen?'):
+        for label in ('Aktuell erreichbare Checks', 'Was bringt mich weiter?', 'Wer hat etwas für mich?', 'Wem kann ich helfen?'):
             expect(a.get_by_role('button', name=label, exact=True)).to_be_visible()
-        a.get_by_role('button', name='Was kann ich gerade machen?', exact=True).click()
+        a.get_by_role('button', name='Aktuell erreichbare Checks', exact=True).click()
         expect(a.locator('#progression-reachable-details')).to_have_attribute('open', '')
         a.locator('#progression-close').click()
         a.get_by_role('button', name='Wer hat etwas für mich?', exact=True).click()

@@ -472,10 +472,10 @@ class Client:
                     self.note("Textverbindung wiederhergestellt. Empfangsliste und Checks werden synchronisiert. Belegte Empfänge werden ergänzt; ein vollständiger Verlauf lässt sich daraus nicht rekonstruieren.")
                 self.interrupted_at = None
             commands=[{"cmd":"GetDataPackage","games":sorted({v['game'] for v in self.players.values() if v['type']==1})}]
+            # MultiServer omits an empty initial ReceivedItems list. Its
+            # ordered DataPackage reply also confirms that empty baseline.
+            self.sync_pending = True
             if self.managed:
-                # AP suppresses empty ReceivedItems, including for Sync. The
-                # following DataPackage response is an ordered server barrier.
-                self.sync_pending = True
                 commands.insert(0,dict(cmd='Sync'))
             self.wire.send(db.dumps(commands))
             if self.report_connection_events:
@@ -498,10 +498,11 @@ class Client:
                         WHERE console_packages.items<>excluded.items OR console_packages.locations<>excluded.locations""",
                                  (self.build_id, game, db.dumps(maps[0]), db.dumps(maps[1]), time.time()))
             self.catalog_ready = self.catalog_ready or self.game in packet['data']['games']
-            if self.managed and self.sync_pending and self.catalog_ready:
-                self.items_synced = True
+            if self.sync_pending and self.catalog_ready:
                 self.sync_pending = False
-                self.observe_progression()
+                if not self.items_synced:
+                    self.items_synced = True
+                    self.observe_progression()
         elif cmd == "ReceivedItems":
             index = integer(packet["index"])
             items = [network_item(item) for item in packet["items"]]
@@ -516,6 +517,7 @@ class Client:
                 self.confirm_receipts(items, index, observed_at)
             else:
                 self.items_synced = False
+                self.sync_pending = False
                 self.wire.send('[{"cmd":"Sync"}]')
             if len(self.received) > 250000:
                 raise ValueError("Die Empfangsliste überschreitet das unterstützte Limit.")

@@ -2500,5 +2500,12 @@
   "compact_analysis_reachable_checks": "{v0} reachable checks",
   "compact_analysis_no_checks": "No open checks are reachable.",
   "compact_analysis_helpful": "Helpful items",
-  "compact_analysis_no_gain": "None of the tested items immediately opens new checks or areas."
+  "compact_analysis_no_gain": "None of the tested items immediately opens new checks or areas.",
+  "progression_pending_receipt": "Receipt pending",
+  "progression_open_checks": "Currently reachable checks",
+  "progression_target_gain": "Makes {v0} reachable",
+  "progression_target_order": "Items that make the selected target reachable come first, followed by extra checks, new areas, and item name.",
+  "console_recording_source": "Recording",
+  "console_recording_source_live": "Live-recorded events only",
+  "console_search_source_live": "Search excludes synced items. Choose “All events” to include them."
 }
