@@ -53,6 +53,8 @@ def migrate():
         conn.execute('''CREATE INDEX IF NOT EXISTS console_delivery_identity ON console_events(
             build_id,hosted_id,kind,json_extract(payload,'$.sender'),json_extract(payload,'$.recipient'),
             json_extract(payload,'$.location_id'),json_extract(payload,'$.item_id'))''')
+        conn.execute("""CREATE INDEX IF NOT EXISTS console_sync_batch ON console_events(
+            build_id,json_extract(payload,'$.sync_batch')) WHERE kind='items'""")
 
 
 @contextmanager
@@ -148,7 +150,7 @@ def identities(build_id):
             for index,slot in enumerate(db.loads(build['snapshot']).get('slots',[]))]
 
 
-def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query=''):
+def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False):
     conn = db.get()
     args = [build_id, user_id]
     scope = "build_id=? AND (user_id IS NULL OR user_id=?)"
@@ -176,6 +178,8 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
     elif kind != "all":
         scope += " AND kind=?"
         args.append(kind)
+    if live_only:
+        scope += " AND (kind<>'items' OR json_extract(payload,'$.source') IS NOT 'received_items')"
     if query:
         packages = catalog(conn, build_id)
         conn.create_function('console_search', 1, lambda raw: display_payload(db.loads(raw), packages).casefold())
@@ -190,9 +194,18 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
     if not rows:
         return []
     packages = catalog(conn, build_id)
+    payloads = [db.loads(row['payload']) for row in rows]
+    batches = {payload['sync_batch'] for payload in payloads if payload.get('sync_batch')}
+    batch_sizes = {}
+    if batches and not query:
+        batch_id = "json_extract(payload,'$.sync_batch')"
+        placeholders = ','.join('?' for _ in batches)
+        batch_sizes = {row['batch']: row for row in conn.execute(
+            f"""SELECT {batch_id} AS batch, COUNT(*) AS count, MIN(id) AS first_id
+                FROM console_events WHERE {scope} AND kind='items' AND {batch_id} IN ({placeholders})
+                GROUP BY {batch_id}""", (*args, *batches))}
     result = []
-    for row in rows:
-        payload = db.loads(row["payload"])
+    for row, payload in zip(rows, payloads):
         text=display_payload(payload,packages)
         entry = dict(id=row["id"], kind=row["kind"], at=row["observed_at"], text=text,
                      visibility="team" if row["user_id"] is None else "personal")
@@ -224,9 +237,8 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
             entry['found_at'] = None  # AP ItemSend and ReceivedItems carry no check timestamp.
             if entry['source'] == 'received_items':
                 entry['synchronized_at'] = row['observed_at']
-                if payload.get('sync_batch'):
-                    entry['sync_batch'] = payload['sync_batch']
-                    entry['sync_count'] = payload['sync_count']
+                if batch := batch_sizes.get(payload.get('sync_batch')):
+                    entry.update(sync_batch=batch['batch'], sync_count=batch['count'], sync_first=batch['first_id'])
             entry['receipt_index'] = payload.get('receipt_index')
             if payload.get('receipt_observed_at'):
                 entry['receipt_observed_at'] = payload['receipt_observed_at']

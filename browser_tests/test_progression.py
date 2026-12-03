@@ -16,9 +16,10 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     host.get_by_label('Port',exact=True).fill('38281')
     host.get_by_role('button',name='Verbindung speichern',exact=True).click()
     a.locator('#console-message').fill('Konsole bleibt bedienbar')
-    a.get_by_role('button',name='Erweiterte Suche',exact=True).click()
+    a.get_by_role('button',name='Item-Finder',exact=True).click()
     panel=a.locator('#progression-panel')
     expect(panel).to_be_visible()
+    expect(panel.get_by_role('heading',name='Item-Finder',exact=True)).to_be_visible()
     expect(panel.locator('#progression-results')).not_to_contain_text('Chest')
     panel.get_by_role('button',name='Fundort-Spoiler bewusst freigeben',exact=True).click()
     expect(panel.locator('#progression-results .progression-item')).to_have_count(4)
@@ -29,7 +30,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     expect(panel.locator('#progression-results')).to_contain_text('Chest')
     panel.get_by_label('Empfänger',exact=True).select_option('mine')
     expect(panel.locator('#progression-results .progression-item')).to_have_count(1)
-    panel.get_by_role('button',name='Meine nächsten Möglichkeiten',exact=True).click()
+    panel.get_by_role('button',name='Was bringt mich weiter?',exact=True).click()
     expect(panel.get_by_role('heading',name='Was bringt mich weiter?',exact=True)).to_be_visible()
     expect(panel.locator('#progression-analyze select[name="slot"]')).to_have_count(0)
     expect(panel.locator('#progression-analyze')).to_contain_text('Alice')
@@ -40,7 +41,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     panel.get_by_role('button',name='Schließen',exact=True).click()
     expect(a.locator('#console-message')).to_have_value('Konsole bleibt bedienbar')
     b.goto(a.url)
-    b.get_by_role('button',name='Erweiterte Suche',exact=True).click()
+    b.get_by_role('button',name='Item-Finder',exact=True).click()
     expect(b.locator('#progression-panel').get_by_role('button',name='Fundort-Spoiler bewusst freigeben',exact=True)).to_be_visible()
     b.get_by_role('button',name='Schließen',exact=True).click()
 
@@ -49,10 +50,12 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     response=a.request.get(panel.get_attribute('data-base')+'/items?q=Key&owner=mine').json()
     placed=response['rows'][0]
     found=dict(placed,location='Already found',check_status='checked',receipt_status='not_received',check_at=1794820000)
+    uncertain=dict(found,location='Unknown receipt',receipt_status='unknown')
+    received=dict(found,location='Confirmed copy',receipt_status='received')
     open_copy=dict(placed,location='Open Chest',check_status='unchecked',receipt_status='not_received',check_at=1794820000)
-    recommendation=dict(items=[dict(name='Key',count=1,placements=[found,open_copy])],new_checks=[10],new_regions=['Fortress'],goal_reachable=True,target_reached=None)
+    recommendation=dict(items=[dict(name='Key',count=1,placements=[found,open_copy,uncertain,received])],new_checks=[10],new_regions=['Fortress'],goal_reachable=True,target_reached=None)
     def trial(names,checks=(),regions=(),goal=False):
-        return dict(items=[dict(name=name,count=1,placements=[dict(placed,item=name)]) for name in names],
+        return dict(items=[dict(name=name,count=1,placements=[dict(placed,item=name,check_status='unchecked')]) for name in names],
                     new_checks=list(checks),new_regions=list(regions),goal_reachable=goal,target_reached=False)
     singles=[recommendation,trial(['Alternative Key'],[10],['Fortress'],True),trial(['Decoration']),
              trial(['Gate A'],[11]),trial(['Gate B'],[12]),trial(['Region key'],regions=['Fortress']),trial(['Goal B'])]
@@ -69,7 +72,12 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
         is_goal='mode=goal' in route.request.url or 'mode=goal' in (route.request.post_data or '')
         if is_goal and route.request.method=='POST':goal_posts.append(route.request.post_data)
         if not is_goal and route.request.method=='POST':item_posts.append(route.request.post_data)
-        route.fulfill(json=rendered if not is_goal or goal_posts else dict(state='idle'))
+        if not is_goal and 'target_kind=' in (route.request.url + (route.request.post_data or '')):
+            goal_only = dict(trial(['Goal B']), target_reached=True)
+            route.fulfill(json=dict(rendered,target_reachable=False,singles=[
+                goal_only if row['items'][0]['name']=='Goal B' else row for row in rendered['singles']]))
+        else:
+            route.fulfill(json=rendered if not is_goal or goal_posts else dict(state='idle'))
     a.route('**/progression/analysis*',respond)
     for language in ('de','en'):
         set_preference(a,'language',language)
@@ -77,8 +85,11 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             set_preference(a,'theme',theme)
             previous_posts = len(item_posts)
             a.get_by_role('button',name='Was bringt mich weiter?' if language=='de' else 'What helps me progress?',exact=True).click()
-            expect(panel.locator('#progression-helpful')).to_contain_text('Key')
-            expect(panel.locator('#progression-helpful')).to_contain_text('+1')
+            pending=panel.locator('#progression-pending')
+            expect(pending).to_contain_text('Empfang noch offen' if language=='de' else 'Receipt pending')
+            expect(pending).to_contain_text('Key')
+            expect(pending).to_contain_text('+1')
+            assert pending.evaluate("node => !!(node.compareDocumentPosition(document.getElementById('progression-reachable-details')) & Node.DOCUMENT_POSITION_FOLLOWING)")
             expect(panel.locator('#progression-observed')).not_to_be_empty()
             expect(panel.locator('#progression-reachable-count')).to_have_text('1 erreichbarer Check' if language=='de' else '1 reachable check')
             assert previous_posts == len(item_posts)
@@ -91,7 +102,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             assert len(item_posts) == previous_posts + 1
             single_section=panel.locator('[data-recommendation-kind="singles"]')
             expect(panel.locator('[data-recommendation-kind="combinations"]')).to_have_count(0)
-            expect(single_section.locator(':scope > .progression-recommendation')).to_have_count(5)
+            expect(single_section.locator(':scope > .progression-recommendation')).to_have_count(4)
             expect(single_section.locator('.progression-alternatives')).to_have_count(0)
             expect(single_section.locator('.progression-recommendation-title strong').first).to_have_text('Alternative Key')
             expect(single_section.locator('[data-item="Region key"] .progression-gain')).to_have_text('+1 Bereich' if language=='de' else '+1 area')
@@ -101,12 +112,15 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             panel.locator('#progression-analysis-details > summary').click()
             expect(single_section).to_contain_text('Bob')
             expect(single_section).to_contain_text('Chest')
-            key=single_section.locator('[data-item="Key"]')
-            expect(key.locator('summary')).to_contain_text('Open Chest')
+            expect(single_section.locator('[data-item="Key"]')).to_have_count(0)
+            key=pending.locator('[data-item="Key"]')
+            expect(key.locator('summary')).to_contain_text('Already found')
             expect(key.locator('summary')).to_contain_text('Empfang unbestätigt' if language=='de' else 'receipt unconfirmed')
             expect(key.locator('.progression-recommendation-body')).to_be_hidden()
             key.locator('summary').click()
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('Already found')
+            expect(key.locator('.progression-recommendation-body')).to_contain_text('Open Chest')
+            expect(key.locator('.progression-recommendation-body')).to_contain_text('Unknown receipt')
+            expect(key.locator('.progression-recommendation-body')).to_contain_text('Confirmed copy')
             expect(key.locator('.progression-recommendation-body')).to_contain_text('New Check')
             key.locator('summary').click()
             expect(panel.locator('.progression-zero')).not_to_have_attribute('open','')
@@ -120,6 +134,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
                 partial.screenshot(path=str(artifact_dir/f'single-item-{language}-{theme}-{width}.png'))
                 panel.evaluate('node=>node.scrollTop=0')
             panel.get_by_role('button',name='Spielziel' if language=='de' else 'Game goal',exact=True).click()
+            expect(panel.get_by_role('heading',name='Spielziel' if language=='de' else 'Game goal',exact=True)).to_be_visible()
             if not goal_posts:
                 expect(panel.locator('#progression-goals .progression-item')).to_have_count(0)
                 assert goal_posts==[]
@@ -147,6 +162,13 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     assert 'target_kind=location' in calculated.value.request.post_data
     assert 'target_id=10' in calculated.value.request.post_data
     assert 'mode=items' in calculated.value.request.post_data
+    first=panel.locator('[data-recommendation-kind="singles"] .progression-recommendation').first
+    expect(first.locator('summary')).to_contain_text('Goal B')
+    expect(first.locator('summary')).to_contain_text('Makes New Check reachable')
+    panel.locator('#progression-target').select_option('region:Fortress')
+    expect(first.locator('summary')).to_contain_text('Makes Fortress reachable')
+    panel.locator('#progression-target').select_option('')
+    expect(first.locator('summary')).to_contain_text('Alternative Key')
     panel.locator('#progression-close').click()
     rendered['singles_complete']=False
     a.get_by_role('button',name='What helps me progress?',exact=True).click()
@@ -159,7 +181,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     expect(panel.locator('#progression-reachable-details')).to_be_hidden()
     panel.locator('#progression-close').click()
     # Consent revocation also blocks direct requests, independent of hidden UI.
-    a.get_by_role('button',name='Advanced search',exact=True).click()
+    a.get_by_role('button',name='Item finder',exact=True).click()
     panel.get_by_role('button',name='Hide spoilers again',exact=True).click()
     expect(panel.locator('#progression-content')).to_be_hidden()
     assert a.request.get(panel.get_attribute('data-base')+'/items').status==403

@@ -35,6 +35,12 @@
       <button id="console-older" type="button" class="small" disabled>{{ _('Frühere Nachrichten') }}</button>
       </details>
       <details id="console-settings"><summary>{{ _('Einstellungen') }}</summary>
+        <label class="small">{{ _('Aufzeichnung') }}
+          <select id="console-source">
+            <option value="all">{{ _('Alle Ereignisse') }}</option>
+            <option value="live">{{ _('Nur live aufgezeichnete Ereignisse') }}</option>
+          </select>
+        </label>
         <label class="small"><input type="checkbox" id="console-notifications"> {{ _('Neue eigene Items melden (optional)') }}</label>
         <p id="console-notifications-status" class="small muted" role="status" hidden></p>
       {% if own and not archived %}
@@ -63,6 +69,7 @@
 
       </details>
     </div>
+    <p id="console-search-scope" class="small muted" role="status" hidden>{{ _('Die Suche blendet synchronisierte Items aus. Wähle „Alle Ereignisse“, um sie einzubeziehen.') }}</p>
     <div id="console-log" class="console-log" role="log" aria-label="{{ _("Archipelago-Protokoll") }}" aria-live="polite" tabindex="0"><p class="muted" id="console-empty">{{ _("Keine Meldungen für diesen Filter.") if console_popout else _("Noch keine Meldungen vorhanden. Neue öffentliche Ereignisse erscheinen hier automatisch.") }}</p></div>
     <button type="button" id="console-new" class="small" hidden></button>
     <p id="console-error" class="err" role="alert" hidden></p>
@@ -91,7 +98,7 @@
       <p id="live-item-error" class="err small" role="alert" hidden></p>
       <div id="live-item-consent" hidden><p class="small muted">{{ _('Die Suche verrät konkrete Item-Fundorte für den gesamten Seed.') }}</p><button type="button" id="live-item-reveal">{{ _('Fundort-Spoiler bewusst freigeben') }}</button></div>
       <div id="live-item-output" hidden><p id="live-item-count" class="small muted" role="status"></p><div id="live-item-results"></div><div class="row"><button type="button" id="live-item-previous">{{ _('Zurück') }}</button><button type="button" id="live-item-next">{{ _('Weiter') }}</button><button type="button" id="live-item-hide" class="small">{{ _('Spoiler wieder sperren') }}</button></div></div>
-      <div class="technical-options row">{% if own %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Erweiterte Suche') }}</button></div>
+      <div class="technical-options row">{% if own %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
     </section>
     {% endif %}
       <details id="console-player-list"><summary>{{ _('Spieler und Benutzerkonten') }}</summary><ul id="console-players" class="console-players"></ul></details>

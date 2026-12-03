@@ -6,7 +6,7 @@
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const labels={
     checked:t('Bereits eingesammelt'),unchecked:t('Noch nicht eingesammelt'),unknown:t('Unbekannter Status'),
-    received:t('Empfang bestätigt'),not_received:t('Zu diesem Stand noch nicht empfangen'),
+    received:t('Empfang bestätigt'),not_received:t('Zu diesem Stand noch nicht empfangen'),unknownReceipt:t('Empfang unbekannt'),
     progression:t('Progression'),useful:t('Useful'),filler:t('Filler'),trap:t('Trap')
   };
   const inlineStatus={
@@ -46,7 +46,7 @@
   }
   function setTitle(value){
     root.dataset.view=value;
-    $('progression-title').textContent=value==='next'?t('Was bringt mich weiter?'):t('Item-Finder & Progression');
+    $('progression-title').textContent={finder:t('Item-Finder'),next:t('Was bringt mich weiter?'),goal:t('Spielziel')}[value];
   }
   function consent(value){
     const changed=revealed!==value;
@@ -55,10 +55,11 @@
     if(!value&&$('live-item-output')){$('live-item-output').hidden=true;$('live-item-results').replaceChildren();}
     if(!value){
       clearTimeout(timer);
-      for (const id of ['progression-results','progression-goals','progression-helpful','progression-reachable',
+      for (const id of ['progression-results','progression-goals','progression-pending-items','progression-helpful','progression-reachable',
         'progression-reachable-count','progression-spheres','progression-zero-items','progression-coverage',
         'progression-analysis-reason','progression-observed']) $(id)?.replaceChildren();
       $('progression-reachable-details').hidden=true;
+      $('progression-pending').hidden=true;
       resetTargets();
       lastAnalysis=null;
     }
@@ -546,9 +547,10 @@
   $('progression-next').addEventListener('click',()=>{page++;find();});
   const foundPending = copy => copy.check_status==='checked' && copy.receipt_status!=='received';
   const placementRank = copy => {
-    if (copy.receipt_status==='received') return 3;
+    if (copy.receipt_status==='received') return 4;
     if (copy.check_status==='unchecked') return 0;
-    return foundPending(copy) ? 1 : 2;
+    if (foundPending(copy)) return copy.receipt_status==='not_received'?1:2;
+    return 3;
   };
   const number = value => value.toLocaleString(window.HUB_I18N.locale);
   function finderName(copy){
@@ -557,24 +559,25 @@
     finder.style.setProperty('--player',window.HUB_UI.playerColor(name));
     return finder;
   }
-  function recommendation(row, targets, expanded){
+  function recommendation(row, targets, selectedTarget, expanded, pending=false){
     const item=row.items[0];
     const box=node('details',null,'progression-recommendation');
     box.dataset.item=item.name;
     box.open=expanded.has(item.name);
     const copies=[...(item.placements||[])].sort((a,b)=>placementRank(a)-placementRank(b));
-    const [main]=copies;
+    const main=pending?copies.find(foundPending):copies[0];
     const checks=row.new_checks.length, regions=row.new_regions.length;
     const gain=checks ? (checks===1?t('+1 Check'):t('+{v0} Checks',{v0:number(checks)}))
       : regions ? (regions===1?t('+1 Bereich'):t('+{v0} Bereiche',{v0:number(regions)})) : '';
     const summary=node('summary');
     const title=node('span',null,'progression-recommendation-title');
-    title.append(node('strong',item.name),node('span',gain,'progression-gain'));
+    title.append(node('strong',item.name));
+    if(gain)title.append(node('span',gain,'progression-gain'));
     summary.append(title);
+    if(row.target_gain) summary.append(node('span',t('Macht {v0} erreichbar',{v0:selectedTarget}),'ok'));
     if(main){
       summary.append(finderName(main),node('span',main.location,'progression-location'));
       if(foundPending(main)) summary.append(node('span',t('Gefunden · Empfang unbestätigt'),'warn'));
-      else if(copies.some(foundPending)) summary.append(node('span',t('Weiteres Exemplar gefunden · Empfang unbestätigt'),'warn'));
       if(main.receipt_status==='received') summary.append(node('span',labels.received,'muted'));
       else if(main.check_status==='unknown') summary.append(node('span',inlineStatus.unknown,'muted'));
     }else{
@@ -582,7 +585,6 @@
     }
     box.append(summary);
     const details=node('div',null,'progression-recommendation-body');
-    if(row.target_gain) details.append(node('p',t('Der gewählte Bereich wird erreichbar'),'ok'));
     for (const [label, entries] of [[t('Neue Checks'),row.new_checks.map(id=>targets.get(id)||String(id))],
       [t('Neue Bereiche'),row.new_regions]]) {
       if (!entries.length) continue;
@@ -596,7 +598,8 @@
       copies.forEach(copy=>{
         const detail=node('li');
         if(copy!==main)detail.append(finderName(copy),node('span',copy.location,'progression-location'));
-        detail.append(node('span',labels[copy.check_status]+' · '+labels[copy.receipt_status],foundPending(copy)?'warn':''));
+        const receipt=copy.receipt_status==='unknown'?labels.unknownReceipt:labels[copy.receipt_status];
+        detail.append(node('span',labels[copy.check_status]+' · '+receipt,foundPending(copy)?'warn':''));
         if(copy.check_at)detail.append(node('span',t('Check-Stand')+' · '+observation(copy.check_at),'muted'));
         if(copy.receipt_at)detail.append(node('span',t('Empfangsstand')+' · '+observation(copy.receipt_at),'muted'));
         list.append(detail);
@@ -606,16 +609,18 @@
     box.append(details);
     return box;
   }
-  function normalize(data){
+  function normalize(data, selectedTarget){
     // Ignore legacy cached pair results. Only one additional copy per type is
     // eligible, regardless of older backend or cache response shapes.
     const seen=new Set();
     data.singles=(data.singles||[]).filter(row=>{
       if(row.items?.length!==1||row.items[0].count!==1||seen.has(row.items[0].name))return false;
-      seen.add(row.items[0].name);row.helpful=Boolean(row.new_checks.length||row.new_regions.length);
-      row.target_gain=Boolean(row.target_reached&&!data.target_reachable);return true;
+      seen.add(row.items[0].name);
+      row.target_gain=Boolean(selectedTarget&&row.target_reached===true&&data.target_reachable===false);
+      row.helpful=Boolean(row.target_gain||row.new_checks.length||row.new_regions.length);
+      return true;
     });
-    data.singles.sort((a,b)=>b.new_checks.length-a.new_checks.length||b.new_regions.length-a.new_regions.length||
+    data.singles.sort((a,b)=>Number(b.target_gain)-Number(a.target_gain)||b.new_checks.length-a.new_checks.length||b.new_regions.length-a.new_regions.length||
       a.items[0].name.toLowerCase().localeCompare(b.items[0].name.toLowerCase(),'en')||a.items[0].name.localeCompare(b.items[0].name,'en'));
     return data;
   }
@@ -624,7 +629,7 @@
     const target=$('progression-target');
     if(target){target.replaceChildren(new Option(t('Allgemeine Hilfe'),''));target.disabled=true;}
   }
-  function renderAnalysis(data,mode){
+  function renderAnalysis(data,mode,targetKey=''){
     const isGoal=mode==='goal',state=$(isGoal?'progression-goal-status':'progression-analysis-state');
     if(isGoal){
       $('progression-goal-name').textContent=data.goal_name?t('Konfiguriertes Spielziel: {v0}',{v0:data.goal_name}):t('Die genaue Zielbeschreibung ist für diesen Seed nicht zuverlässig verfügbar.');
@@ -659,51 +664,64 @@
     $('progression-coverage').textContent=ready?t('{v0} von {v1} Itemarten untersucht',{
       v0:number(data.singles_tested),v1:number(data.candidates_total)}):'';
     const {observed_at, ...results}=data;
-    const signature=JSON.stringify(results);
+    const signature=JSON.stringify([targetKey,results]);
     if(signature===lastAnalysis)return;
     lastAnalysis=signature;
     const spheres=data.static?.spheres||[];
     $('progression-sphere-details').hidden=!spheres.length;
     $('progression-spheres').replaceChildren(...spheres.map(s=>node('p',
       (s.unreachable?t('Nicht erreichbar'):t('Schritt')+' '+s.number)+' · '+s.locations.map(l=>l.name).join(', '),'small')));
+    const pending=$('progression-pending'), pendingItems=$('progression-pending-items');
     const helpful=$('progression-helpful'), zeroItems=$('progression-zero-items');
     const expanded=new Set([...root.querySelectorAll('.progression-recommendation[open]')].map(detail=>detail.dataset.item));
     const moreOpen=Boolean(helpful.querySelector('.progression-more[open]'));
     const reachable=$('progression-reachable'), zeroDetails=zeroItems.parentElement;
     $('progression-reachable-details').hidden=!ready;
+    pending.hidden=true;pendingItems.replaceChildren();
     helpful.replaceChildren();reachable.replaceChildren();zeroItems.replaceChildren();zeroDetails.hidden=true;
     if(!ready)return;
-    data=normalize(data);
     const targets=data.targets||[];
     const target=$('progression-target');
     if(target){
-      const selected=target.value,choices=[new Option(t('Allgemeine Hilfe'),'')];
+      const choices=[new Option(t('Allgemeine Hilfe'),'')];
       targets.forEach(loc=>choices.push(new Option(loc.name,'location:'+loc.id)));
       [...new Set(targets.map(loc=>loc.region))].forEach(name=>choices.push(new Option(name,'region:'+name)));
-      target.replaceChildren(...choices);target.value=selected;target.disabled=choices.length===1;
+      if(targetKey&&!choices.some(choice=>choice.value===targetKey))choices.push(new Option(target.selectedOptions[0].text,targetKey));
+      target.replaceChildren(...choices);target.value=targetKey;target.disabled=choices.length===1;
     }
+    const selectedTarget=targetKey?target.selectedOptions[0].text:'';
+    data=normalize(data,selectedTarget);
     const openChecks=data.reachable||[];
     $('progression-reachable-count').textContent=openChecks.length===1?t('1 erreichbarer Check'):
       t('{v0} erreichbare Checks',{v0:number(openChecks.length)});
     reachable.append(...openChecks.map(loc=>node('li',loc.name+' · '+loc.region)));
     if(!openChecks.length)reachable.append(node('li',t('Keine offenen Checks erreichbar.')));
     const targetNames=new Map(targets.map(loc=>[loc.id,loc.name]));
-    const rows=data.singles.filter(row=>row.helpful);
+    const candidates=data.singles.filter(row=>{
+      const copies=row.items[0].placements||[];
+      return !copies.length||copies.some(copy=>copy.receipt_status!=='received');
+    });
+    const rows=[], pendingRows=[];
+    for (const row of candidates.filter(row=>row.helpful)){
+      ((row.items[0].placements||[]).some(foundPending)?pendingRows:rows).push(row);
+    }
+    pending.hidden=!pendingRows.length;
+    pendingItems.append(...pendingRows.map(row=>recommendation(row,targetNames,selectedTarget,expanded,true)));
     const section=node('section',null,'progression-recommendations');
     section.dataset.recommendationKind='singles';section.append(node('h3',t('Hilfreiche Items')));
-    section.append(...rows.slice(0,5).map(row=>recommendation(row,targetNames,expanded)));
-    if(!rows.length)section.append(node('p',t('Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.'),'muted small'));
+    section.append(...rows.slice(0,5).map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
+    if(!rows.length&&!pendingRows.length)section.append(node('p',t('Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.'),'muted small'));
     if(rows.length>5){
       const more=node('details',null,'progression-more');more.open=moreOpen;
       more.append(node('summary',t('Mehr anzeigen')+' ('+number(rows.length-5)+')'),
-        ...rows.slice(5).map(row=>recommendation(row,targetNames,expanded)));
+        ...rows.slice(5).map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
       section.append(more);
     }
-    helpful.append(section);
-    const zero=data.singles.filter(row=>!row.helpful);
+    if(rows.length||!pendingRows.length)helpful.append(section);
+    const zero=candidates.filter(row=>!row.helpful);
     zeroDetails.hidden=!zero.length;
     $('progression-zero-count').textContent=t('Weitere untersuchte Items ohne unmittelbaren Einzeleffekt')+' ('+number(zero.length)+')';
-    zeroItems.append(...zero.map(row=>recommendation(row,targetNames,expanded)));
+    zeroItems.append(...zero.map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
   }
   let pendingAnalysis=null;
   async function analysis(start){
@@ -722,7 +740,7 @@
       const data=await api('/analysis'+(start?'':'?'+new URLSearchParams(settings)),start?settings:null);
       if(!revealed||!root.open||view==='finder'||form.elements.slot.value!==selectedSlot||(view==='goal'?'goal':'items')!==mode||
          (mode==='items'&&target!==($('progression-target')?.value||'')))return;
-      renderAnalysis(data,mode);
+      renderAnalysis(data,mode,target);
       if(data.state==='loading'&&root.open)timer=setTimeout(()=>analysis(false),1200);
     }catch(error){fail(error.message);}finally{buttons.forEach(button=>button.disabled=false);analysisBusy=false;if(pendingAnalysis){const pending=pendingAnalysis;pendingAnalysis=null;analysis(pending.view===view&&pending.start);}}
   }

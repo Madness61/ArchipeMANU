@@ -256,6 +256,8 @@ class RealProgressionTests(unittest.TestCase):
                         self.fail('Native AP protocol timed out: '+reader.state+' '+reader.error)
                     wait(lambda:reader.state=='connected' and reader.catalog_ready and reader.hint_seen is not None)
                     self.assertEqual((reader.slot_name,reader.slot,reader.uuid), ('NativeA',1,'saved-reader'))
+                    self.assertTrue(reader.items_synced)
+                    self.assertEqual(reader.received, [])
                     clients=[app.test_client(),app.test_client()]
                     def post(client,path,body):
                         client.get('/login')

@@ -2500,5 +2500,12 @@
   "compact_analysis_reachable_checks": "{v0} erreichbare Checks",
   "compact_analysis_no_checks": "Keine offenen Checks erreichbar.",
   "compact_analysis_helpful": "Hilfreiche Items",
-  "compact_analysis_no_gain": "Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche."
+  "compact_analysis_no_gain": "Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.",
+  "progression_pending_receipt": "Empfang noch offen",
+  "progression_open_checks": "Aktuell erreichbare Checks",
+  "progression_target_gain": "Macht {v0} erreichbar",
+  "progression_target_order": "Items, die das gewählte Ziel erreichbar machen, stehen zuerst. Danach zählen zusätzliche Checks, neue Bereiche und der Itemname.",
+  "console_recording_source": "Aufzeichnung",
+  "console_recording_source_live": "Nur live aufgezeichnete Ereignisse",
+  "console_search_source_live": "Die Suche blendet synchronisierte Items aus. Wähle „Alle Ereignisse“, um sie einzubeziehen."
 }

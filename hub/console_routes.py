@@ -125,6 +125,9 @@ def data(sid, build_id):
     kind = request.args.get("kind", "all")
     if kind not in ("all", "items", "chat", "system", "sent", "for_me", "from_me", "others", "deathlinks"):
         abort(400)
+    source = request.args.get('source', 'all')
+    if source not in ('all', 'live'):
+        abort(400)
     query = request.args.get('q', '').strip()
     if len(query) > 100:
         abort(400)
@@ -136,7 +139,8 @@ def data(sid, build_id):
     if linked:
         live_routes.collector()
     players = identities(build_id)
-    rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query)
+    rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query,
+                             live_only=source == 'live')
     deaths = deathlink_messages(build_id, death_after, death_before, query) if kind in ('all', 'deathlinks') else []
     if not current_app.testing:
         recording.start_supervisor()

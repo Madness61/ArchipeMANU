@@ -53,19 +53,27 @@
   const commandError = document.getElementById('console-command-error');
   const send = document.querySelector('#console-command button[type=submit]');
   const kind = document.getElementById('console-kind');
+  const source = document.getElementById('console-source');
   const search = document.getElementById('console-search');
+  const searchScope = document.getElementById('console-search-scope');
   const older = document.getElementById('console-older');
   const archived = root.dataset.archived === '1';
   const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base;
+  const sourceKey = 'hub.console.source.v1:' + root.dataset.user;
   const notice = document.getElementById('console-new');
   const notifications = document.getElementById('console-notifications');
   let unseen = 0, deathCursor = 0, deathFirst = 0, searchTimer;
   try {
+    source.value = localStorage.getItem(sourceKey) === 'live' ? 'live' : 'all';
     const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
     if ([...kind.options].some(option => option.value === saved.kind)) kind.value = saved.kind;
     if (search && typeof saved.query === 'string') search.value = saved.query;
     if (notifications) notifications.checked = saved.notifications === true && window.Notification?.permission === 'granted';
   } catch {}
+  function showSearchScope() {
+    searchScope.hidden = source.value !== 'live' || !search.value.trim();
+  }
+  showSearchScope();
   const quickFilters = [...root.querySelectorAll('[data-console-filter]')];
   function syncFilters() {
     quickFilters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.consoleFilter === kind.value)));
@@ -111,6 +119,7 @@
   }
   let cursor = 0, first = 0, generation = 0, fetching = false, sending=false, catalogVersion = 0, endpointId, authLost=false, archiveLoaded=false;
   let historyLoaded = false;
+  let olderEvents = false, olderDeaths = false;
   const ids = new Set();
   const labels = window.HUB_UI.consoleStates;
   const retrying = room => room.state === 'reconnecting' || room.state === 'temporarily_unavailable';
@@ -171,6 +180,7 @@
     if (send) document.getElementById('console-compose').hidden = true;
     older.disabled = true;
     kind.disabled = true;
+    source.disabled = true;
     const state = document.getElementById('console-state');
     state.textContent = labels.disconnected;
     state.className = 'chip';
@@ -180,6 +190,8 @@
     notice.hidden = true;
     ids.clear();
     archiveLoaded = historyLoaded = false;
+    olderEvents = olderDeaths = false;
+    older.disabled = true;
     log.querySelectorAll(':scope > .console-line, :scope > .console-sync').forEach(row => row.remove());
     empty.hidden = false;
   }
@@ -326,8 +338,8 @@
         const privateLabel=document.createElement('small');privateLabel.className='console-private-label';privateLabel.textContent=window.HUB_I18N.t('Nur für dich')+(entry.actor?' · '+entry.actor.slot:'');text.append(privateLabel);
       }
       line.append(stamp,text);
-      if (entry.sync_batch && !search?.value.trim()) {
-        if (!batches.has(entry.sync_batch)) batches.set(entry.sync_batch, {rows: [], count: entry.sync_count});
+      if (entry.sync_batch) {
+        if (!batches.has(entry.sync_batch)) batches.set(entry.sync_batch, {rows: [], count: entry.sync_count, first: entry.sync_first});
         batches.get(entry.sync_batch).rows.push(line);
       } else {
         additions.push(line);
@@ -357,10 +369,8 @@
       }
       const [summary, items, more] = group.children;
       insertRows(items, batch.rows);
-      const loaded = items.childElementCount;
-      const total = ['all', 'items', 'for_me'].includes(kind.value) ? batch.count ?? loaded : loaded;
-      summary.textContent = t('{v0} frühere Items synchronisiert', {v0: total.toLocaleString(locale)});
-      more.hidden = loaded === total || items.lastElementChild.dataset.eventId !== String(id);
+      summary.textContent = t('{v0} frühere Items synchronisiert', {v0: batch.count.toLocaleString(locale)});
+      more.hidden = items.firstElementChild.dataset.eventId === String(batch.first);
     }
     // Keep disclosed batches and existing rows in place across polls and pagination.
     insertRows(log, additions);
@@ -376,13 +386,20 @@
     }
   }
   async function load(previous=false) {
-    if (fetching || authLost) return;
+    if (fetching || authLost || searchTimer) return;
     const requestGeneration = generation;
     fetching = true;
     try {
-      const position = previous && first ? '&before=' + first : cursor ? '&after=' + cursor : '';
-      const deathPosition = previous && deathFirst ? '&death_before=' + deathFirst : deathCursor ? '&death_after=' + deathCursor : '';
-      const data = await api('/data?kind=' + encodeURIComponent(kind.value) + position + deathPosition + '&q=' + encodeURIComponent(search?.value.trim() || ''));
+      const params = new URLSearchParams({kind:kind.value, source:source.value, q:search.value.trim()});
+      if (previous) {
+        // ID 1 excludes exhausted streams while the other stream pages backwards.
+        params.set('before', olderEvents ? first : 1);
+        params.set('death_before', olderDeaths ? deathFirst : 1);
+      } else {
+        if (cursor) params.set('after', cursor);
+        if (deathCursor) params.set('death_after', deathCursor);
+      }
+      const data = await api('/data?' + params);
       if (requestGeneration !== generation || authLost) return;
       if (compact && String(data.viewer_id) !== root.dataset.user) {
         revokePopout();
@@ -439,6 +456,8 @@
       document.dispatchEvent(new CustomEvent('hub:console-state',{detail:data}));
       fail(archived ? '' : showLaunch ? launch.error || '' : retrying(shared) ? '' : shared.error || '');
       append([...data.events, ...(data.deathlinks || []).map(entry => ({...entry, id: 'deathlink:' + entry.id}))],previous,historyLoaded && !previous);
+      if (previous || !deathCursor) olderDeaths = (data.deathlinks?.length || 0) >= data.limit;
+      if (previous || !cursor) olderEvents = data.events.length >= data.limit;
       if (data.deathlinks?.length) {
         deathFirst = deathFirst ? Math.min(deathFirst, data.deathlinks[0].id) : data.deathlinks[0].id;
         if (!previous) deathCursor = data.deathlink_cursor;
@@ -448,7 +467,7 @@
         first = first ? Math.min(first,data.events[0].id) : data.events[0].id;
         if (!previous) cursor = data.cursor;
       }
-      if (previous || !position) older.disabled = data.events.length < 100 && (data.deathlinks?.length || 0) < 100;
+      older.disabled = !olderEvents && !olderDeaths;
       if (archived) archiveLoaded = true;
     } catch (e) { if (requestGeneration === generation) fail(e.message); }
     finally { fetching = false; }
@@ -511,16 +530,34 @@
     }
     finally{sending=false;if(submit)submit.disabled=!lastData?.server||startingRoom(lastData);}
   });
-  kind.addEventListener('change',() => {
-    savePreferences();
+  function reloadHistory() {
+    showSearchScope();
     generation++;
     clearHistory();
     load();
+  }
+  kind.addEventListener('change',() => {
+    savePreferences();
+    reloadHistory();
+  });
+  source.addEventListener('change', () => {
+    try { localStorage.setItem(sourceKey, source.value); } catch {}
+    reloadHistory();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== sourceKey) return;
+    source.value = event.newValue === 'live' ? 'live' : 'all';
+    reloadHistory();
   });
   search?.addEventListener('input',() => {
+    showSearchScope();
+    savePreferences();
     generation++;
     clearTimeout(searchTimer);
-    searchTimer=setTimeout(() => kind.dispatchEvent(new Event('change')), 300);
+    searchTimer=setTimeout(() => {
+      searchTimer = null;
+      reloadHistory();
+    }, 300);
   });
   older.addEventListener('click',() => load(true));
   // Commands are inserted into the composer. Selection never sends a request.
