@@ -11,7 +11,7 @@
   {% if round_ready %}<div class="round-quick-actions"><a class="btn small" href="{{ url_for('live.dashboard',sid=s.id,build_id=build.id) }}" aria-label="{{ _('Erweiterte Statistiken öffnen') }}">{{ icon('activity') }}{{ _("Statistiken") }}</a><a class="btn small" href="{{ url_for('mvp.build_stats',sid=s.id,build_id=build.id) }}">{{ icon('chart') }}{{ _("Seed-Analyse") }}</a></div>{% endif %}</div>
 </header>
 {% if round_phase == 'setup' %}<p class="status-note warn">{{ _('Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein.') }} <a href="#{{ 'round-host-connection' if manage else 'setup' }}">{{ _('Verbindung einrichten') if manage else _('Spiel vorbereiten') }}</a></p>{% endif %}
-{% if round_phase != 'completed' and not play %}<div class="round-readiness" id="round-readiness" data-refresh-fragment>{{ progress(ready_count, member_count, _('Gemeinsam startklar')) }}<p class="small muted">{% if not is_member %}{{ _("Tritt der Lobby bei und wähle dein Spiel.") }}{% elif not own_entry %}{{ _("Wähle dein Spiel und übernimm die Standardwerte oder passe die Einstellungen an.") }}{% elif not own_entry.ready_valid %}{{ _("Deine Auswahl ist gespeichert. Melde dich bereit, wenn sie für dich passt.") }}{% elif manage and all_ready %}{{ _("Alle sind bereit. Du kannst den Seed generieren.") }}{% else %}{{ _("Du bist bereit. Der Host startet, sobald alle startklar sind.") }}{% endif %}</p></div>{% endif %}
+{% if round_phase != 'completed' and not play %}<div class="round-readiness" id="round-readiness" data-refresh-fragment>{{ progress(ready_count, member_count, _('Gemeinsam startklar')) }}<p class="small muted">{% if not is_member %}{{ _("Tritt der Lobby bei und wähle dein Spiel.") }}{% elif not own_entry %}{{ _("Wähle dein Spiel und übernimm die Standardwerte oder passe die Einstellungen an.") }}{% elif not own_entry.ready_valid %}{{ _("Deine Auswahl ist gespeichert. Melde dich bereit, wenn sie für dich passt.") }}{% elif manage and all_ready and not rom_blocked %}{{ _("Alle sind bereit. Du kannst den Seed generieren.") }}{% else %}{{ _("Du bist bereit. Der Host startet, sobald alle startklar sind.") }}{% endif %}</p></div>{% endif %}
 <nav class="round-nav" aria-label="{{ _("Rundenbereiche") }}">
 {% set round_tabs=[('play',_('Rückblick') if round_phase == 'completed' else _('Generierung') if round_phase == 'generating' else _('Live') if round_ready else _('Spielen'),'play'),('players',_('Spieler & Items') if round_ready else _('Mitspieler'),'users')] %}
 {% if round_ready %}{% set round_tabs=round_tabs+[('setup',_('Dateien & Setup'),'download')] %}{% endif %}
@@ -33,6 +33,19 @@
 {% else %}
   <section id="round-participants" data-refresh-fragment><div class="section-head"><h2>{{ _("Mitspieler") }}</h2><a class="btn small" href="{{ url_for('session_view',sid=s.id,_anchor='play') }}" data-session-refresh>{{ _("Teilnehmer aktualisieren") }}</a></div>{% with show_readiness=round_phase == 'preparation' %}{% include "round_participants.html" %}{% endwith %}</section>
   {% include "round_preparation.html" %}
+  <div id="round-rom-status" data-refresh-fragment>
+    {% set required_roms = rom_statuses.values()|rejectattr('state','equalto','none')|list %}
+    {% if required_roms %}
+    <section class="panel" aria-labelledby="round-rom-heading"><h2 id="round-rom-heading">{{ _("Basis-ROMs für diesen Seed") }}</h2>
+      <ul class="stack">{% for row in required_roms %}<li>
+        <div class="row"><strong>{{ row.game }}</strong><span class="chip {{ 'ok' if row.state == 'available' else 'warn' }}">{{ _(row.message) }}</span>
+        {% if row.state != 'available' %}
+        <a href="{{ url_for('game', slug=row.slug, session=s.id, _anchor='base-rom') }}">{{ _("ROM bereitstellen") if (g.user.is_admin or g.user.is_trusted) and row.state != 'review' else _("ROM-Anforderungen ansehen") }}</a>
+        {% endif %}</div>
+      </li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+  </div>
   {% include "round_generation.html" %}
 {% endif %}
 </section>

@@ -1,0 +1,43 @@
+{% if rom.state == 'review' %}
+<p class="status-note warn">{{ _("Die ROM-Anforderungen dieser APWorld-Version müssen geprüft werden.") }}
+  {% if g.user.is_admin and not rom_admin %}<a href="{{ url_for('admin', rom_game=rom.slug, _anchor='rom-library') }}">{{ _("ROM-Anforderungen verwalten") }}</a>{% endif %}
+</p>
+{% endif %}
+{% for field in rom.fields %}
+<div class="rom-field">
+  <div class="row">
+    {% if rom.fields|length > 1 %}<strong>{{ field.key }}</strong>{% endif %}
+    {% if field.label %}<span>{{ field.label }}</span>{% endif %}
+    {% if rom.fields|length > 1 or field.state != rom.state %}<span class="chip {{ 'ok' if field.state == 'available' else 'warn' }}">{{ _(field.message) }}</span>{% endif %}
+    {% if field.local %}<small>{{ _("Lokale Archipelago-Konfiguration") }}</small>{% endif %}
+  </div>
+  {% if field.state == 'incompatible' %}
+    <p class="small">{{ _("Die vorhandene Datei passt nicht zu den Prüfsummen dieser APWorld-Version oder ist nicht lesbar.") }}</p>
+  {% endif %}
+  {% if rom.state != 'review' and ((rom_admin and g.user.is_admin) or ((g.user.is_admin or g.user.is_trusted) and field.state != 'available' and (not field.upload or g.user.is_admin))) %}
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('upload_rom', slug=rom.slug) }}" class="rom-upload stack" data-rom-upload
+        data-checking="{{ _('Upload wird validiert …') }}" data-error="{{ _('Die ROM konnte nicht hochgeladen werden.') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="setting" value="{{ field.key }}">
+    <input type="hidden" name="revision" value="{{ rom.capability.revision }}">
+    {% if rom_admin %}<input type="hidden" name="origin" value="admin">{% endif %}
+    {% if preselect %}<input type="hidden" name="session" value="{{ preselect }}">{% endif %}
+    <label class="rom-drop" data-rom-drop>
+      <strong>{{ _("Basis-ROM auswählen") }}</strong>
+      <span class="small muted">{{ _("Datei hierher ziehen oder auswählen") }} · {{ field.extensions|join(', ') }}</span>
+      <input type="file" name="rom" accept="{{ field.extensions|join(',') }}" required>
+    </label>
+    <label class="small"><input type="checkbox" name="lawful" value="1" required> {{ _("Ich stelle diese ROM rechtmäßig bereit.") }}</label>
+    <div class="row"><button>{{ _("ROM ersetzen") if field.upload else _("ROM hochladen") }}</button>
+      <progress hidden aria-label="{{ _('Upload-Fortschritt') }}"></progress><span class="small" role="status" data-rom-message></span>
+    </div>
+  </form>
+  {% elif field.state != 'available' and rom.state != 'review' %}
+  <p class="small muted">{{ _("Bitte eine berechtigte Person, die Basis-ROM bereitzustellen.") }}</p>
+  {% endif %}
+  <details class="technical-options"><summary>{{ _("Technische Details") }}</summary>
+    <p class="small">{{ _("AP-Einstellung") }} <code>{{ rom.capability.group }}.{{ field.key }}</code> · {{ field.extensions|join(', ') }}</p>
+    {% for kind in ['md5', 'sha256'] %}{% if field[kind] %}<div class="small">{{ 'MD5' if kind == 'md5' else 'SHA-256' }}<ul>{% for digest in field[kind] %}<li><code>{{ digest }}</code></li>{% endfor %}</ul></div>{% endif %}{% endfor %}
+  </details>
+</div>
+{% endfor %}

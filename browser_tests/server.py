@@ -84,7 +84,7 @@ def main():
         logging.info("MOCK schema extraction: %s games",len(index["games"]))
         return True,"Mock extraction of known inert APWorld; no Python world code executed."
 
-    def mock_generate(players,out,spoiler,race,expected_worlds=None):
+    def mock_generate(players,out,spoiler,race,expected_worlds=None,rom_uploads=None):
         if not players.resolve().is_relative_to(root) or not out.resolve().is_relative_to(root):
             raise RuntimeError("Generator path escaped test root")
         for module,digest in (expected_worlds or {}).items():

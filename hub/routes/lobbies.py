@@ -10,6 +10,7 @@ from hub.web import app
 from hub.services.selection import get_schema, group_default_ref, resolve_template, capture_template, template_info, templates_for, session_entries, session_yamls, get_session, can_manage_session
 from hub.routes.security import login_required
 from hub.routes.admin import admin_delete_round
+from hub.services import rom_library
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -111,6 +112,9 @@ def session_view(sid, selection=None, build_id=None):
     console_primary = round_ready and live_access and not play["race"]
     if round_ready and live_access and request.method == "GET" and play["live_connection"]:
         live_routes.open_room(chosen)
+    rom_statuses = rom_library.statuses(entry["game"] for entry in entries) if not play else {}
+    rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in rom_statuses.values())
+    rom_reminders = [row for row in game_catalog.host_rom_requirements(entries) if row["slug"] not in rom_statuses]
     return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap, invite_url=invite_url,
                            generation=generation, generation_settings=db.loads(generation['snapshot']) if generation else {},
                            generation_error=rounds.generation_error(generation['log']) if generation and generation['status'] == 'failed' else '',
@@ -118,7 +122,7 @@ def session_view(sid, selection=None, build_id=None):
                            round_ready=round_ready, live_access=live_access,
                            console_primary=console_primary,console_commands=ap_console.COMMANDS,
                            play=play, **play, s=row, entries=entries, games=games,
-                           host_rom_requirements=game_catalog.host_rom_requirements(entries),
+                           host_rom_requirements=rom_reminders, rom_statuses=rom_statuses, rom_blocked=rom_blocked,
                            manage=can_manage_session(row), build_history=history,
                            host_name=host_user["username"] if host_user else "Nicht mehr vorhanden",
                            lobby_guests=guests, is_member=is_member,

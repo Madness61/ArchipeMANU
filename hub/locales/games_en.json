@@ -714,7 +714,7 @@
       "Your own original Super Mario World (USA).sfc ROM, Archipelago and an SNI-compatible SNES emulator."
     ],
     "steps": [
-      "The host must configure the US ROM on the generator computer before generation. Players then open their .apsmw file with Archipelago and select their own ROM. Start the generated .sfc in the emulator, configure SNI/Lua connector and connect the SNES client."
+      "Provide the US ROM for the generator computer under Base ROM. Players then open their .apsmw file with Archipelago and select their own ROM. Start the generated .sfc in the emulator, configure SNI/Lua connector and connect the SNES client."
     ]
   },
   "sm": {
@@ -723,7 +723,7 @@
       "Japan/USA Super Metroid ROM, Archipelago and an SNI-compatible SNES emulator."
     ],
     "steps": [
-      "Provide the original ROM for generation/patching. Apply your slot patch with Archipelago, start the generated ROM and connect SNI and the SNES client to the round."
+      "Apply the slot patch to your own original ROM with Archipelago, start the generated ROM and connect SNI and the SNES client to the round."
     ]
   },
   "tunic": {

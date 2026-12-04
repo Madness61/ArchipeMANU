@@ -15,6 +15,7 @@ import os
 import random
 import sys
 from inspect import cleandoc
+from pathlib import Path
 
 
 def hide_builtin_worlds(names: set[str]) -> None:
@@ -121,9 +122,12 @@ def extract(out_dir: str) -> None:
     import Options
     import Utils
     from worlds import AutoWorldRegister, failed_world_loads
+    from hub.integrations import roms
 
     os.makedirs(out_dir, exist_ok=True)
     index = {"ap_version": Utils.__version__, "games": {}, "failed": failed_world_loads}
+    host_paths = rom_host_paths()
+    index["rom_host_paths"] = host_paths
 
     for game, world in sorted(AutoWorldRegister.world_types.items()):
         if world.hidden:
@@ -154,6 +158,10 @@ def extract(out_dir: str) -> None:
                 "items": sorted(world.item_names) + sorted(world.item_name_groups),
                 "locations": sorted(world.location_names) + sorted(world.location_name_groups),
             }
+            try:
+                schema["rom"] = roms.describe(world)
+            except Exception:
+                logging.exception("Could not inspect ROM requirements for %s", game)
         except Exception as e:  # one broken world must not break the whole index
             index["failed"][game] = f"Optionen konnten nicht gelesen werden: {e!r}"
             continue
@@ -196,14 +204,43 @@ def validate_player_files(players):
         random.setstate(state)
 
 
-def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_output=False) -> None:
+def rom_host_paths():
+    import Utils
+
+    user, local = Utils.user_path(), Utils.local_path()
+    filenames = ("options.yaml", "host.yaml")
+    locations = list(filenames) if Path.cwd() != Path(local) else []
+    locations += [os.path.join(user, name) for name in filenames]
+    return dict(user=user, local=local, settings=[str(Path(p).absolute()) for p in locations])
+
+
+def headless_settings():
+    import settings
+
+    settings.no_gui = True
+    settings.skip_autosave = True
+    if not any(Path(p).is_file() for p in rom_host_paths()["settings"]):
+        settings.get_settings._cache = settings.Settings(None)
+
+
+def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_output=False, rom_plan=None) -> None:
     sys.argv = ["Generate.py", "--player_files_path", players, "--outputpath", out,
                 "--spoiler", str(spoiler)] + (["--race"] if race else [])
     if seed is not None:
         sys.argv += ["--seed", str(seed)]
     if skip_output:
         sys.argv += ["--skip_output"]
+    import settings
     import Utils
+
+    settings.no_gui = True
+    settings.skip_autosave = True
+    if rom_plan is not None:
+        from hub.integrations import roms
+
+        working = Path(rom_plan).parent
+        plan = json.loads(Path(rom_plan).read_text(encoding="utf-8"))
+        used_roms = roms.prepare(players, plan, working)
     Utils.init_logging("Generate_hub", loglevel="info")  # AP's own setup, also logs to stdout for the hub
 
     import Generate
@@ -212,6 +249,16 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
     validate_player_files(players)
     args, seed = Generate.main()
     multiworld = ERmain(args, seed)
+    if rom_plan is not None:
+        decompressed = working / "ZOOTDEC.z64"
+        if decompressed.is_file():
+            used_roms.append(roms.file_metadata(decompressed))
+        for archive in Path(out).glob("AP_*.zip"):
+            try:
+                roms.assert_archive_safe(archive, used_roms + plan["protected"])
+            except Exception:
+                archive.unlink(missing_ok=True)
+                raise
     if race:
         # Item placement information must not reveal race spoilers.
         print("Race mode: item distribution analytics disabled.")
@@ -300,18 +347,20 @@ def main() -> None:
     parser.add_argument("--race", action="store_true")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--skip-output", action="store_true")
+    parser.add_argument("--rom-plan")
     args = parser.parse_args()
 
     sys.path.insert(0, os.getcwd())
     logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(message)s")
     hide_builtin_worlds({n for n in args.hide.split(",") if n})
+    headless_settings()
 
     if args.command == "extract":
         extract(args.out)
     elif args.command == "preview":
         preview_checks(args.players, args.out)
     else:
-        generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output)
+        generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output, args.rom_plan)
 
 
 if __name__ == "__main__":

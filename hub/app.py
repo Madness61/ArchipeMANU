@@ -2,7 +2,7 @@
 from flask import Flask
 from hub.web import app
 from hub import config, db, auth, mvp, community, live_store, live_routes, ap_console, console_routes, logic_routes, ap_bridge
-from hub.routes import rounds, security, overview, library, templates, accounts, lobbies, admin
+from hub.routes import rounds, security, overview, library, templates, accounts, lobbies, admin, roms
 from hub.services.selection import (get_schema, group_default_ref, resolve_template, uploaded_preset, capture_template, entry_preset, can_edit_template, template_info, templates_for, open_sessions, user_values, session_entries, session_yamls, entry_yaml, get_session, can_manage_session)
 from hub.routes.lobbies import session_view
 
@@ -36,6 +36,7 @@ def create_app() -> Flask:
     app.secret_key = config.secret_key()
     auth.configure(app)
     app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024
-    if ap_bridge.ap_ready() and not (config.SCHEMAS / "index.json").exists():
+    if ap_bridge.ap_ready() and (not (config.SCHEMAS / "index.json").exists()
+            or ((config.AP_SOURCE / "settings.py").is_file() and "rom_host_paths" not in ap_bridge.index())):
         ap_bridge.start_extract()
     return app

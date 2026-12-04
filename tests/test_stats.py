@@ -77,6 +77,7 @@ class RunnerStatisticsTests(unittest.TestCase):
                 location(14, 3, 1, 24, Classification.filler),
             ])
         modules = {
+            "settings": SimpleNamespace(no_gui=False),
             "Utils":SimpleNamespace(init_logging=lambda *a, **k: None),
             "Generate":SimpleNamespace(main=lambda: (SimpleNamespace(), 123)),
             "Main":SimpleNamespace(main=lambda args, seed: world),

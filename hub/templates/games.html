@@ -42,7 +42,6 @@
     <p class="small muted">{{ _('Vorlagen: {v0}',v0=item.template_count|localnumber) if item.template_count is not none else _('Vorlagen nach Aktivierung verfügbar') }}{% if item.deathlink_setting %} · {{ _('DeathLink-Einstellung vorhanden') }}{% endif %}</p>
     {% if item.experience.rounds %}<p class="small">{{ _('In {v0} zugänglichen Runden gewählt · {v1} abgeschlossen',v0=item.experience.rounds|localnumber,v1=item.experience.completed|localnumber) }}</p>{% endif %}
     {% if item.installed %}{% with check_slug=item.slug %}{% include "check_preview.html" %}{% endwith %}{% endif %}
-    {% if item.catalog.host_rom %}<p class="status-note warn small"><strong>{{ _("Für den Host:") }}</strong> {{ _("Original-ROM vor der Generierung auf dem Generator-Rechner einrichten.") }}</p>{% endif %}
     <p class="muted small" style="margin:8px 0">
       {{ _('Von ') ~ item.added_by if item.added_by else _('In Archipelago enthalten') }}
     </p>

@@ -14,6 +14,8 @@ from hub import ap_bridge, config, db, stats, yamlgen
 from hub.routes.registry import rounds as bp
 from hub.services.selection import slot_fingerprint
 from hub.services import guides as guide_store
+from hub.services import rom_library
+from hub.i18n import t
 
 _LOCK = threading.RLock()
 
@@ -270,7 +272,8 @@ def _generate_job(build_id: int, snapshot: dict, files: list[tuple[str, str]]):
         expected = {slot["game"]: slot["apworld_sha256"] for slot in snapshot["slots"]
                     if slot["apworld_sha256"]}
         ok, log, archive = ap_bridge.generate(
-            players, output, snapshot["spoiler"], snapshot["race"], expected_worlds=expected)
+            players, output, snapshot["spoiler"], snapshot["race"], expected_worlds=expected,
+            **({"rom_uploads": snapshot["rom_uploads"]} if "rom_uploads" in snapshot else {}))
         if not ok or archive is None:
             raise ValueError(log[-12000:] or "Archipelago hat keine Seed-ZIP erzeugt.")
         stats_path = output / "item_distribution.json"
@@ -308,6 +311,9 @@ def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[st
                 conn.rollback()
                 return None, ["Für diese Session läuft bereits eine Generierung."]
             selected, files, errors = preflight(sid)
+            roms = rom_library.statuses((slot["game"] for slot in selected), conn) if not errors else {}
+            errors.extend(f"{row['game']} – {t(row['message'])}" for row in roms.values()
+                          if row["state"] not in (rom_library.AVAILABLE, rom_library.NONE))
             if errors:
                 conn.rollback()
                 return None, errors
@@ -316,6 +322,9 @@ def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[st
                 "slots": selected, "yamls": {name: hashlib.sha256(txt.encode("utf-8")).hexdigest() for name,txt in files},
                 "spoiler": spoiler, "race": race, "created_at": utc_now(),
             }
+            if roms:
+                snapshot["rom_uploads"] = sorted({field["stored"]["sha256"]
+                    for row in roms.values() for field in row["fields"] if field["stored"]})
             bid = conn.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (?,?,?,?)",
                                (sid, "queued", json.dumps(snapshot, ensure_ascii=False), utc_now())).lastrowid
             conn.execute("UPDATE sessions SET locked=1,completed_at=NULL WHERE id=?",(sid,))

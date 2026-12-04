@@ -42,7 +42,7 @@ Passwörter liegen als gesalzene scrypt-Hashes vor. Sitzungen und Einrichtungsco
 
 ## Daten sichern und aktualisieren
 
-`data/` enthält SQLite, den geheimen Cookie-Schlüssel, APWorld-Archive und alle Seed-/YAML-/Ausgabedateien. Nie löschen, durch Testdaten ersetzen oder selektiv auf einen veralteten Stand zurücksetzen.
+`data/` enthält SQLite, den geheimen Cookie-Schlüssel, APWorld-Archive, die Basis-ROMs unter `roms/` sowie Seed-, YAML- und Ausgabedateien. Nie löschen, durch Testdaten ersetzen oder selektiv auf einen veralteten Stand zurücksetzen.
 
 1. Laufende Generatoren abschließen lassen und Hub geordnet stoppen.
 2. Den **vollständigen** Datenordner in einen neuen Backupordner kopieren; bei laufender SQLite nur die SQLite-Backup-API statt einer einzelnen DB-Dateikopie verwenden.
@@ -51,11 +51,19 @@ Passwörter liegen als gesalzene scrypt-Hashes vor. Sitzungen und Einrichtungsco
 
 Migrationen laufen additiv beim Start; die gemeinsame Konsole ergänzt lediglich die Kennzeichnung `automatic` an vorhandenen Aufzeichnungsdatensätzen. Bestehende Seed-Einstellungen bleiben erhalten. Code im Arbeitsverzeichnis eines laufenden Servers nur bei kontrolliertem Update ersetzen: alte Python-Prozesse laden Templates und Module sonst möglicherweise aus verschiedenen Ständen. Das Mergen eines PR ist noch kein Neustart eines laufenden Hub-Prozesses.
 
+## Basis-ROMs
+
+Administratoren und als vertrauenswürdig markierte Benutzer können rechtmäßig bereitgestellte Basis-ROMs über die Spielseite hochladen. Administrationsaktionen zum Ersetzen, Löschen und Zuordnen liegen unter **Spiele & APWorlds → ROM-Verwaltung**. Das Uploadlimit beträgt 128 MiB je Datei. Sichere `roms/` und die zugehörigen SQLite-Metadaten gemeinsam und gib solche Backups nur an entsprechend berechtigte Personen weiter.
+
+Der Hub liest die ROM-Formate und Prüfsummen aus der installierten APWorld. Delta-Patches mit deklarierten ROM-Einstellungen und die bekannten Generatoranforderungen der eingebauten Welten werden automatisch erkannt. Einstellungen, die ausschließlich der Spieleclient verwendet, blockieren die Lobby nicht. Für nicht standardisierte Custom APWorlds kann ein Administrator je Version mehrere unterstützte Dateipfade über die APWorld-Einstellungsgruppe, Dateiendungen und geprüfte MD5- oder SHA-256-Werte zuordnen. Optionenabhängige ROM-Anforderungen und fest im APWorld-Code verdrahtete Dateipfade lassen sich nicht allgemein auslesen oder überschreiben.
+
+Der Generator verwendet kompatible Uploads zuerst und kann auf gültige Dateipfade aus der lokalen AP-Konfiguration zurückgreifen. Die benötigten Dateien werden pro Generierung temporär kopiert. Nach einem AP-Update kann die Administration die Optionen und ROM-Anforderungen erneut einlesen.
+
 ## Fehlerbehebung
 
 - **AP nicht eingerichtet:** Setup/`AP_SOURCE`/`AP_PYTHON` prüfen; Installationsfehler im Serverlog lesen.
 - **APWorld nicht geladen:** Versions-/Importmeldung in der Bibliothek bzw. Administration ansehen. Aktiviert ist nicht gleich erfolgreich importiert. Abhängigkeiten/Versionen müssen zur AP-Laufzeit passen.
-- **ROM fehlt:** benötigte eigene Originaldatei gemäß Spielanleitung in der AP-Konfiguration hinterlegen. Der Hub lädt keine ROMs herunter.
+- Bei „ROM fehlt“ führt der Link in der Lobby zur Spielseite mit benötigter Region, Revision und Upload. Eine falsche Prüfsumme erfordert einen kompatiblen Dump. Bei „Validierung erforderlich“ sollte ein Administrator die Anforderungen der installierten APWorld prüfen.
 - **Generierung fehlt:** alle beigetretenen Teilnehmer müssen ein gültiges Spiel samt Einstellungen besitzen und bereit sein. Versions-/Vorlagenwechsel erfordern erneute Bestätigung.
 - **Offizieller Raum pausiert:** Das Öffnen der laufenden Runde löst eine Hintergrundprüfung aus. Gleichzeitige Besucher teilen sich pro Raum maximal zwei Aufweckversuche. Der Hub respektiert die WebHost-Rate-Limits und prüft beim Verbindungsaufbau den Seed. Im automatischen Portmodus übernimmt er einen neu gemeldeten Port.
 - **Textverbindung unterbrochen:** tatsächlichen Raum/Port, WS/WSS und Raumpasswort prüfen. Die Diagnose zeigt den Zustand von WebHost-API und Socket. `/hint` wird vom Server autorisiert und ggf. berechnet.

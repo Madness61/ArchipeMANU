@@ -6,7 +6,7 @@ from hub import game_catalog
 from hub.web import app
 from hub.services.selection import get_schema, capture_template, template_info, templates_for, open_sessions, user_values
 from hub.routes.security import login_required, admin_required
-from hub.services import guides
+from hub.services import guides, rom_library
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -76,6 +76,7 @@ def game(slug):
                                support_label=game_catalog.SUPPORT_STATES[item["support_state"]],
                                guide=guides.get(slug))
     return render_template("game.html", schema=schema, item=item, templates=templates_for(schema), sessions=open_sessions(),
+                           rom=rom_library.statuses([slug]).get(slug),
                            game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"], guide=guides.get(slug)),
                            guide=guides.get(slug),
                            preselect=request.args.get("session", type=int))
