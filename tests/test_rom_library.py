@@ -150,12 +150,16 @@ class ROMLibraryTests(unittest.TestCase):
 
     def test_manual_mapping_requires_admin_and_the_current_revision(self):
         self.add_game("test_world", "Test World", [], mode="review")
+        self.schemas["test_world"]["rom"]["executable_settings"] = ["executable"]
         self.write_schemas()
         self.assertEqual(self.state("test_world")["state"], rom_library.REVIEW)
         fields = {"mode": "required", "revision": REVISION,
                   "requirements": f"base_rom | .bin | {hashlib.sha256(ORIGINAL).hexdigest()} | Japan 1.0"}
         endpoint = "/admin/roms/test_world/mapping"
         self.assertEqual(self.post(self.trusted, endpoint, fields).status_code, 403)
+        executable = {**fields, "requirements": fields["requirements"].replace("base_rom", "executable")}
+        self.post(self.admin, endpoint, executable)
+        self.assertEqual(self.state("test_world")["state"], rom_library.REVIEW)
         self.assertEqual(self.post(self.admin, endpoint, fields).status_code, 303)
         self.assertEqual(self.upload(self.trusted, key="base_rom").status_code, 200)
         self.assertEqual(self.state("test_world")["state"], rom_library.AVAILABLE)

@@ -251,6 +251,7 @@ class RealProgressionTests(unittest.TestCase):
                     self.assertEqual(ap_bridge.schema(slug)["rom"]["mode"], "none")
             status = rom_library.statuses(games)
             self.assertTrue(all(row["fields"][0]["local"] for row in status.values()), status)
+            self.assertEqual(status["fixture_red"]["capability"]["executable_settings"], ["executable"])
             with db.transaction() as conn:
                 user_id = conn.execute("INSERT INTO users(username,slot_name,is_admin) VALUES ('Fixture','Fixture',1)").lastrowid
             rom_library.upload("fixture_red", "rom_file", status["fixture_red"]["capability"]["revision"],

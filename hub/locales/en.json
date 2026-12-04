@@ -2569,5 +2569,6 @@
   "rom_worker_conflict": "{v0}: Conflicting base ROMs for the same AP setting.",
   "rom_worker_setting": "{v0}: The AP setting {v1} is not a file path.",
   "rom_archive_original": "A seed archive contains a base ROM.",
-  "rom_archive_unverified": "A nested seed archive could not be verified."
+  "rom_archive_unverified": "A nested seed archive could not be verified.",
+  "rom_executable_setting": "Executable AP settings cannot be used for base ROMs."
 }

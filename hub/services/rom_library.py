@@ -271,6 +271,8 @@ def set_mapping(slug, revision, rows, mode):
             raise Conflict("Die ROM-Anforderungen haben sich geändert. Lade die Seite neu.")
         if cap.get("builtin") and cap["mode"] == "required":
             raise Conflict("Diese APWorld deklariert die ROM-Anforderungen für den Generator.")
+        if any(rule["key"] in cap.get("executable_settings", ()) for rule in files):
+            raise ValueError("Ausführbare AP-Einstellungen sind für Basis-ROMs gesperrt.")
         _idle(conn, slug)
         if mode == "auto":
             conn.execute("DELETE FROM rom_mappings WHERE slug=?", (slug,))

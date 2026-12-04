@@ -52,17 +52,21 @@ def describe(world):
                 revision.update(hashlib.file_digest(stream, "sha256").digest())
 
     candidates = []
+    executable_settings = []
     setting_group = getattr(settings.get_settings(), group, None)
     if isinstance(setting_group, settings.Group):
         for key in setting_group.get_type_hints():
-            path = object.__getattribute__(setting_group, key) if hasattr(type(setting_group), key) else None
+            path = getattr(type(setting_group), key, None)
             if not isinstance(path, settings.FilePath):
+                continue
+            if path.is_exe:
+                executable_settings.append(key)
                 continue
             snes = isinstance(path, settings.SNESRomPath)
             if not snes and "rom" not in key.split("_"):
                 continue
             # Use declarations on the class. A host's local filename is not a format.
-            default = str(getattr(type(setting_group), key))
+            default = str(path)
             extension = Path(default).suffix.lower()
             extensions = [extension] if EXTENSION.fullmatch(extension) else []
             if snes and extension in (".sfc", ".smc"):
@@ -85,6 +89,7 @@ def describe(world):
     else:
         mode = "none"
     return dict(group=group, revision=revision.hexdigest(), candidates=candidates, mode=mode, builtin=builtin,
+                executable_settings=executable_settings,
                 isolate_oot=builtin and slug == "oot")
 
 
@@ -186,6 +191,8 @@ def prepare(players, plan, working):
         for rule in rules:
             key = rule["key"]
             raw = group.get(key) if isinstance(group, dict) else getattr_raw(group, key)
+            if key in capability["executable_settings"]:
+                raise ValueError("Ausführbare AP-Einstellungen sind für Basis-ROMs gesperrt.")
             if raw is not None and not isinstance(raw, str):
                 raise ValueError(f"{game}: Die AP-Einstellung {key} ist kein Dateipfad.")
             assigned = matching_uploads(plan["uploads"], slug, rule)

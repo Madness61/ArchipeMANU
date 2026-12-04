@@ -21,6 +21,10 @@ class FixtureSettings(settings.Group):
         md5s = {hashes!r}
         copy_to = {slug + ".bin"!r}
 
+    class Executable(settings.UserFilePath):
+        is_exe = True
+
+    executable: Executable = Executable("unused.exe")
     rom_file: BaseROM = BaseROM(BaseROM.copy_to)
 
 
