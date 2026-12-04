@@ -15,7 +15,8 @@
   {% else %}<span class="chip">{{ _("noch nie") }}</span>{% endif %}</span></p>
 
 </section>
-<details class="panel" id="admin-games" {% if pending_worlds or failed or status.status == 'error' %}open{% endif %}><summary><h2>{{ _("Spiele & APWorlds") }}</h2></summary>
+<details class="panel" id="admin-games" {% if pending_worlds or failed or status.status == 'error' or request.args.get('rom_game') is not none %}open{% endif %}><summary><h2>{{ _("Spiele & APWorlds") }}</h2></summary>
+{% include "admin_roms.html" %}
 <h3>{{ _("APWorlds") }}</h3>
 {% if pending_worlds %}<section class="panel" id="pending-worlds"><h3>{{ _('Zur Freigabe eingereicht') }}</h3>
 {% for world in pending_worlds %}<div class="row spread"><p><strong>{{ world.display_name }}</strong> · {{ world.version }} · {{ world.username }}</p><a href="{{ url_for('admin_download_apworld',sha256=world.sha256) }}">{{ _('APWorld herunterladen') }}</a>
@@ -107,7 +108,7 @@
 
 </details>
 <section class="admin-group"><h2>{{ _("Benutzer") }}</h2><h3 id="accounts">{{ _("Accounts verwalten") }}</h3>
-<p class="small muted">{{ _('Die Vertrauensberechtigung erlaubt die Aktivierung von APWorld-Code.') }}</p>
+<p class="small muted">{{ _('Die Vertrauensberechtigung erlaubt die Aktivierung von APWorld-Code und den erstmaligen ROM-Upload.') }}</p>
 <p class="muted small">{{ _("Beim Löschen werden Anmeldung und Teilnahme entfernt. Gemeinsame Runden, Seeds, Vorlagen, Anleitungen und Spiel-Uploads bleiben erhalten und werden dir übertragen. Bereits exportierte Seeds behalten ihre bisherigen Slotnamen. Dein eigenes Admin-Konto kannst du hier nicht löschen.") }}</p>
 <p class="muted small">{{ _("Neue Spieler erstellen ihr Konto selbst mit Benutzername und Passwort.") }}</p>
 <p class="muted small">{{ _("Persönliche Einrichtungscodes nur an den jeweiligen Kontobesitzer weitergeben. Nach der Passwortvergabe werden seine bisherigen Sitzungen beendet.") }}</p>
@@ -146,3 +147,4 @@
 </tbody></table></div>
 </section>
 {% endblock %}
+{% block scripts %}{% if rom_game and rom_game.fields %}<script src="{{ url_for('static',filename='rom_upload.js') }}" defer></script>{% endif %}{% endblock %}

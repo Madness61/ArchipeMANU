@@ -8,6 +8,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from hub import config, apworld_library
 
@@ -272,11 +273,13 @@ def schema(slug: str) -> dict | None:
     return _load_json(config.SCHEMAS / f"{slug}.json")
 
 
-def world_error(slug, requested_sha=""):
+def world_error(slug, requested_sha="", active_worlds=None):
     data = schema(slug)
     if data is None:
         return "APWorld oder eingelesenes Optionsschema fehlt."
-    active = next((v["sha256"] for v in list_apworld_versions() if v["active"] and v["module"] == slug),"")
+    if active_worlds is None:
+        active_worlds = {v["module"]: v["sha256"] for v in list_apworld_versions() if v["active"]}
+    active = active_worlds.get(slug, "")
     if requested_sha and requested_sha != active:
         return "Die gewählte APWorld-Version fehlt oder ist nicht aktiv. Gewünschte Version aktivieren und Optionen neu einlesen."
     if data.get("custom") and not active:
@@ -289,7 +292,10 @@ def world_error(slug, requested_sha=""):
 # --- Generation --------------------------------------------------------------------------------
 
 def generate(yaml_dir: Path, out_dir: Path, spoiler: int, race: bool,
-             expected_worlds: dict[str, str] | None = None) -> tuple[bool, str, Path | None]:
+             expected_worlds: dict[str, str] | None = None,
+             rom_uploads: list[str] | None = None) -> tuple[bool, str, Path | None]:
+    from hub.services import rom_library
+
     with ap_lock:
         # Check the exact active archive bytes while holding the same lock used
         # by upload/activation routes. Version switches cannot race a build.
@@ -303,6 +309,10 @@ def generate(yaml_dir: Path, out_dir: Path, spoiler: int, race: bool,
             return False, str(exc), None
         out_dir.mkdir(parents=True, exist_ok=True)
         args = ["generate", "--players", str(yaml_dir), "--out", str(out_dir), "--spoiler", str(spoiler)]
-        ok, log = _run(args + (["--race"] if race else []), config.GENERATE_TIMEOUT)
+        with TemporaryDirectory(prefix="archipemanu-rom-job-") as working:
+            plan = Path(working) / "rom-plan.json"
+            plan.write_text(json.dumps(rom_library.worker_plan(rom_uploads)), encoding="utf-8")
+            args += ["--rom-plan", str(plan)]
+            ok, log = _run(args + (["--race"] if race else []), config.GENERATE_TIMEOUT)
     zips = sorted(out_dir.glob("AP_*.zip"), key=lambda p: p.stat().st_mtime)
-    return ok and bool(zips), log, (zips[-1] if zips else None)
+    return ok and bool(zips), log, (zips[-1] if ok and zips else None)

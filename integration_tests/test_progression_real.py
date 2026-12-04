@@ -4,6 +4,7 @@ Run: python -m unittest discover -s integration_tests -v
 Requires the local AP checkout and its venv; standard CI deliberately uses mocks.
 """
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+import zipfile
 
 PROJECT=Path(__file__).resolve().parents[1]
 AP_SOURCE=Path(os.environ.get('AP_SOURCE',Path.home()/'.ap-yaml-hub'/'Archipelago'))
@@ -197,6 +199,129 @@ class RealProgressionTests(unittest.TestCase):
         data=json.loads(process.stdout)
         (self.artifacts/'ds3-recommendations.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
         self.assertEqual(len(data),2)
+
+    def test_06_native_rom_multiworld_and_local_fallback(self):
+        from contextlib import ExitStack
+        from flask import Flask
+        from werkzeug.datastructures import FileStorage
+        from hub import ap_bridge, config, db
+        from hub.services import rom_library, rounds
+        from rom_fixture import apworld
+
+        root = self.root / "rom-flow"
+        players = root / "players"
+        players.mkdir(parents=True)
+        managed = b"First original synthetic dump"
+        also_valid = b"Another valid synthetic dump for the first world"
+        fallback = b"Second synthetic game's original"
+        games = {"fixture_red": ("Fixture Red", (managed, also_valid)), "fixture_blue": ("Fixture Blue", (fallback,))}
+        for slug, (game, _) in games.items():
+            (players / f"{slug}.yaml").write_text(f"name: {slug}\ngame: {game}\n{game}: {{}}\n", encoding="utf-8")
+        local_red = root / "local-red.bin"
+        local_blue = root / "local-blue.bin"
+        local_red.write_bytes(also_valid)
+        local_blue.write_bytes(fallback)
+        host = self.source / "host.yaml"
+        host_configuration = {
+            "fixture_red_options": {"rom_file": str(local_red)},
+            "fixture_blue_options": {"rom_file": str(local_blue)},
+        }
+        host.write_text(json.dumps(host_configuration), encoding="utf-8")
+        with ExitStack() as context:
+            for key, value in {
+                "AP_SOURCE": self.source, "AP_PYTHON": AP_PYTHON, "DATA": root, "APWORLDS": root / "apworlds",
+                "SCHEMAS": root / "schemas", "SESSIONS": root / "sessions", "DB_PATH": root / "hub.db",
+            }.items():
+                context.enter_context(patch.object(config, key, value))
+            context.enter_context(patch.object(ap_bridge, "STATUS_FILE", root / "extract-status.json"))
+            app = Flask(__name__)
+            app.teardown_appcontext(db.close)
+            context.enter_context(app.app_context())
+            config.ensure_dirs()
+            db.init()
+            rounds.migrate()
+            for index, (slug, (game, samples)) in enumerate(games.items()):
+                ap_bridge.store_apworld(apworld(slug, game, 98765499 + index, *samples))
+            self.assertTrue(ap_bridge.extract(), ap_bridge.extract_status().get("log"))
+            for slug in ("alttp", "smw", "lufia2ac", "mmbn3", "yoshisisland", "oot", "tloz", "soe"):
+                with self.subTest(slug=slug):
+                    self.assertEqual(ap_bridge.schema(slug)["rom"]["mode"], "required")
+            for slug in ("sm", "smz3", "pokemon_rb", "checksfinder"):
+                with self.subTest(slug=slug):
+                    self.assertEqual(ap_bridge.schema(slug)["rom"]["mode"], "none")
+            status = rom_library.statuses(games)
+            self.assertTrue(all(row["fields"][0]["local"] for row in status.values()), status)
+            self.assertEqual(status["fixture_red"]["capability"]["executable_settings"], ["executable"])
+            with db.transaction() as conn:
+                user_id = conn.execute("INSERT INTO users(username,slot_name,is_admin) VALUES ('Fixture','Fixture',1)").lastrowid
+            rom_library.upload("fixture_red", "rom_file", status["fixture_red"]["capability"]["revision"],
+                               FileStorage(io.BytesIO(managed), filename="my-copy.bin"), user_id)
+
+            local_blue.unlink()
+            ok, log, archive = ap_bridge.generate(players, root / "missing", 0, False)
+            self.assertFalse(ok)
+            self.assertIsNone(archive)
+            self.assertIn("Fixture Blue: Keine kompatible Basis-ROM verfügbar", log)
+            local_blue.write_bytes(fallback)
+
+            ok, log, archive = ap_bridge.generate(players, root / "generated", 0, False)
+            self.assertTrue(ok, log)
+            with zipfile.ZipFile(archive) as seed:
+                self.assertEqual(len(seed.namelist()), 3, seed.namelist())
+                for slug in games:
+                    name = next(name for name in seed.namelist() if name.endswith(".ap" + slug))
+                    with zipfile.ZipFile(io.BytesIO(seed.read(name))) as slot:
+                        self.assertEqual(set(slot.namelist()), {"archipelago.json", "delta.bsdiff4"})
+                    patch_path = root / f"{slug}.patch"
+                    patch_path.write_bytes(seed.read(name))
+                    original = root / f"{slug}-test.bin"
+                    original.write_bytes(managed if slug == "fixture_red" else fallback)
+                    result = root / f"{slug}-result.bin"
+                    # The real AP delta encoder/decoder round trips the patch with the expected base.
+                    decoded = subprocess.run(
+                        [str(AP_PYTHON), "-c", "import bsdiff4,io,pathlib,sys,zipfile;"
+                         "original,patch,out=map(pathlib.Path,sys.argv[1:]);"
+                         "out.write_bytes(bsdiff4.patch(original.read_bytes(),zipfile.ZipFile(patch).read('delta.bsdiff4')))",
+                         str(original), str(patch_path), str(result)], cwd=self.source, capture_output=True, timeout=30)
+                    self.assertEqual(decoded.returncode, 0, decoded.stderr)
+                    self.assertEqual(result.read_bytes(), original.read_bytes() + b"-patched")
+            self.assertEqual(local_red.read_bytes(), also_valid)
+            self.assertEqual(local_blue.read_bytes(), fallback)
+            self.assertEqual(host.read_text(encoding="utf-8"), json.dumps(host_configuration))
+
+    def test_07_native_alttp_patch_from_local_test_rom(self):
+        test_rom = os.environ.get("HUB_AP_TEST_ALTTP_ROM")
+        if not test_rom or not Path(test_rom).is_file():
+            self.skipTest("HUB_AP_TEST_ALTTP_ROM must point to a lawfully supplied Japanese 1.0 test ROM")
+
+        from hub.integrations import roms
+        root = self.root / "alttp-rom"
+        players = root / "players"
+        output = root / "output"
+        working = root / "working"
+        for folder in (players, output, working):
+            folder.mkdir(parents=True)
+        (players / "probe.yaml").write_text("name: ROMProbe\ngame: A Link to the Past\nA Link to the Past: {}\n",
+                                          encoding="utf-8")
+        original = Path(test_rom).resolve()
+        metadata = roms.file_metadata(original)
+        shutil.copyfile(original, working / metadata["sha256"])
+        plan = dict(blobs=str(working), mappings={}, protected=[metadata],
+                    uploads=[dict(metadata, slug="alttp", setting="rom_file", extension=".sfc")])
+        plan_path = working / "rom-plan.json"
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        result = subprocess.run([str(AP_PYTHON), str(PROJECT / "ap_runner.py"), "generate",
+                                 "--players", str(players), "--out", str(output),
+                                 "--seed", "20261116", "--spoiler", "0", "--rom-plan", str(plan_path)],
+                                cwd=self.source, capture_output=True, timeout=180)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-5000:])
+        archive = next(output.glob("AP_*.zip"))
+        with zipfile.ZipFile(archive) as seed:
+            patch_file = next(name for name in seed.namelist() if name.endswith(".aplttp"))
+            with zipfile.ZipFile(io.BytesIO(seed.read(patch_file))) as slot:
+                self.assertIn("delta.bsdiff4", slot.namelist())
+        roms.assert_archive_safe(archive, [metadata])
+        self.assertEqual(roms.file_metadata(original), metadata)
 
     def test_05_shared_console_with_real_archipelago_multiserver(self):
         """Real AP seed/server, one reader and two automatically mapped writers."""

@@ -4,6 +4,7 @@ from flask import abort, flash, g, jsonify, redirect, render_template, request, 
 from hub import ap_bridge, db, auth
 from hub.web import app
 from hub.routes.security import admin_required
+from hub.services import rom_library
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -17,7 +18,10 @@ def admin():
         FROM sessions s LEFT JOIN users u ON u.id=s.created_by ORDER BY s.id DESC""")
     seeds = db.query("""SELECT b.id,b.session_id,b.status,b.created_at,s.name AS session_name
         FROM seed_builds b JOIN sessions s ON s.id=b.session_id ORDER BY b.id DESC""")
+    rom_games = rom_library.statuses(ap_bridge.index()["games"])
+    rom_game = rom_games.get(request.args.get("rom_game"))
     return render_template("admin.html", apworlds=ap_bridge.list_apworlds(),
+                           rom_games=rom_games, rom_game=rom_game, rom_uploads=rom_library.catalog(db.get()),
                            connection_issues=db.query("""SELECT cr.build_id,b.session_id,s.name,cr.state
                                FROM console_recordings cr JOIN seed_builds b ON b.id=cr.build_id
                                JOIN sessions s ON s.id=b.session_id WHERE cr.enabled=1 AND b.completed_at IS NULL

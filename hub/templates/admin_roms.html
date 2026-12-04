@@ -1,0 +1,73 @@
+<section id="rom-library" class="analysis-section">
+  <h3>{{ _("ROM-Verwaltung") }}</h3>
+  {% if rom_games %}
+  <form method="get" action="{{ url_for('admin', _anchor='rom-library') }}" class="row">
+    <label>{{ _("Spiel für ROM-Verwaltung") }}
+      <select name="rom_game" required>
+        <option value="">{{ _("Spiel wählen …") }}</option>
+        {% for row in rom_games.values()|sort(attribute='game') %}
+        <option value="{{ row.slug }}" {% if rom_game and row.slug == rom_game.slug %}selected{% endif %}>{{ row.game }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button>{{ _("ROM-Anforderungen ansehen") }}</button>
+  </form>
+  {% endif %}
+
+  {% if rom_game %}
+  {% set rom = rom_game %}
+  {% set rom_admin = true %}
+  <div class="panel">
+    <div class="row spread"><h4>{{ rom.game }}</h4><span class="chip">{{ _(rom.message) }}</span></div>
+    {% include "rom_fields.html" %}
+    {% if rom.capability.mode != 'required' or not rom.capability.builtin %}
+    <details class="technical-options" {% if rom.state == 'review' %}open{% endif %}>
+      <summary>{{ _("ROM-Anforderungen verwalten") }}</summary>
+      <form method="post" action="{{ url_for('admin_rom_mapping', slug=rom.slug) }}" class="stack">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="revision" value="{{ rom.capability.revision }}">
+        <label>{{ _("Basis-ROM") }}
+          <select name="mode">
+            <option value="auto" {% if not rom.mapping %}selected{% endif %}>{{ _("Automatische Erkennung") }}</option>
+            <option value="required" {% if rom.mapping and rom.mapping.files %}selected{% endif %}>{{ _("Manuelle Anforderungen") }}</option>
+            <option value="none" {% if rom.mapping and not rom.mapping.files %}selected{% endif %}>{{ _("Keine ROM erforderlich") }}</option>
+          </select>
+        </label>
+        <p class="small">{{ _("Für die Generierung benötigte Dateien dieser APWorld-Version konfigurieren. Die Einstellung muss zur angezeigten AP-Gruppe gehören.") }} <code>{{ rom.capability.group }}</code></p>
+        <label>{{ _("Eine Zeile pro Datei im folgenden Format") }} <code>{{ _("Einstellung | Dateiendungen | MD5- oder SHA-256-Prüfsummen | Region und Version (optional)") }}</code>
+          {% set rules = rom.mapping.files if rom.mapping else rom.capability.candidates %}
+          <textarea name="requirements" rows="4" maxlength="16000">{% for rule in rules %}{{ rule.key }} | {{ rule.extensions|join(' ') }} | {{ (rule.md5 or rule.sha256)|join(' ') }} | {{ rule.label }}{{ '\n' if not loop.last }}{% endfor %}</textarea>
+        </label>
+        <div><button>{{ _("ROM-Anforderungen speichern") }}</button></div>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="stack">
+    {% for upload in rom_uploads %}
+    {% set current = rom_games.get(upload.slug) %}
+    {% set field = current.fields|selectattr('key','equalto',upload.setting)|first if current else none %}
+    <details class="rom-record technical-options" {% if rom_game and upload.slug == rom_game.slug %}open{% endif %}>
+      <summary>{{ current.game if current else upload.slug }} · {{ upload.filename }}</summary>
+      <p class="small">{{ upload.size|filesizeformat(true) }} · {{ upload.added_at }} UTC · {{ upload.uploader }}</p>
+      <p class="small">{{ _("APWorld-Version") }} {{ current.version if current else '–' }} ·
+        {% if field and field.stored and field.stored.sha256 == upload.sha256 and current.state != 'review' %}
+          {{ _("Kompatibel") }}{% if field.label %} · {{ field.label }}{% endif %}
+        {% elif not current or current.state == 'review' %}{{ _("Validierung erforderlich") }}
+        {% else %}{{ _("ROM nicht kompatibel") }}{% endif %}
+      </p>
+      <p class="small">SHA-256 <code>{{ upload.sha256 }}</code></p>
+      <div class="row">
+        {% if current and field and (not rom_game or rom_game.slug != upload.slug) %}<a class="btn small" href="{{ url_for('admin', rom_game=upload.slug, _anchor='rom-library') }}">{{ _("ROM ersetzen") }}</a>{% endif %}
+        <form method="post" action="{{ url_for('admin_delete_rom', slug=upload.slug, setting=upload.setting) }}" data-confirm="{{ _('Diese ROM-Zuordnung löschen?') }}">
+          <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="small">{{ _("ROM löschen") }}</button>
+        </form>
+      </div>
+    </details>
+    {% else %}
+    <p class="small muted">{{ _("Es wurden noch keine Basis-ROMs hochgeladen.") }}</p>
+    {% endfor %}
+  </div>
+</section>

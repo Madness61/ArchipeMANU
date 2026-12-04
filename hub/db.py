@@ -55,6 +55,31 @@ CREATE TABLE IF NOT EXISTS entries (
     template_ref TEXT NOT NULL DEFAULT 'default',
     created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS rom_files (
+    sha256        TEXT PRIMARY KEY,
+    md5           TEXT NOT NULL,
+    header_md5    TEXT NOT NULL,
+    header_sha256 TEXT NOT NULL,
+    size          INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS game_roms (
+    slug      TEXT NOT NULL,
+    setting   TEXT NOT NULL,
+    sha256    TEXT NOT NULL REFERENCES rom_files(sha256),
+    filename  TEXT NOT NULL,
+    extension TEXT NOT NULL,
+    uploader  TEXT NOT NULL,
+    added_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (slug, setting)
+);
+
+CREATE TABLE IF NOT EXISTS rom_mappings (
+    slug     TEXT PRIMARY KEY,
+    revision TEXT NOT NULL,
+    files    TEXT NOT NULL
+);
 """
 
 

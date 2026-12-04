@@ -1,5 +1,19 @@
 [
   {
+    "rule": "/admin/roms/<slug>/<setting>/delete",
+    "endpoint": "admin_delete_rom",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
+    "rule": "/admin/roms/<slug>/mapping",
+    "endpoint": "admin_rom_mapping",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
     "rule": "/preferences",
     "endpoint": "save_preferences",
     "methods": [
@@ -47,6 +61,13 @@
     "endpoint": "game",
     "methods": [
       "GET"
+    ]
+  },
+  {
+    "rule": "/games/<slug>/rom",
+    "endpoint": "upload_rom",
+    "methods": [
+      "POST"
     ]
   },
   {

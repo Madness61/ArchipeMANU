@@ -77,3 +77,19 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 @media(max-width:600px){.editable-field{padding-right:0;padding-top:0}.editable-field>h2{padding-right:56px;min-height:44px;display:flex;align-items:center}.field-editor>form{padding:12px}.game-overview-body .field-editor .row .btn{flex:initial}}
 .game-setup .guide-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}.game-setup .guide-heading h2{margin:0}.game-setup-summary>.edit-icon{position:absolute;right:0;top:0}.game-setup-summary>p{padding-right:56px;min-height:44px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}.setup-step{white-space:pre-wrap;overflow-wrap:anywhere}
 .saved-template+.saved-template{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.saved-template-info{flex:1 1 200px;overflow-wrap:anywhere}.saved-template-info p{margin:4px 0 0}.saved-template button{min-height:44px}
+
+.rom-field,.rom-record { margin-top: 12px; min-width: 0; overflow-wrap: anywhere; }
+.rom-upload { max-width: 520px; margin: 12px 0; }
+.rom-drop {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: var(--surface-input);
+}
+.rom-drop:focus-within,.rom-drop.dragging { border-color: var(--accent-hover); }
+.rom-drop input, #rom-library textarea { width: 100%; min-width: 0; }
+#rom-library select { max-width: 100%; }
+#rom-library form > label { min-width: 0; max-width: 100%; }
+#round-rom-status:empty { display: none; }

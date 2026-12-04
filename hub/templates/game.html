@@ -4,6 +4,13 @@
 {% block content %}
 <p class="small"><a href="{{ url_for('games') }}">{{ _("← Spiele") }}</a></p>
 {% include "game_overview.html" %}
+{% if rom and rom.state != 'none' %}
+<section class="panel" id="base-rom">
+  <div class="row spread"><h2>{{ _("Basis-ROM") }}</h2><span class="chip {{ 'ok' if rom.state == 'available' else 'warn' }}">{{ _(rom.message) }}</span></div>
+  {% include "rom_fields.html" %}
+  {% if preselect %}<p class="small"><a href="{{ url_for('session_view', sid=preselect, _anchor='round-rom-status') }}">{{ _("Zurück zur Lobby") }}</a></p>{% endif %}
+</section>
+{% endif %}
 <section class="panel"><h2>{{ _("Wie viele Checks hat der Spiel-Standard?") }}</h2><p class="small muted">{{ _("Gezählt werden Item-Fundorte in einem Einzelspiel-Probelauf mit den reinen Spielvorgaben, ohne Gruppen-Vorlage oder Profilwerte. Events und Startinventar zählen nicht mit. Andere Einstellungen, Zufallswerte und eure spätere Multiworld können die Anzahl verändern.") }}</p>{% with check_slug=schema.slug %}{% include "check_preview.html" %}{% endwith %}</section>
 {% with show_overview=false, edit_guide_slug=schema.slug %}{% include "game_setup_panel.html" %}{% endwith %}
 <div class="section-head"><div><h2>{{ _("Vorlagen für deine Einstellungen") }}</h2><p class="muted small">{{ _("Wähle eine Vorlage und eine Lobby. Die Einstellungen kannst du dort noch ändern, bevor du sie übernimmst.") }}</p></div><a class="btn" href="{{ url_for('template_new', slug=schema.slug) }}">{{ _("+ Neue Vorlage") }}</a></div>
@@ -66,4 +73,4 @@
 {% endfor %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static',filename='check_preview.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='check_preview.js') }}" defer></script>{% if rom and rom.fields %}<script src="{{ url_for('static',filename='rom_upload.js') }}" defer></script>{% endif %}{% endblock %}
