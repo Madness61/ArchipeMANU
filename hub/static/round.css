@@ -228,3 +228,11 @@
 .game-art.has-artwork .art-orbits{display:none}
 .game-art.compact.has-artwork{aspect-ratio:auto}
 .game-art.compact .game-art-image{object-fit:cover}
+
+.generation-card { max-width: 720px; margin-bottom: 20px; }
+.generation-card h2 { margin: 0; }
+.generation-card progress { display: block; width: 100%; margin: 12px 0; accent-color: var(--accent); }
+.generation-times { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 12px 0; }
+.generation-times dt { font-size: .8rem; color: var(--muted); }
+.generation-times dd { margin: 0; font-variant-numeric: tabular-nums; }
+.generation-card [data-generation-log]:empty { display: none; }

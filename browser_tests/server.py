@@ -84,7 +84,9 @@ def main():
         logging.info("MOCK schema extraction: %s games",len(index["games"]))
         return True,"Mock extraction of known inert APWorld; no Python world code executed."
 
-    def mock_generate(players,out,spoiler,race,expected_worlds=None,rom_uploads=None):
+    def mock_generate(players,out,spoiler,race,expected_worlds=None,rom_uploads=None,*,control):
+        from hub.integrations import generation_process
+        control.start()
         if not players.resolve().is_relative_to(root) or not out.resolve().is_relative_to(root):
             raise RuntimeError("Generator path escaped test root")
         for module,digest in (expected_worlds or {}).items():
@@ -103,7 +105,10 @@ def main():
             log.write(json.dumps({"yamls":payloads,"spoiler":spoiler,"race":race})+"\n")
         stage_path = root / 'generation-stage.json'
         stage = json.loads(stage_path.read_text(encoding='utf-8')) if stage_path.exists() else {}
-        time.sleep(min(5, max(0, stage.get('delay', 0))))
+        (control.root / 'generation-events').write_text('prepare\ngenerate\n', encoding='ascii')
+        if control.cancelled.wait(min(8, max(0, stage.get('delay', 0)))):
+            (out / 'AP_INCOMPLETE.zip').write_bytes(b'partial')
+            raise generation_process.GenerationError('cancelled')
         if stage.get('fail'):
             return False, 'FileNotFoundError: required ROM file missing (test fixture)', None
         slots = [{"id":i,"name":doc["name"],"game":GAME} for i,doc in enumerate(documents,1)]

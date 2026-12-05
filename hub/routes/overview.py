@@ -13,8 +13,7 @@ def inject_globals():
     return {"app_name": config.APP_NAME, "ap_ready": ap_bridge.ap_ready(), "extract": ap_bridge.extract_status(),
             "active_connections": mvp.active_connections(),
             "games_index": ap_bridge.index()["games"],
-            "status_labels":{"queued":"Wird vorbereitet", "running":"Wird generiert", "succeeded":"Generiert",
-                             "failed":"Fehlgeschlagen", "done":"Generiert", "error":"Fehlgeschlagen"}}
+            "status_labels": {**mvp.GENERATION_LABELS, "done": "Generiert", "error": "Fehlgeschlagen"}}
 
 
 @app.template_filter("game_hue")

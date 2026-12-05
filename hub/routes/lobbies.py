@@ -93,7 +93,8 @@ def session_view(sid, selection=None, build_id=None):
     from hub import rounds
     explicit = build_id if build_id is not None else request.args.get("build", type=int)
     chosen = rounds.selected_build(row, history, explicit)
-    generation = chosen or (history[0] if history else None)
+    generation = chosen
+    generation_preferences = generation or (history[0] if history else None)
     play = mvp.play_context(sid, chosen["id"]) if chosen else {}
     phase, phase_label = rounds.phase(row, chosen)
     invite_url = None
@@ -116,8 +117,10 @@ def session_view(sid, selection=None, build_id=None):
     rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in rom_statuses.values())
     rom_reminders = [row for row in game_catalog.host_rom_requirements(entries) if row["slug"] not in rom_statuses]
     return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap, invite_url=invite_url,
-                           generation=generation, generation_settings=db.loads(generation['snapshot']) if generation else {},
-                           generation_error=rounds.generation_error(generation['log']) if generation and generation['status'] == 'failed' else '',
+                           generation=generation,
+                           generation_status=mvp.generation_status(generation) if generation else {},
+                           generation_settings=db.loads(generation_preferences['snapshot']) if generation_preferences else {},
+                           generation_active=mvp.ACTIVE_GENERATION,
                            participants=rounds.participants(sid, entries),
                            round_ready=round_ready, live_access=live_access,
                            console_primary=console_primary,console_commands=ap_console.COMMANDS,
@@ -243,7 +246,7 @@ def session_lock(sid):
         conn = db.get()
         conn.execute("BEGIN IMMEDIATE")
         try:
-            if db.query("SELECT 1 FROM seed_builds WHERE session_id=? AND status IN ('queued','running') LIMIT 1",
+            if db.query("SELECT 1 FROM seed_builds WHERE session_id=? AND status IN ('queued','running','cancelling') LIMIT 1",
                         (sid,), one=True):
                 conn.rollback()
                 flash("Während der Generierung kann die Lobby nicht geöffnet oder geschlossen werden.", "error")
@@ -325,20 +328,6 @@ def session_zip(sid):
     return send_file(buf, mimetype="application/zip", as_attachment=True, download_name=f"{safe}-yamls.zip")
 
 
-def _run_generation(sid: int, files: list[tuple[str, str]], spoiler: int, race: bool) -> None:
-    base = config.SESSIONS / str(sid)
-    players, output = base / "players", base / "output"
-    for d in (players, output):
-        shutil.rmtree(d, ignore_errors=True)
-        d.mkdir(parents=True)
-    for name, text in files:
-        (players / name).write_text(text, encoding="utf-8")
-    ok, log, zip_path = ap_bridge.generate(players, output, spoiler, race)
-    with db.transaction() as conn:
-        conn.execute("UPDATE sessions SET gen_status = ?, gen_log = ?, gen_file = ? WHERE id = ?",
-                     ("done" if ok else "error", log[-30000:], zip_path.name if zip_path else "", sid))
-
-
 @app.route("/sessions/<int:sid>/generate", methods=["POST"])
 @login_required
 def session_generate(sid):
@@ -354,7 +343,7 @@ def session_generate(sid):
             flash(msg, "error")
     else:
         flash(f"Eure Runde wird erstellt (Seed #{build_id}). Eure bestätigten Einstellungen werden dafür verwendet.", "info")
-    return redirect(url_for("session_view", sid=sid, build=build_id if not errors else None, _anchor='setup' if not errors else 'play'))
+    return redirect(url_for("session_view", sid=sid, build=build_id if not errors else None, _anchor='gen' if not errors else 'play'))
 
 
 @app.route("/sessions/<int:sid>/status")

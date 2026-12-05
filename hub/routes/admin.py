@@ -14,7 +14,7 @@ def admin():
     users = db.query("SELECT * FROM users ORDER BY username")
     rounds = db.query("""SELECT s.*,u.username AS owner,
         (SELECT COUNT(*) FROM seed_builds b WHERE b.session_id=s.id) AS seed_count,
-        (SELECT COUNT(*) FROM seed_builds b WHERE b.session_id=s.id AND b.status IN ('queued','running')) AS busy
+        (SELECT COUNT(*) FROM seed_builds b WHERE b.session_id=s.id AND b.status IN ('queued','running','cancelling')) AS busy
         FROM sessions s LEFT JOIN users u ON u.id=s.created_by ORDER BY s.id DESC""")
     seeds = db.query("""SELECT b.id,b.session_id,b.status,b.created_at,s.name AS session_name
         FROM seed_builds b JOIN sessions s ON s.id=b.session_id ORDER BY b.id DESC""")

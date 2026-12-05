@@ -230,7 +230,8 @@ def headless_settings():
         settings.get_settings._cache = settings.Settings(None)
 
 
-def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_output=False, rom_plan=None) -> None:
+def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_output=False,
+             rom_plan=None, event=lambda _: None) -> None:
     sys.argv = ["Generate.py", "--player_files_path", players, "--outputpath", out,
                 "--spoiler", str(spoiler)] + (["--race"] if race else [])
     if seed is not None:
@@ -247,15 +248,45 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
 
         working = Path(rom_plan).parent
         plan = json.loads(Path(rom_plan).read_text(encoding="utf-8"))
-        used_roms = roms.prepare(players, plan, working)
+        event("rom")
+        try:
+            used_roms = roms.prepare(players, plan, working)
+        except KeyError:
+            event("world_error")
+            raise
+        except (OSError, ValueError):
+            event("rom_error")
+            raise
     Utils.init_logging("Generate_hub", loglevel="info")  # AP's own setup, also logs to stdout for the hub
 
     import Generate
     from Main import main as ERmain
 
-    validate_player_files(players)
-    args, seed = Generate.main()
-    multiworld = ERmain(args, seed)
+    event("settings")
+    try:
+        validate_player_files(players)
+        args, seed = Generate.main()
+    except KeyError:
+        event("world_error")
+        raise
+    except (TypeError, ValueError):
+        event("settings_error")
+        raise
+    event("generate")
+
+    class OutputActivity(logging.Handler):
+        def emit(self, record):
+            if record.msg == "Beginning output...":
+                event("output")
+
+    logger = logging.getLogger()
+    activity = OutputActivity()
+    logger.addHandler(activity)
+    try:
+        multiworld = ERmain(args, seed)
+    finally:
+        logger.removeHandler(activity)
+    event("verify")
     if rom_plan is not None:
         decompressed = working / "ZOOTDEC.z64"
         if decompressed.is_file():
@@ -344,6 +375,28 @@ def preview_checks(players: str, out: str) -> None:
         json.dump(result, fp)
 
 
+def generation_events(root):
+    """Write only fixed events to the browser-visible build protocol."""
+    import _thread
+    import threading
+
+    root = Path(root)
+    if os.name == "nt":
+        def wait_for_stop():
+            import time
+            while not (root / "process-work" / "stop").exists():
+                time.sleep(0.1)
+            _thread.interrupt_main()
+
+        threading.Thread(target=wait_for_stop, daemon=True).start()
+
+    def event(name):
+        with (root / "generation-events").open("a", encoding="ascii", newline="\n") as log:
+            log.write(name + "\n")
+
+    return event
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["extract", "generate", "preview"])
@@ -355,11 +408,14 @@ def main() -> None:
     parser.add_argument("--seed", type=int)
     parser.add_argument("--skip-output", action="store_true")
     parser.add_argument("--rom-plan")
+    parser.add_argument("--generation-root")
     args = parser.parse_args()
 
     sys.path.insert(0, os.getcwd())
     logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(message)s")
     hide_builtin_worlds({n for n in args.hide.split(",") if n})
+    event = generation_events(args.generation_root) if args.generation_root else lambda _: None
+    event("prepare")
     headless_settings()
 
     if args.command == "extract":
@@ -367,7 +423,15 @@ def main() -> None:
     elif args.command == "preview":
         preview_checks(args.players, args.out)
     else:
-        generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output, args.rom_plan)
+        try:
+            generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output, args.rom_plan, event)
+        except Exception:
+            if args.generation_root:
+                # Preserve a specific failure already recorded by generate().
+                last = (Path(args.generation_root) / "generation-events").read_text(encoding="ascii").splitlines()[-1]
+                if not last.endswith("_error"):
+                    event("ap_error")
+            raise
 
 
 if __name__ == "__main__":

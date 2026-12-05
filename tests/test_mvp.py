@@ -140,7 +140,8 @@ class MVPTests(unittest.TestCase):
             db.execute("""INSERT INTO entries(session_id,user_id,game,template_ref,ready,option_overrides)
                 VALUES (?,?,?,?,?,?)""", (sid,1,"test_world","default",0,'{"goal":"collect"}'))
         self.post("/entries/1/ready", {"ready":"1"})
-        def fake_generate(players, out, spoiler, race, expected_worlds=None):
+        def fake_generate(players, out, spoiler, race, expected_worlds=None, rom_uploads=None, *, control):
+            control.start()
             out.mkdir(parents=True, exist_ok=True)
             result = out / "AP_TEST.zip"
             with zipfile.ZipFile(result, "w") as z:

@@ -200,8 +200,9 @@ class ROMLibraryTests(unittest.TestCase):
         released = threading.Event()
         finished = threading.Event()
 
-        def fake_generate(players, output, spoiler, race, expected_worlds=None, rom_uploads=None):
+        def fake_generate(players, output, spoiler, race, expected_worlds=None, rom_uploads=None, *, control):
             try:
+                control.start()
                 self.assertEqual(rom_uploads, [hashlib.sha256(ORIGINAL).hexdigest()])
                 started.set()
                 self.assertTrue(released.wait(10))

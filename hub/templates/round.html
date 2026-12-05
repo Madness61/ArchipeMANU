@@ -21,6 +21,7 @@
     {% with round_connection_id='round-live-connection', round_address_id='round-live-address' %}{% include 'round_connection_card.html' %}{% endwith %}
   {% endif %}
 {% else %}
+  {% if generation %}{% include "round_generation.html" %}{% endif %}
   <section id="round-participants" data-refresh-fragment><div class="section-head"><h2>{{ _("Mitspieler") }}</h2><a class="btn small" href="{{ url_for('session_view',sid=s.id,_anchor='play') }}" data-session-refresh>{{ _("Teilnehmer aktualisieren") }}</a></div>{% with show_readiness=round_phase == 'preparation' %}{% include "round_participants.html" %}{% endwith %}</section>
   {% include "round_preparation.html" %}
   <div id="round-rom-status" data-refresh-fragment>
@@ -36,7 +37,7 @@
     </section>
     {% endif %}
   </div>
-  {% include "round_generation.html" %}
+  {% if not generation %}{% include "round_generation.html" %}{% endif %}
 {% endif %}
 </section>
 <section id="round-players" data-round-panel="players" aria-label="{{ _("Spieler & Items") if round_ready else _("Mitspieler") }}">

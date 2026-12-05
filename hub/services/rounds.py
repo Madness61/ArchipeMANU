@@ -2,9 +2,14 @@
 from __future__ import annotations
 import hashlib
 import json
+import logging
 import re
 import secrets
+import shutil
+import sqlite3
+import subprocess
 import threading
+import time
 import zipfile
 import yaml
 from datetime import datetime, timedelta, timezone
@@ -17,8 +22,30 @@ from hub.services.selection import slot_fingerprint
 from hub.services import guides as guide_store
 from hub.services import rom_library
 from hub.i18n import t
+from hub.integrations import generation_process
 
 _LOCK = threading.RLock()
+_JOBS = {}
+ACTIVE_GENERATION = ("queued", "running", "cancelling")
+GENERATION_LABELS = {
+    "queued": "Wartet auf Generierung",
+    "running": "Wird generiert",
+    "cancelling": "Wird abgebrochen",
+    "cancelled": "Generierung abgebrochen",
+    "failed": "Fehlgeschlagen",
+    "succeeded": "Generiert",
+}
+GENERATION_REASONS = {
+    "cancelled": "Die Generierung wurde beendet. Deine bestätigten Spieleinstellungen bleiben erhalten.",
+    "timeout": "Das Zeitlimit für die Generierung wurde überschritten.",
+    "start": "Der Archipelago-Prozess konnte nicht gestartet werden.",
+    "process_exit": "Der Archipelago-Prozess wurde unerwartet beendet.",
+    "restart": "Der Hub wurde während der Generierung neu gestartet.",
+    "stop_failed": "Die Beendigung oder Bereinigung dauert länger. Der Hub versucht es weiter.",
+    "archive": "Archipelago hat kein Seed-Archiv erstellt.",
+    "internal": "Der Hub konnte die Generierung nicht abschließen.",
+    **{key: message for key, message in generation_process.EVENTS.items() if key.endswith("_error")},
+}
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -108,10 +135,11 @@ def migrate() -> None:
             conn.execute("ALTER TABLE seed_builds ADD COLUMN stats_json TEXT NOT NULL DEFAULT ''")
         if "completed_at" not in build_cols:
             conn.execute("ALTER TABLE seed_builds ADD COLUMN completed_at TEXT")
+        for column in ("started_at", "generation_reason"):
+            if column not in build_cols:
+                conn.execute(f"ALTER TABLE seed_builds ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
         guide_store.migrate(conn)
-        conn.execute("""UPDATE seed_builds SET status='failed',
-            log='Generierung durch Neustart des Servers unterbrochen.',
-            finished_at=? WHERE status IN ('running','queued')""", (utc_now(),))
+    _recover_generations()
 
 
 def _user():
@@ -253,32 +281,124 @@ def preflight(sid: int) -> tuple[list[dict], list[tuple[str, str]], list[str]]:
     return selected, files, failures
 
 
-def _generate_job(build_id: int, snapshot: dict, files: list[tuple[str, str]]):
-    root = config.SESSIONS / "_seeds" / str(build_id)
+def _build_root(build_id):
+    return config.SESSIONS.resolve() / "_seeds" / str(build_id)
+
+
+class _Generation:
+    def __init__(self, build_id):
+        self.id = build_id
+        self.root = _build_root(build_id)
+        self.cancelled = threading.Event()
+
+    def start(self):
+        with db.transaction() as conn:
+            changed = conn.execute("""UPDATE seed_builds SET status='running', started_at=?
+                WHERE id=? AND status='queued'""", (utc_now(), self.id)).rowcount
+        if not changed:
+            raise generation_process.GenerationError("cancelled")
+
+    def stopping_failed(self):
+        try:
+            with db.transaction() as conn:
+                conn.execute("""UPDATE seed_builds SET generation_reason='stop_failed'
+                    WHERE id=? AND status IN ('queued','running','cancelling')""", (self.id,))
+        except sqlite3.Error:
+            logging.getLogger(__name__).exception("Could not report termination or cleanup of seed %s", self.id)
+
+
+def _clean_generation(root, discard_output):
+    if root.resolve() != root:
+        raise OSError("Generation directory points outside its build path")
+    names = ("rom-work", "process-work", "output") if discard_output else ("rom-work", "process-work")
+    for name in names:
+        path = root / name
+        if path.is_symlink():
+            path.unlink()
+        elif path.exists():
+            if path.resolve().parent != root:
+                raise OSError("Generation artifact points outside its build directory")
+            shutil.rmtree(path)
+
+
+def _finish_interrupted(job, managed):
+    if managed:
+        try:
+            if generation_process.process_still_active(job.root / "process-work"):
+                return False
+            _clean_generation(job.root, discard_output=True)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            logging.getLogger(__name__).exception("Interrupted seed %s still needs cleanup", job.id)
+            return False
+    with db.transaction() as conn:
+        conn.execute("""UPDATE seed_builds SET status='failed', generation_reason='restart',
+            finished_at=? WHERE id=? AND status IN ('queued','running','cancelling')""",
+                     (utc_now(), job.id))
+    return True
+
+
+def _recover_generations():
+    # Wait for the old process scope to drain before another job can use Archipelago.
+    # Legacy attempts have no process identity; their files stay private on disk.
+    with _LOCK, db.transaction() as conn:
+        rows = [row for row in conn.execute("""SELECT id,snapshot FROM seed_builds
+            WHERE status IN ('queued','running','cancelling')""")
+                if (config.DB_PATH, row["id"]) not in _JOBS]
+    if not rows:
+        return
+    ap_bridge.ap_lock.acquire()
+    def finish(pending):
+        try:
+            for job in pending:
+                while not _finish_interrupted(job, managed=True):
+                    job.stopping_failed()
+                    time.sleep(1)
+        finally:
+            ap_bridge.ap_lock.release()
+
+    pending = []
+    try:
+        for row in rows:
+            job = _Generation(row["id"])
+            if not _finish_interrupted(job, db.loads(row["snapshot"]).get("version", 0) >= 3):
+                pending.append(job)
+        if pending:
+            with db.transaction() as conn:
+                conn.executemany("""UPDATE seed_builds SET status='cancelling', generation_reason='restart'
+                    WHERE id=? AND status IN ('queued','running','cancelling')""", [(job.id,) for job in pending])
+            threading.Thread(target=finish, args=(pending,), daemon=True).start()
+            return
+    except BaseException:
+        ap_bridge.ap_lock.release()
+        raise
+    ap_bridge.ap_lock.release()
+
+
+def _generate_job(job, snapshot: dict, files: list[tuple[str, str]]):
+    build_id, root = job.id, job.root
     players = root / "players"
     output = root / "output"
+    archive = None
+    log = stats_json = reason = ""
+    owns_root = False
     try:
-        players.mkdir(parents=True, exist_ok=False)
-        output.mkdir(parents=True, exist_ok=False)
+        if root.resolve() != root:
+            raise OSError("Generation directory points outside its build path")
+        root.mkdir(parents=True, exist_ok=False)
+        owns_root = True
+        players.mkdir()
+        output.mkdir()
         for filename, contents in files:
             (players / filename).write_bytes(contents.encode("utf-8"))
-        with db.transaction() as conn:
-            conn.execute("UPDATE seed_builds SET status='running' WHERE id=?", (build_id,))
         # Never re-read user options or templates while generating a snapshot.
-        active = {v["module"]: v["sha256"] for v in ap_bridge.list_apworld_versions() if v["active"]}
-        for slot in snapshot["slots"]:
-            h = slot["apworld_sha256"]
-            if h and active.get(slot["game"]) != h:
-                raise ValueError(f"{slot['game']}: APWorld-Version wurde seit dem Snapshot verändert.")
         expected = {slot["game"]: slot["apworld_sha256"] for slot in snapshot["slots"]
                     if slot["apworld_sha256"]}
         ok, log, archive = ap_bridge.generate(
             players, output, snapshot["spoiler"], snapshot["race"], expected_worlds=expected,
-            **({"rom_uploads": snapshot["rom_uploads"]} if "rom_uploads" in snapshot else {}))
-        if not ok or archive is None:
-            raise ValueError(log[-12000:] or "Archipelago hat keine Seed-ZIP erzeugt.")
+            rom_uploads=snapshot.get("rom_uploads"), control=job)
+        if not ok or archive is None or not zipfile.is_zipfile(archive):
+            raise generation_process.GenerationError("archive" if not log else "")
         stats_path = output / "item_distribution.json"
-        stats_json = ""
         if not snapshot["race"] and stats_path.is_file() and stats_path.stat().st_size <= 2 * 1024 * 1024:
             try:
                 data = json.loads(stats_path.read_text(encoding="utf-8"))
@@ -286,17 +406,82 @@ def _generate_job(build_id: int, snapshot: dict, files: list[tuple[str, str]]):
                     stats_json = json.dumps(data, ensure_ascii=False)
             except (OSError, ValueError, TypeError):
                 pass
-        with db.transaction() as conn:
-            conn.execute("""UPDATE seed_builds SET status='succeeded', log=?, zip_name=?,
-                seed_name=?, stats_json=?, finished_at=? WHERE id=?""",
-                (log[-30000:], archive.name, archive.stem, stats_json, utc_now(), build_id))
-    except Exception as exc:
-        with db.transaction() as conn:
-            conn.execute("UPDATE seed_builds SET status='failed', log=?, finished_at=? WHERE id=?",
-                         (str(exc)[-15000:], utc_now(), build_id))
+    except generation_process.GenerationError as exc:
+        archive, reason = None, exc.reason
+    except Exception:
+        logging.getLogger(__name__).exception("Seed %s generation failed", build_id)
+        archive, reason = None, "internal"
+
+    # Cancellation and publication share the same lock and transaction. A request
+    # that wins this race discards the output even if AP has already exited.
+    while True:
+        try:
+            with _LOCK, db.transaction() as conn:
+                status = conn.execute("SELECT status FROM seed_builds WHERE id=?", (build_id,)).fetchone()["status"]
+                cancelled = status == "cancelling"
+                keep = archive is not None and not cancelled
+                if owns_root:
+                    _clean_generation(root, discard_output=not keep)
+                conn.execute("""UPDATE seed_builds SET status=?, generation_reason=?, log=?,
+                    zip_name=?, seed_name=?, stats_json=?, finished_at=?
+                    WHERE id=? AND status IN ('queued','running','cancelling')""",
+                    ("cancelled" if cancelled else "succeeded" if keep else "failed",
+                     "cancelled" if cancelled else reason, log[-30000:], archive.name if keep else "",
+                     archive.stem if keep else "", stats_json if keep else "", utc_now(), build_id))
+            break
+        except OSError:
+            logging.getLogger(__name__).exception("Seed %s cleanup will be retried", build_id)
+            job.stopping_failed()
+            time.sleep(1)
+    with _LOCK:
+        _JOBS.pop((config.DB_PATH, build_id), None)
 
 
-def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[str]]:
+def request_generation_cancel(sid, build_id):
+    with _LOCK:
+        with db.transaction() as conn:
+            row = conn.execute("SELECT status FROM seed_builds WHERE id=? AND session_id=?", (build_id, sid)).fetchone()
+            if not row:
+                abort(404)
+            job = _JOBS.get((config.DB_PATH, build_id))
+            if not job or row["status"] not in ACTIVE_GENERATION:
+                return
+            conn.execute("""UPDATE seed_builds SET status='cancelling'
+                WHERE id=? AND status IN ('queued','running')""", (build_id,))
+        job.cancelled.set()
+
+
+def generation_status(build):
+    from hub.rounds import generation_error
+
+    events, activity = generation_process.events(_build_root(build["id"]))
+    started = build["started_at"]
+    finished = build["finished_at"]
+    elapsed = None
+    if started:
+        try:
+            end = datetime.fromisoformat(finished) if finished else datetime.now(timezone.utc)
+            elapsed = max(0, int((end - datetime.fromisoformat(started)).total_seconds()))
+        except ValueError:
+            pass
+    state = build["status"]
+    reason = GENERATION_REASONS.get(build["generation_reason"], "")
+    if state == "failed" and not reason:
+        reason = generation_error(build["log"])
+    labels = [t(generation_process.EVENTS[event]) for event in events]
+    return {
+        "status": state,
+        "label": t(GENERATION_LABELS.get(state, state)),
+        "reason": t(reason),
+        "started_at": started,
+        "elapsed": elapsed,
+        "activity_at": datetime.fromtimestamp(activity, timezone.utc).isoformat() if activity and labels else None,
+        "activity": labels[-1] if labels else "",
+        "log": labels,
+    }
+
+
+def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[int | None, list[str]]:
     room = _session(sid)
     if not _manager(room):
         abort(403)
@@ -306,12 +491,24 @@ def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[st
         conn = db.get()
         conn.execute("BEGIN IMMEDIATE")
         try:
-            running = db.query("SELECT id FROM seed_builds WHERE session_id=? AND status IN ('queued','running')",
+            running = db.query("SELECT id FROM seed_builds WHERE session_id=? AND status IN ('queued','running','cancelling')",
                                (sid,), one=True)
             if running:
                 conn.rollback()
                 return None, ["Für diese Session läuft bereits eine Generierung."]
+            previous = None
+            if retry_id is not None:
+                row = db.query("SELECT id,status,snapshot FROM seed_builds WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                               (sid,), one=True)
+                if not row or row["id"] != retry_id or row["status"] not in ("failed", "cancelled"):
+                    abort(409)
+                previous = db.loads(row["snapshot"])
+                spoiler, race = previous.get("spoiler", 1), bool(previous.get("race"))
             selected, files, errors = preflight(sid)
+            yaml_hashes = {name: hashlib.sha256(txt.encode("utf-8")).hexdigest() for name, txt in files}
+            if previous is not None and not errors and (yaml_hashes != previous.get("yamls") or
+                    selected != previous.get("slots")):
+                errors.append("Die bestätigten Spieleinstellungen haben sich geändert. Prüfe sie vor einer neuen Generierung.")
             roms = rom_library.statuses((slot["game"] for slot in selected), conn) if not errors else {}
             errors.extend(f"{row['game']} – {t(row['message'])}" for row in roms.values()
                           if row["state"] not in (rom_library.AVAILABLE, rom_library.NONE))
@@ -319,8 +516,8 @@ def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[st
                 conn.rollback()
                 return None, errors
             snapshot = {
-                "version": 2, "session_id": sid, "archipelago_version": ap_bridge.index().get("ap_version"),
-                "slots": selected, "yamls": {name: hashlib.sha256(txt.encode("utf-8")).hexdigest() for name,txt in files},
+                "version": 3, "session_id": sid, "archipelago_version": ap_bridge.index().get("ap_version"),
+                "slots": selected, "yamls": yaml_hashes,
                 "spoiler": spoiler, "race": race, "created_at": utc_now(),
             }
             if roms:
@@ -333,7 +530,16 @@ def begin_build(sid: int, spoiler: int, race: bool) -> tuple[int | None, list[st
         except Exception:
             conn.rollback()
             raise
-        threading.Thread(target=_generate_job, args=(bid, snapshot, files), daemon=True).start()
+        job = _Generation(bid)
+        key = (config.DB_PATH, bid)
+        _JOBS[key] = job
+        try:
+            threading.Thread(target=_generate_job, args=(job, snapshot, files), daemon=True).start()
+        except RuntimeError:
+            _JOBS.pop(key)
+            with db.transaction() as worker_conn:
+                worker_conn.execute("""UPDATE seed_builds SET status='failed', generation_reason='start',
+                    finished_at=? WHERE id=?""", (utc_now(), bid))
         return bid, []
 
 

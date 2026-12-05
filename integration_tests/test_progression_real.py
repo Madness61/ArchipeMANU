@@ -48,6 +48,86 @@ class RealProgressionTests(unittest.TestCase):
         (cls.artifacts/'results.json').write_text(json.dumps(cls.report,indent=2),encoding='utf-8')
         cls.temporary.cleanup()
 
+    def test_seed_generation_cancel_during_output_and_retry(self):
+        from flask import g
+        from hub import ap_bridge, config, db, mvp
+        from hub.app import create_app
+        from hub.services.selection import session_entries, slot_fingerprint
+
+        data = self.root / "seed-control"
+        data.mkdir()
+        main_path = self.source / "Main.py"
+        original_main = main_path.read_text(encoding="utf-8")
+        hold = self.source / "hold-seed-output"
+        hold.touch()
+        self.addCleanup(hold.unlink, missing_ok=True)
+        self.addCleanup(main_path.write_text, original_main, encoding="utf-8")
+        stage = "    logger.info(f'Beginning output...')"
+        if stage not in original_main:
+            self.fail("The isolated Archipelago fixture could not locate its output phase")
+        main_path.write_text(original_main.replace(
+            stage, stage + "\n    if __import__('os').path.isfile('hold-seed-output'):\n"
+            "        __import__('time').sleep(90)\n", 1), encoding="utf-8")
+
+        with patch.multiple(config, DATA=data, DB_PATH=data / "hub.db", APWORLDS=data / "apworlds",
+                            SCHEMAS=data / "schemas", SESSIONS=data / "sessions",
+                            AP_SOURCE=self.source, AP_PYTHON=AP_PYTHON, GENERATE_TIMEOUT=120), \
+                patch.object(ap_bridge, "STATUS_FILE", data / "extract-status.json"):
+            config.ensure_dirs()
+            db.init()
+            self.assertTrue(ap_bridge.extract(), ap_bridge.extract_status().get("log", "")[-2500:])
+            app = create_app()
+            with app.test_request_context():
+                uid = db.execute("INSERT INTO users(username,slot_name) VALUES ('Host','Host')")
+                g.user = db.query("SELECT * FROM users WHERE id=?", (uid,), one=True)
+                sid = db.execute("INSERT INTO sessions(name,created_by) VALUES ('Seed control',?)", (uid,))
+                eid = db.execute("INSERT INTO entries(session_id,user_id,game) VALUES (?,?,'shorthike')", (sid, uid))
+                entry = session_entries(sid)[0]
+                db.execute("UPDATE entries SET ready=1,ready_hash=? WHERE id=?", (slot_fingerprint(entry), eid))
+                first, errors = mvp.begin_build(sid, 0, False)
+                self.assertFalse(errors)
+
+            def wait_for(bid, predicate, timeout):
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    with db.transaction() as conn:
+                        row = conn.execute("SELECT * FROM seed_builds WHERE id=?", (bid,)).fetchone()
+                    if predicate(row):
+                        return row
+                    if row["status"] in ("failed", "cancelled", "succeeded"):
+                        break
+                    time.sleep(0.1)
+                log = mvp._build_root(bid) / "generator.log"
+                self.fail(f"Seed {bid}: {row['status']} {row['generation_reason']}\n"
+                          + (log.read_text(encoding="utf-8", errors="replace")[-3500:] if log.exists() else ""))
+
+            second = None
+            try:
+                root = mvp._build_root(first)
+                wait_for(first, lambda row: "Archipelago erstellt die Ausgabedateien." in
+                         mvp.generation_status(row)["log"], 70)
+                mvp.request_generation_cancel(sid, first)
+                before = wait_for(first, lambda row: row["status"] == "cancelled", 20)
+                for name in ("output", "rom-work", "process-work"):
+                    self.assertFalse((root / name).exists())
+                self.assertTrue(list((root / "players").glob("*.yaml")))
+                hold.unlink()
+                with app.test_request_context():
+                    g.user = db.query("SELECT * FROM users WHERE id=?", (uid,), one=True)
+                    second, errors = mvp.begin_build(sid, 3, True, retry_id=first)
+                    self.assertFalse(errors)
+                after = wait_for(second, lambda row: row["status"] == "succeeded", 100)
+                self.assertNotEqual(first, second)
+                for setting in ("slots", "yamls", "spoiler", "race"):
+                    self.assertEqual(json.loads(before["snapshot"])[setting], json.loads(after["snapshot"])[setting])
+                with zipfile.ZipFile(mvp._build_root(second) / "output" / after["zip_name"]) as archive:
+                    self.assertTrue(any(name.endswith(".archipelago") for name in archive.namelist()))
+            finally:
+                hold.unlink(missing_ok=True)
+                for bid in (first, second):
+                    if bid is not None:
+                        mvp.request_generation_cancel(sid, bid)
+
     def run_game(self,game,slug):
         root=self.root/slug;root.mkdir()
         players=root/'players';players.mkdir()

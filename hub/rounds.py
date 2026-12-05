@@ -59,6 +59,8 @@ def catalog():
             action, anchor = 'Spiel auswählen', 'game-selection'
         elif room['needs_selection']:
             action, anchor = 'Bereit melden', 'game-selection'
+        elif build and room["locked"] and build["status"] in ("failed", "cancelled"):
+            action, anchor = 'Generierung ansehen', 'gen'
         elif manager and ready:
             action, anchor = 'Seed generieren', 'host-controls'
         room.update(next_action=action, action_anchor=anchor)
@@ -81,15 +83,17 @@ def participants(sid, entries=None):
 
 
 def phase(room, build):
+    from .services.rounds import ACTIVE_GENERATION
+
     if (build and build["completed_at"]) or (not build and room["completed_at"]):
         return "completed", "Abgeschlossen"
     if build:
-        if build["status"] in ("queued", "running"):
+        if build["status"] in ACTIVE_GENERATION:
             return "generating", "Generierung"
         if build["status"] == "succeeded":
             configured = db.query("SELECT 1 FROM hosted_rooms WHERE build_id=?", (build["id"],), one=True)
             return ("running", "Laufend") if configured else ("setup", "Server einrichten")
-        return "preparation", "Generierung fehlgeschlagen"
+        return "preparation", "Generierung abgebrochen" if build["status"] == "cancelled" else "Generierung fehlgeschlagen"
     return "preparation", "Vorbereitung" if not room["locked"] else "Lobby geschlossen"
 
 

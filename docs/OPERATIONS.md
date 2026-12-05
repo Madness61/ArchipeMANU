@@ -20,7 +20,7 @@ Setup installiert standardmäßig Archipelago 0.6.8 unter `%USERPROFILE%\.ap-yam
 | `HUB_DATA` | Separater Datenordner; Standard `data/` im Checkout |
 | `AP_HOME`, `AP_SOURCE`, `AP_PYTHON` | AP-Installation, Quellen und geeignete Python-Umgebung |
 | `HUB_COOKIE_SECURE=1` | Secure-Cookie für HTTPS; ein vorgeschalteter Server muss TLS bereitstellen |
-| `HUB_GENERATE_TIMEOUT` | Generatorlimit in Sekunden, Standard 900 |
+| `HUB_GENERATE_TIMEOUT` | Laufzeitlimit für den Archipelago-Prozess in Sekunden, Standard 900 |
 | `HUB_EXTRACT_TIMEOUT` | Extraktionslimit in Sekunden, Standard 600 |
 | `HUB_TRUSTED_APWORLDS=0` | Benutzerdefinierten APWorld-Code sperren; beim Windows-Start `-NoCustomWorlds` benutzen |
 
@@ -50,6 +50,12 @@ Passwörter liegen als gesalzene scrypt-Hashes vor. Sitzungen und Einrichtungsco
 4. Anmeldung, Runde, vorhandene Downloads und APWorld-Versionen prüfen. Vor einer Wiederherstellung den aktuellen Stand zusätzlich sichern und Originale/Archive konsistent zusammen restaurieren.
 
 Migrationen laufen additiv beim Start; die gemeinsame Konsole ergänzt lediglich die Kennzeichnung `automatic` an vorhandenen Aufzeichnungsdatensätzen. Bestehende Seed-Einstellungen bleiben erhalten. Code im Arbeitsverzeichnis eines laufenden Servers nur bei kontrolliertem Update ersetzen: alte Python-Prozesse laden Templates und Module sonst möglicherweise aus verschiedenen Ständen. Das Mergen eines PR ist noch kein Neustart eines laufenden Hub-Prozesses.
+
+## Seed-Generierung
+
+Ein Hub pro Datenordner verwaltet die Generierung. Während Archipelago ausgelastet ist, wartet der Build auf die gemeinsame APWorld-Sperre. Host und Admin können wartende und laufende Builds abbrechen. Unter Windows endet der zugehörige Prozessbaum über ein Job Object, auch wenn der Hub-Prozess ausfällt. Bei einem Neustart kennzeichnet der Hub unterbrochene Versuche und bereinigt nach dem Prozessende deren private Arbeitsdateien.
+
+Fehlgeschlagene und abgebrochene Builds bleiben im Seed-Verlauf. „Erneut generieren“ prüft die Voraussetzungen erneut und verwendet die bestätigten Einstellungen für einen neuen Zufallsseed. Das Browserprotokoll zeigt feste Generierungsereignisse. Die Archipelago-Rohausgabe liegt lokal unter `HUB_DATA/sessions/_seeds/<Build-ID>/generator.log` und kann vertrauliche Diagnoseinformationen enthalten.
 
 ## Basis-ROMs
 
