@@ -7,6 +7,12 @@ def placements(build):
     return summary, mvp._build_placements(build, summary)
 
 
+def _valid_manifest_id(value):
+    # Keep compound IDs such as ALTTP boss prizes in the reconstruction model.
+    return (value is None or type(value) is int
+            or isinstance(value, list) and bool(value) and all(type(part) is int for part in value))
+
+
 def manifest(build):
     path = config.SESSIONS / '_seeds' / str(build['id']) / 'output' / 'progression_seed.json'
     try:
@@ -25,10 +31,10 @@ def manifest(build):
                 return None
             for loc in value['model']['locations']:
                 if (not isinstance(loc,dict) or type(loc.get('player')) is not int
-                        or not (loc.get('id') is None or type(loc['id']) is int)
+                        or not _valid_manifest_id(loc.get('id'))
                         or 'item' not in loc or loc['item'] is not None and
                         (not isinstance(loc['item'],dict) or type(loc['item'].get('player')) is not int
-                         or not (loc['item'].get('id') is None or type(loc['item']['id']) is int))):
+                         or not _valid_manifest_id(loc['item'].get('id')))):
                     return None
             return value
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

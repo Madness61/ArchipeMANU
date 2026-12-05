@@ -298,6 +298,51 @@ class RealProgressionTests(unittest.TestCase):
         finally:
             archive.unlink()
 
+    def test_nine_sols_analysis_with_alttp_compound_prizes(self):
+        from hub import config
+        from hub.services.item_finder import manifest
+
+        source = AP_SOURCE / 'custom_worlds' / 'nine_sols.apworld'
+        if not source.is_file():
+            self.skipTest('Nine Sols custom APWorld not installed')
+        archive = self.source / 'custom_worlds' / source.name
+        shutil.copy2(source, archive)
+        self.addCleanup(archive.unlink)
+        root = self.root / 'compound-prizes'
+        build = root / '_seeds' / '1'
+        players, output = build / 'players', build / 'output'
+        players.mkdir(parents=True)
+        output.mkdir()
+        for name, game in (('Link', 'A Link to the Past'), ('Yi', 'Nine Sols')):
+            (players / f'{name}.yaml').write_text(f'name: {name}\ngame: {game}\n{game}: {{}}\n', encoding='utf-8')
+        env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
+        generation = subprocess.run(
+            [str(AP_PYTHON), str(PROJECT / 'ap_runner.py'), 'generate', '--players', str(players),
+             '--out', str(output), '--seed', '20261116', '--spoiler', '0', '--skip-output'],
+            cwd=self.source, env=env, capture_output=True, timeout=180,
+        )
+        self.assertEqual(generation.returncode, 0, (generation.stdout + generation.stderr)[-3000:])
+        with patch.object(config, 'SESSIONS', root):
+            evidence = manifest({'id': 1})
+        self.assertIsNotNone(evidence)
+        model = evidence['model']
+        self.assertTrue(any(isinstance(loc['id'], list) and isinstance(loc['item']['id'], list)
+                            for loc in model['locations'] if loc['item']))
+        player = next(row['id'] for row in model['players'] if row['game'] == 'Nine Sols')
+        missing = [loc['id'] for loc in model['locations'] if loc['player'] == player
+                   and type(loc['id']) is int and loc['item'] and type(loc['item']['id']) is int]
+        received = [dict(item=item['id'], location=-2, player=0, flags=item['flags'])
+                    for item in model['precollected'][str(player)] if type(item['id']) is int]
+        request = dict(manifest=evidence, players=str(players), output=str(root / 'replay'), hide=[],
+                       live=dict(slot=player, team=0, checked=[], missing=missing, received=received))
+        replay = subprocess.run([str(AP_PYTHON), str(PROJECT / 'progression_worker.py')],
+                                input=json.dumps(request).encode(), cwd=self.source, env=env,
+                                capture_output=True, timeout=120)
+        self.assertEqual(replay.returncode, 0, replay.stderr[-3000:])
+        result = json.loads(replay.stdout)
+        self.assertEqual(result['state'], 'ready', result.get('reason'))
+        self.assertEqual(result['verified_model'], evidence['model_hash'])
+
     def test_04_dark_souls_basin_redundancy_with_real_access_options(self):
         if not (self.source/'worlds'/'dark_souls_3').is_dir():
             self.skipTest('Dark Souls III APWorld not installed')
