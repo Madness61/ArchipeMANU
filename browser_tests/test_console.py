@@ -164,6 +164,7 @@ def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):
         host.get_by_label('Port',exact=True).fill(str(server.port))
         host.get_by_role('button',name='Verbindung speichern',exact=True).click()
         expect(a.locator('#console-state')).to_contain_text('Mit Archipelago verbunden',timeout=20000)
+        expect(a.locator('#console-room-link-row')).to_be_hidden()
         url=a.url;base=a.locator('#ap-console').get_attribute('data-base')
         b.goto(url);login(viewer,'TestAdmin');viewer.goto(url)
         for page in (a,b,viewer):
@@ -316,7 +317,8 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         alice.screenshot(path=str(artifact_dir/"console-mobile.png"),full_page=True)
         # Legacy detail route reuses the exact same console, history and commands.
         alice.goto(console_url.replace('/play','/console'))
-        expect(alice.get_by_role('heading',level=1)).to_have_text('Konsole · Unsere Konsolenrunde')
+        expect(alice.get_by_role('heading',level=1)).to_have_text('Unsere Konsolenrunde')
+        expect(alice.locator('[data-round-view="play"]')).to_have_attribute('aria-current', 'page')
         expect(alice.locator('#ap-console')).to_have_count(1)
         expect(alice.locator('#console-log')).to_contain_text('Progression Key')
         expect(bob.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS')
@@ -574,7 +576,8 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         alice.bring_to_front()
         expect(alice.locator('#console-log')).to_contain_text('Privater Hinweis für Alice')
         alice.reload()
-        expect(alice.get_by_label('Slotfarbe für Alice', exact=True)).to_have_value('4')
+        expect(alice.locator('#console-log .console-items').first.get_by_text('Alice', exact=True)).to_have_css(
+            'color', expected_color)
         alice.evaluate("Object.defineProperty(window, 'documentPictureInPicture', {value: undefined})")
         with alice.expect_popup() as reopened:
             opener.click()

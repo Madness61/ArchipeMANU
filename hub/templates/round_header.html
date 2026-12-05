@@ -3,7 +3,11 @@
   <a class="small round-back" href="{{ url_for('mvp.lobby_list') }}">{{ icon('arrow','back-arrow') }} {{ _('Meine Runden') }}</a>
   <header class="round-header" id="session-overview" {% if not round_active %}data-refresh-fragment{% endif %}>
     <div><h1>{{ room.name }}</h1>
-      {% if build %}<p class="muted small">{{ _('Seed #') }}{{ build.id }}{% if slots %} · {{ slots|map(attribute='player_id')|unique|list|length }} {{ _('Teilnehmer') }}{% endif %}</p>
+      {% if build %}
+        <p class="muted small">{{ _('Seed #') }}{{ build.id }}
+        {%- if slots %}
+          {%- set game_count = slots|map(attribute='game_name')|unique|list|length %} · {{ slots|map(attribute='player_id')|unique|list|length }} {{ _('Teilnehmer') }} · {{ _('1 Spiel') if game_count == 1 else _('{v0} Spiele', v0=game_count) }}
+        {%- endif %}</p>
       {% elif host_name %}<p class="muted small">{{ _('Host') }} {{ host_name }} · {{ member_count }} {{ _('Teilnehmer') }}</p>{% endif %}
     </div>
     <div class="round-header-side">

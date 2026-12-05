@@ -553,7 +553,9 @@
         ...copyDetails(row)
       ]) {
         const field = node('div');
-        field.append(node('dt', label), node('dd', value));
+        const description = node('dd');
+        description.append(value);
+        field.append(node('dt', label), description);
         values.append(field);
       }
       detailCell.append(values);

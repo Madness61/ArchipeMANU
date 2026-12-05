@@ -5,6 +5,7 @@ import time
 from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect
+from .fixtures import GAME
 from .test_players import register,upload_world,create_lobby,join_lobby,select_game,mark_ready,generated
 from .test_preferences import set_preference
 
@@ -300,6 +301,7 @@ def test_large_finder_filters_pagination_and_mobile_details(actors,live_server,a
     expanded = panel.locator('.progression-placement-details:visible')
     expect(expanded).to_have_count(1)
     expect(expanded).to_contain_text('Ancient Foundry (Monitoring): Upper Platform Chest')
+    expect(expanded).to_contain_text(f'Bob · {GAME}')
     expect(expanded).to_contain_text('Noch nicht eingesammelt')
     expect(expanded).to_contain_text('Zu diesem Stand noch nicht empfangen')
     location = panel.get_by_label('Fundortsuche (Spoiler)', exact=True)
