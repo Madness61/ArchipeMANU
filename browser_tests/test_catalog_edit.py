@@ -8,29 +8,40 @@ from .test_players import upload_world, trust_uploader
 from .test_preferences import set_preference
 
 
-def test_hades_catalog_shows_game_titles_and_covers(actors, live_server, artifact_dir):
+def test_added_games_show_game_titles_and_covers(actors, live_server, artifact_dir):
     page = actors.alice
     register(page, "HadesPlayer")
     schemas = live_server.root / "schemas"
     index_path = schemas / "index.json"
     index = json.loads(index_path.read_text(encoding="utf-8"))
-    for slug, ap_game, version in (("hades", "Hades", "0.16.3"), ("Hades2Rogue", "Hades2Rogue", "0.11.0")):
+    for slug, ap_game, version in (
+        ("hades", "Hades", "0.16.3"),
+        ("Hades2Rogue", "Hades2Rogue", "0.11.0"),
+        ("mm_2ship", "2 Ship 2 Harkinian (MM)", "1.0"),
+        ("nine_sols", "Nine Sols", "0.7.2"),
+    ):
         world = dict(schema(version), slug=slug, game=ap_game, custom=False)
         (schemas / f"{slug}.json").write_text(json.dumps(world), encoding="utf-8")
         index["games"][slug] = {"game": ap_game, "version": version, "custom": True}
     index_path.write_text(json.dumps(index), encoding="utf-8")
 
     page.goto("/games")
-    for title, character in (("Hades", "Zagreus"), ("Hades II", "Melinoë")):
+    for title, character, genre in (
+        ("Hades", "Zagreus", "Roguelike"),
+        ("Hades II", "Melinoë", "Roguelike"),
+        ("The Legend of Zelda: Majora’s Mask", "Link", "Action-Adventure"),
+        ("Nine Sols", "Yi", "Metroidvania"),
+    ):
         card = page.locator(".game-card").filter(has=page.get_by_role("heading", name=title, exact=True))
         expect(card).to_contain_text(character)
-        expect(card).to_contain_text("Roguelike")
+        expect(card).to_contain_text(genre)
         image = card.locator("img.game-art-image")
         image.scroll_into_view_if_needed()
-        expect(image).to_have_js_property("naturalWidth", 460)
-    page.screenshot(path=str(artifact_dir / "hades-library.png"), full_page=True)
+        expect(image).to_have_js_property("complete", True)
+        assert image.evaluate("cover => cover.naturalWidth > 0")
+    page.screenshot(path=str(artifact_dir / "added-games-library.png"), full_page=True)
     page.get_by_label("Spiel suchen", exact=True).fill("Hades II")
-    expect(page.locator("#library-count")).to_have_text("1 von 2 Spielen")
+    expect(page.locator("#library-count")).to_have_text("1 von 4 Spielen")
 
     page.goto("/games/Hades2Rogue")
     expect(page.get_by_role("heading", name="Hades II", exact=True)).to_be_visible()

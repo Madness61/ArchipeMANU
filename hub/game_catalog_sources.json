@@ -63,7 +63,13 @@
         "label": "ROM-Kompatibilität prüfen",
         "url": "https://2ship.equipment/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mm_2ship.jpg",
+      "source_url": "https://www.mobygames.com/game/3550/the-legend-of-zelda-majoras-mask/cover/group-5217/cover-6901/",
+      "image_url": "https://cdn.mobygames.com/covers/4046688-the-legend-of-zelda-majoras-mask-nintendo-64-front-cover.jpg",
+      "credit": "Nintendo"
+    }
   },
   "nine_sols": {
     "guide_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/blob/0.7.2/README.md#installation",
@@ -81,7 +87,13 @@
         "label": "Nine Sols auf Steam",
         "url": "https://store.steampowered.com/app/1809540/Nine_Sols/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/nine_sols.jpg",
+      "source_url": "https://store.steampowered.com/app/1809540/Nine_Sols/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1809540/header.jpg?t=1782464830",
+      "credit": "RedCandleGames"
+    }
   },
   "ahit": {
     "guide_url": "https://archipelago.gg/tutorial/A%20Hat%20in%20Time/setup/en",

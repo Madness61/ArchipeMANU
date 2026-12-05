@@ -146,7 +146,7 @@ CATALOG.update({
                "Installiere die passende Hades2Rogue.apworld und starte den Archipelago Launcher neu. Öffne den Hades 2 Rogue Client und verbinde ihn mit der Serveradresse, dem Port und deinem Slotnamen.",
                "Starte Hades II danach über Launch Modded in r2modman. Lade einen Spielstand und prüfe im Client, ob „Game connected to Bridge“ angezeigt wird."]),
     "mm_2ship": dict(
-        genres=["Action-Adventure"], setup_type="rom",
+        title="The Legend of Zelda: Majora’s Mask", genres=["Action-Adventure"], setup_type="rom",
         description="Erkunde als Link Termina, nutze Maskenfähigkeiten und rette die Welt in einem wiederkehrenden Drei-Tage-Zyklus.",
         requirements=["Eigener unterstützter ROM-Dump von The Legend of Zelda: Majora’s Mask und der spezielle Archipelago-Build von 2 Ship 2 Harkinian.",
                       "Spielclient und mm_2ship.apworld aus derselben kompatiblen AP-Veröffentlichung verwenden. Die normalen HarbourMasters-Releases ersetzen den AP-Build nicht."],
@@ -154,7 +154,7 @@ CATALOG.update({
                "Den AP-Build in einen eigenen Ordner entpacken und starten. Die unterstützte ROM für die Extraktion der Spieldaten auswählen; Originaldateien werden nicht mitgeliefert.",
                "Im Archipelago-Menü des AP-Builds Serveradresse mit Port, den exakten Slotnamen der Runde und gegebenenfalls das Passwort eintragen. Mit Connect verbinden, bevor ein neuer Archipelago-Spielstand angelegt wird."]),
     "nine_sols": dict(
-        genres=["Metroidvania", "Action"], setup_type="mod",
+        title="Nine Sols", genres=["Metroidvania", "Action"], setup_type="mod",
         description="Erkunde als Yi die Welt von New Kunlun und meistere präzise Paraden, Bosskämpfe und neue Bewegungsfähigkeiten.",
         requirements=["Nine Sols in der regulären aktuellen PC-Spielversion, r2modman und der Archipelago Randomizer samt Abhängigkeiten. Der Speedrun-Zweig wird nicht unterstützt.",
                       "Archipelago ab 0.6.4 sowie nine_sols.apworld und Mod aus derselben kompatiblen Veröffentlichung."],
