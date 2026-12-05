@@ -15,23 +15,18 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='live.css') }}">
 <div id="live-dashboard" data-url="{{ url_for('live.data', sid=room.id, build_id=build.id) }}"
      data-refresh-url="{{ url_for('live.refresh', sid=room.id, build_id=build.id) }}" data-csrf="{{ csrf_token }}">
-  <header class="stat-header">
+  {% include "round_header.html" %}
+  {% include "round_nav.html" %}
+  <div class="stat-header">
     <div>
-      <h1>{{ room.name }}</h1>
-      <div class="stat-meta">
-        <span>{{ _('Seed #') }}{{ build.id }}</span>
-        {% set games = slots|map(attribute='game_name')|unique|list|length %}
-        <span>{{ _('1 Spieler') if slots|length == 1 else _('{v0} Spieler', v0=slots|length) }} · {{ _('1 Spiel') if games == 1 else _('{v0} Spiele', v0=games) }}</span>
-        <span id="live-status-chip" class="chip">{{ _('Historische Auswertung') if build.completed_at else _('Datenstand wird geladen …') }}</span>
-      </div>
+      <span id="live-status-chip" class="chip">{{ _('Historische Auswertung') if build.completed_at else _('Datenstand wird geladen …') }}</span>
       <p class="small muted stat-updated" id="live-update" role="status">{{ _('Letzter erfolgreicher Datenstand') }} · —</p>
     </div>
     <div class="stat-actions">
       <button type="button" class="small" id="live-refresh">{{ _('Jetzt aktualisieren') }}</button>
-      <a class="btn small" href="{{ url_for('mvp.build_stats', sid=room.id, build_id=build.id) }}">{{ _('Seed-Analyse') }} {{ icon('arrow') }}</a>
       <button type="button" class="small" id="live-present" aria-pressed="false">{{ _('Präsentationsmodus') }}</button>
     </div>
-  </header>
+  </div>
 
   <p class="status-note warn" id="live-warning" role="status" hidden></p>
   <p class="status-note warn" id="live-seed-warning" hidden>{{ _('Die Spieler und Spiele des verknüpften Raums stimmen nicht mit diesem Seed überein.') }}</p>

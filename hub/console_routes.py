@@ -4,8 +4,8 @@ import queue
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, render_template, request, session
 from werkzeug.exceptions import HTTPException
 
-from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics
-from .services.console_journal import identities, set_slot_color, deathlink_messages
+from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics, mvp, rounds
+from .services.console_journal import identities, deathlink_messages, technical_events
 
 bp = Blueprint("console", __name__)
 PREFIX = "/sessions/<int:sid>/builds/<int:build_id>/console"
@@ -97,10 +97,12 @@ def page(sid, build_id):
     if not popout:
         live_routes.open_room(build)
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,), one=True)
+    snapshot = db.loads(build['snapshot'])
+    navigation = ({} if popout else rounds.navigation(
+        room, build, 'play', snapshot, mvp._build_distribution(build, snapshot), live_access=True))
     html = render_template("console_popout.html" if popout else "console.html",
                            room=room, build=build, own=own, endpoint=endpoint, console_popout=popout,
-                           slots=db.loads(build['snapshot']).get('slots', []),
-                           commands=ap_console.COMMANDS, archived=bool(build["completed_at"]))
+                           commands=ap_console.COMMANDS, archived=bool(build["completed_at"]), **navigation)
     if not popout:
         return html
     response = make_response(html)
@@ -160,26 +162,10 @@ def data(sid, build_id):
                    server=dict(host=endpoint["host"], port=endpoint["port"], room_url=endpoint["room_url"],
                                auto_port=bool(linked and linked["auto_host"] and not build['completed_at'])) if endpoint else None,
                    recording=shared,webhost=connection_diagnostics.webhost(build),
+                   technical_events=technical_events(build_id, g.user['id']),
                    limit=100, journal_limit=None)
     response.headers['Cache-Control'] = 'no-store'
     return response
-
-
-@bp.post(PREFIX + "/slot-color")
-def slot_color(sid, build_id):
-    _, _, own = access(sid, build_id, mutate=True)
-    slot = request.form.get("slot")
-    if slot not in {entry["slot"] for entry in own}:
-        abort(403)
-    selection = request.form.get("color")
-    if selection not in ("", "1", "2", "3", "4", "5", "6", "7", "8"):
-        abort(400, "Ungültige Slotfarbe.")
-    limited = auth.consume_attempt("console-slot-color", str(g.user["id"]), 150)
-    if limited:
-        return limited
-    color = int(selection) if selection else None
-    set_slot_color(build_id, slot, color)
-    return jsonify(color=color)
 
 
 @bp.route(PREFIX + '/recording/start', methods=['POST'])

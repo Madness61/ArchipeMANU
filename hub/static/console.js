@@ -126,26 +126,10 @@
   const startingRoom = data => data?.room_connection?.state !== 'connected'
     && ['checking','starting'].includes(data?.room_start?.state);
   let players=new Map(),playerPattern=null,playerSignature='';
-  const slotColorChoices = root.querySelectorAll('[data-console-slot-color]');
-  const slotColorStatus = document.getElementById('console-slot-color-status');
-  const pendingSlotColors = new Set();
-  const slotColorValue = player => 'var(--' + player.anchor + '-color)';
-  function paintSlotColor(player) {
-    const color = player.color ? 'var(--player-color-' + player.color + ')' : window.HUB_UI.playerColor(player.slot);
-    root.style.setProperty('--' + player.anchor + '-color', color);
-  }
-  function syncSlotColorChoice(choice) {
-    if (pendingSlotColors.has(choice)) return;
-    const player = players.get(choice.dataset.consoleSlotColor);
-    choice.disabled = authLost || !player;
-    if (!player) return;
-    choice.value = player.color ?? '';
-    choice.closest('label').style.setProperty('--player', slotColorValue(player));
-  }
   function playerNode(name){
     const player=players.get(name),isLink=player&&!compact,link=document.createElement(isLink?'a':'strong');
     link.textContent=name;link.className='console-player-name';
-    link.style.setProperty('--player', player ? slotColorValue(player) : window.HUB_UI.playerColor(name));
+    link.style.setProperty('--player', window.HUB_UI.playerColor(name));
     if(isLink){
       const roundPlayer = document.getElementById(player.anchor.replace('console-', 'round-'));
       link.href='#'+(roundPlayer?.id||player.anchor);link.dataset.userId=player.user_id;link.title=player.username;
@@ -157,14 +141,12 @@
     const signature=JSON.stringify(values);if(signature===playerSignature)return;playerSignature=signature;
     players=new Map(values.map(p=>[p.slot,p]));
     window.HUB_UI.setPlayerColors(values);
-    values.forEach(paintSlotColor);
-    slotColorChoices.forEach(syncSlotColorChoice);
     const names=[...players.keys()].sort((a,b)=>b.length-a.length).map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
     playerPattern=names.length?new RegExp('(?<![\\p{L}\\p{N}_])('+names.join('|')+')(?![\\p{L}\\p{N}_])','gu'):null;
     const list=document.getElementById('console-players');
     if(list)list.replaceChildren(...values.map(p=>{const row=document.createElement('li');row.id=p.anchor;
       const name=document.createElement('strong'),account=document.createElement('small');name.textContent=p.slot;
-      name.className='console-player-name';name.style.setProperty('--player',slotColorValue(p));
+      name.className='console-player-name';name.style.setProperty('--player',window.HUB_UI.playerColor(p.slot));
       account.textContent=p.username+' · '+p.game;row.append(name,account);return row;}));
   }
   function messageText(target,content){
@@ -213,6 +195,7 @@
       if(room.retry_attempt)line(window.HUB_I18N.t('Verbindungsversuche'),room.retry_attempt.toLocaleString(window.HUB_I18N.locale));
       if(room.error)line(window.HUB_I18N.t('Letzter Verbindungsfehler'),room.error);
       if(data.recording?.last_event)line(window.HUB_I18N.t('Zuletzt aufgezeichnetes Item'),dateText(data.recording.last_event));
+      for (const entry of data.technical_events || []) line(dateText(entry.at), entry.text);
     }
     line(window.HUB_I18N.t('ArchipeMANU-Backend'),hubReachable===false?window.HUB_I18N.t('Nicht erreichbar'):hubReachable?window.HUB_I18N.t('Erreichbar'):window.HUB_I18N.t('Wird geprüft'));
     line(window.HUB_I18N.t('Letzter erfolgreicher Kontakt'),dateText(lastHubContact));
@@ -326,13 +309,10 @@
         route.append(sender,document.createTextNode(' → '),recipient,document.createTextNode(': '),item);
         const place=document.createElement('small');place.className='console-item-place';place.textContent=entry.delivery.location.name+' · '+entry.delivery.sender.game;
         text.append(route,place);
-      }else if(entry.connection_role==='reader' || entry.connection_role==='text_client'){
+      }else if(entry.connection_role==='text_client'){
         text.textContent=entry.text;
         text.title=entry.server_text;
         text.className='muted';
-      }else if(entry.summary){
-        text.textContent=entry.summary;
-        text.title=entry.text;
       }else messageText(text,entry.text);
       if(entry.visibility==='personal'){
         const privateLabel=document.createElement('small');privateLabel.className='console-private-label';privateLabel.textContent=window.HUB_I18N.t('Nur für dich')+(entry.actor?' · '+entry.actor.slot:'');text.append(privateLabel);
@@ -428,9 +408,15 @@
       if(autoPort)autoPort.hidden=!data.server?.auto_port;
       if(roomSettings)roomSettings.hidden=!data.server;
       if(send)send.disabled=sending||!data.server||startingRoom(data);
+      for (const link of document.querySelectorAll('[data-round-room-link]')) {
+        const url = data.server?.room_url;
+        link.parentElement.hidden = !url;
+        if (url) link.href = url;
+        else link.removeAttribute('href');
+      }
       if(data.server){
         const address=data.server.host+':'+data.server.port;
-        for(const id of ['console-server-address','host-address']){const node=document.getElementById(id);if(node)node.textContent=address;}
+        for (const node of document.querySelectorAll('#console-server-address, [data-round-host-address]')) node.textContent = address;
         for(const [id,value] of [['server-host',data.server.host],['server-port',data.server.port]]){const node=document.getElementById(id);if(node)node.textContent=String(value);}
         if(data.server.auto_port)document.querySelectorAll('.hosting-fields input[name=port]').forEach(input=>{
           if(input.value===input.defaultValue){input.value=String(data.server.port);input.defaultValue=input.value;}
@@ -477,29 +463,6 @@
     try { await api(path,form); await load(); return true; }
     catch(e) { showError(e.message); return false; }
   }
-  slotColorChoices.forEach(choice => choice.addEventListener('change', async () => {
-    const slot = choice.dataset.consoleSlotColor;
-    const values = new URLSearchParams({slot, color: choice.value});
-    pendingSlotColors.add(choice);
-    choice.disabled = true;
-    slotColorStatus.hidden = true;
-    try {
-      const {color} = await api('/slot-color', values);
-      const player = players.get(slot);
-      player.color = color;
-      window.HUB_UI.setPlayerColors([...players.values()]);
-      paintSlotColor(player);
-      slotColorStatus.textContent = window.HUB_I18N.t('Gespeichert.');
-      slotColorStatus.classList.remove('err');
-    } catch (e) {
-      slotColorStatus.textContent = e.message;
-      slotColorStatus.classList.add('err');
-    } finally {
-      pendingSlotColors.delete(choice);
-      syncSlotColorChoice(choice);
-      slotColorStatus.hidden = false;
-    }
-  }));
   document.getElementById('recording-start')?.addEventListener('submit',async event=>{
     event.preventDefault();const form=event.currentTarget,values=new FormData(form),button=form.querySelector('button[type=submit]');
     form.elements.password.value='';button.disabled=true;

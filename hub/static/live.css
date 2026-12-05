@@ -8,9 +8,7 @@
 #live-dashboard [hidden] { display: none !important; }
 #live-dashboard [id^="live-"], #live-dashboard .stat-panel { scroll-margin-block-start: 85px; }
 .stat-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-block: 4px 23px; }
-.stat-header h1 { font-size: clamp(29px, 3.2vw, 46px); line-height: 1.1; letter-spacing: -.045em; margin: 0 0 12px; overflow-wrap: anywhere; }
-.stat-meta, .stat-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-.stat-meta { color: var(--muted); font-size: 13px; }
+.stat-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .stat-actions { flex-shrink: 0; gap: 8px; max-width: 100%; }
 .stat-actions .icon, .stat-kpi .icon, .live-tabs .icon { width: 16px; height: 16px; }
 .stat-updated { margin: 10px 0 0; }
@@ -208,7 +206,7 @@
 .live-connect label { min-width: min(280px, 100%); }
 .live-connect input { display: block; width: 100%; margin-top: 4px; }
 .live-connect p { flex-basis: 100%; margin: 0; }
-.live-presenting header.top, .live-presenting .round-detail-back, .live-presenting .live-tabs, .live-presenting .stat-methods { display: none; }
+.live-presenting header.top, .live-presenting .round-back, .live-presenting .round-nav, .live-presenting .live-tabs, .live-presenting .stat-methods { display: none; }
 .live-presenting main.inner { margin: 0 auto; width: 100%; max-width: 1800px; padding: 22px clamp(16px, 3vw, 42px); }
 
 @media (max-width: 760px) {

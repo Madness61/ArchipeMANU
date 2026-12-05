@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, g, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from progression_model import digest
-from . import auth, console_routes, db, i18n, progression, live_store
+from . import auth, console_routes, db, i18n, progression, live_store, rounds
 from .services.item_finder import helpful_singles, player_items
 
 bp = Blueprint('progression',__name__)
@@ -32,8 +32,9 @@ def access(sid,bid,reveal=True):
 @bp.route(PREFIX)
 def page(sid,build_id):
     room,build,own = access(sid,build_id,False)
-    return render_template('progression.html',room=room,build=build,own=own,
-                           slots=db.loads(build['snapshot']).get('slots', []))
+    slots = db.loads(build['snapshot']).get('slots', [])
+    return render_template('progression.html', room=room, build=build, own=own, slots=slots,
+                           round_colors=rounds.player_colors(slots))
 
 
 @bp.route(PREFIX+'/consent',methods=['POST'])
@@ -106,7 +107,8 @@ def items(sid,build_id):
     if any(name is not None and name not in slots for name in (finder_slot, recipient_slot)):
         abort(400)
     return jsonify(progression.find(build, own, query, category, owner, status, page, limit,
-                                    recipient_slot=recipient_slot, finder_slot=finder_slot, receipt_filter=receipt))
+                                    recipient_slot=recipient_slot, finder_slot=finder_slot, receipt_filter=receipt,
+                                    location_query=request.args.get('location', '').strip()[:100]))
 
 
 def own_slot(own):
@@ -117,7 +119,7 @@ def own_slot(own):
     return slot
 
 
-def analysis_overview(build, own, slot, result):
+def analysis_overview(result):
     overview = {key: result[key] for key in ('state', 'reason', 'observed_at', 'singles_complete') if key in result}
     if result['state'] != 'ready':
         return overview
@@ -130,12 +132,8 @@ def analysis_overview(build, own, slot, result):
     best = next(helpful_singles(result), None)
     if best:
         item = best['items'][0]
-        locations = {(loc['finder'], loc['location_id']) for loc in item['locations']}
-        rows = progression.find(build, own, category='progression', limit=0, recipient_slot=slot['slot'])['rows']
-        finders = sorted({row['finder_player']['name'] for row in rows if row['receipt_status'] != 'received'
-                          and (row['finder'], row['location_id']) in locations}, key=str.casefold)
         overview['next_item'] = dict(name=item['name'], checks=len(best['new_checks']),
-                                     regions=len(best['new_regions']), finders=finders)
+                                     regions=len(best['new_regions']))
     return overview
 
 
@@ -187,7 +185,7 @@ def analysis(sid,build_id):
         result['goal_reached'] = player.get('goal')
         result['goal_stale'] = player.get('stale', True)
     if overview:
-        return jsonify(analysis_overview(build, own, slot, result))
+        return jsonify(analysis_overview(result))
     # Static sphere positions are theoretical progression, never current reachability.
     evidence = progression.manifest(build)
     static = evidence.get('static', {}) if evidence else {}

@@ -1,4 +1,5 @@
 """Central round navigation and conservative personal patch attribution."""
+import hashlib
 import io
 import json
 import re
@@ -67,6 +68,63 @@ class RoundTests(unittest.TestCase):
         directory = self.client.get('/rounds').get_data(as_text=True)
         self.assertNotIn('<h2>Generierung</h2>', directory)
         self.assertNotIn('<h2>Laufend</h2>', directory)
+
+    def test_original_yaml_download_uses_selected_seed_and_slot(self):
+        bid, slots = self.seed()
+        self.post('/sessions/1/lock', {})
+        friend = self.app.test_client()
+        self.post('/login', {'username': 'Friend'}, client=friend)
+        with self.app.app_context():
+            uid = db.query("SELECT id FROM users WHERE username='Friend'", one=True)['id']
+            db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (1,?)", (uid,))
+            slots += [dict(slots[0], slot='Host2'), dict(slots[0], slot='Friend', player_id=uid)]
+            files = {slot['slot'] + '.yaml':
+                     f"name: {slot['slot']}\ngame: Test World\nTest World:\n  speed: 3\n".encode()
+                     for slot in slots}
+            snapshot = dict(slots=slots, yamls={name: hashlib.sha256(data).hexdigest()
+                                               for name, data in files.items()})
+            db.execute("UPDATE seed_builds SET snapshot=?,completed_at='past' WHERE id=?",
+                       (db.dumps(snapshot), bid))
+            db.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (1,'succeeded',?,'today')",
+                       (db.dumps(dict(slots=slots[:1])),))
+            db.execute("UPDATE users SET slot_name='Different now' WHERE id=1")
+        folder = config.SESSIONS / '_seeds' / str(bid) / 'players'
+        folder.mkdir(parents=True)
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+        base = f'/sessions/1/builds/{bid}'
+        self.assertIn('Spieler-YAMLs', friend.get(f'/sessions/1?build={bid}').get_data(as_text=True))
+        download = friend.get(base + '/yamls/1')
+        self.assertEqual(download.data, files['Host2.yaml'])
+        self.assertIn('Host2.yaml', download.headers['Content-Disposition'])
+        self.assertIn('no-store', download.headers['Cache-Control'])
+        self.assertEqual(friend.get(base + '/yamls/2').data, files['Friend.yaml'])
+        with zipfile.ZipFile(io.BytesIO(friend.get(base + '/yamls.zip').data)) as archive:
+            self.assertEqual({name: archive.read(name) for name in archive.namelist()}, files)
+
+        (folder / 'Host2.yaml').write_bytes(files['Host2.yaml'] + b'# altered')
+        (folder / 'Host.yaml').unlink()
+        for suffix in ('/yamls/0', '/yamls/1', '/yamls.zip', '/yamls/3', '/yamls/../../hub.db'):
+            self.assertEqual(friend.get(base + suffix).status_code, 404, suffix)
+        self.assertIn('verifiziert', friend.get(base + '/yamls/1').get_data(as_text=True))
+        outsider = self.app.test_client()
+        self.post('/login', {'username': 'Outsider'}, client=outsider)
+        self.assertEqual(outsider.get(base + '/yamls/2').status_code, 403)
+
+        sensitive = files['Friend.yaml'] + b'  access_token: secret-value\n'
+        (folder / 'Friend.yaml').write_bytes(sensitive)
+        snapshot['yamls']['Friend.yaml'] = hashlib.sha256(sensitive).hexdigest()
+        with self.app.app_context():
+            db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(snapshot), bid))
+        blocked = friend.get(base + '/yamls/2')
+        self.assertEqual(blocked.status_code, 403)
+        self.assertNotIn(b'secret-value', blocked.data)
+        (folder / 'Friend.yaml').write_bytes(files['Friend.yaml'])
+        snapshot['yamls']['Friend.yaml'] = hashlib.sha256(files['Friend.yaml']).hexdigest()
+        with self.app.app_context():
+            db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(dict(snapshot, race=True)), bid))
+        self.assertEqual(friend.get(base + '/yamls/2').status_code, 403)
+        self.assertEqual(outsider.get(base + '/yamls.zip').status_code, 403)
 
     def test_patch_identity_uses_manifest_or_exact_generator_name_never_substrings(self):
         bid,slots=self.seed()

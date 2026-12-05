@@ -2,11 +2,10 @@
 from collections import Counter, defaultdict, OrderedDict
 from copy import deepcopy
 import hashlib
-from itertools import count
 import time
 from flask import current_app
 
-from hub import config, db, live_store
+from hub import config, db, live_store, rounds
 from hub.services import deathlinks, round_exchange
 
 
@@ -14,8 +13,8 @@ def revision(build):
     """Cheap invalidation from existing observation cursors, scoped to this seed."""
     bid = build['id']
     values = [build['snapshot'], build['completed_at'], 0 if build['completed_at'] else int(time.time() // 60)]
-    for table in ('console_events', 'deathlink_events', 'console_slot_colors'):
-        rows = db.query(f'SELECT * FROM {table} WHERE build_id=?', (bid,)) if table == 'console_slot_colors' else db.query(
+    for table in ('console_events', 'deathlink_events'):
+        rows = db.query(
             f'SELECT COUNT(*),MAX(id) FROM {table} WHERE build_id=?', (bid,))
         values.append([tuple(row) for row in rows])
     values.append([tuple(row) for row in db.query('SELECT id,host,port,room_url FROM hosted_rooms WHERE build_id=?', (bid,))])
@@ -46,28 +45,11 @@ def presentation(build, death_data=None, version=None):
     return result
 
 
-def player_colors(build, slots):
-    overrides = {row['slot']: row['color'] for row in db.query(
-        'SELECT slot,color FROM console_slot_colors WHERE build_id=?', (build['id'],))}
-    reserved = set(overrides.values())
-    available = (index for index in count(1) if index not in reserved)
-    colors = {}
-    for slot in slots:
-        name = slot['slot']
-        index = overrides[name] if name in overrides else next(available)
-        if index <= 8:
-            colors[name] = f'var(--player-color-{index})'
-        else:
-            hue = (index * 137.508) % 360
-            colors[name] = f'light-dark(hsl({hue:.1f} 65% 35%), hsl({hue:.1f} 76% 74%))'
-    return colors
-
-
 def _presentation(build, death_data=None):
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     names = {slot['slot'] for slot in slots}
-    colors = player_colors(build, slots)
+    colors = rounds.player_colors(slots)
     linked = live_store.current(build['id'])
     endpoints = db.query('SELECT id,room_url,host,port FROM hosted_rooms WHERE build_id=? ORDER BY id', (build['id'],))
     endpoint = endpoints[-1] if endpoints else None

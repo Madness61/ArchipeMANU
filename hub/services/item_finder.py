@@ -90,7 +90,7 @@ def observations(build, players, rows=None):
 
 
 def find(build, own, query='', category='all', owner='all', status='all', page=1, limit=50, *,
-         recipient_slot=None, finder_slot=None, receipt_filter='all', include_sends=False):
+         recipient_slot=None, finder_slot=None, receipt_filter='all', include_sends=False, location_query=''):
     summary, rows = placements(build)
     if rows is None:
         return dict(available=False, rows=[], total=0, pages=0, page=1)
@@ -119,6 +119,7 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             if receipt_at:
                 delivered_at[key] = max(receipt_at, delivered_at.get(key, 0))
     query = query.casefold()
+    location_query = location_query.casefold()
     answer = []
     for index, row in enumerate(rows):
         finder, recipient = players[row['finder']], players[row['recipient']]
@@ -130,8 +131,8 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             continue
         if recipient_slot is not None and recipient['name'] != recipient_slot and not (include_sends and finder['name'] == recipient_slot):
             continue
-        text = ' '.join((row['item'],row['location'],finder['name'],finder['game'],recipient['name'],recipient['game']))
-        if query not in text.casefold():
+        text = ' '.join((row['item'], recipient['name'], recipient['game']))
+        if query not in text.casefold() or location_query not in row['location'].casefold():
             continue
         check, check_at, receipt, receipt_at = 'unknown', None, 'unknown', None
         if row['finder'] in checks:

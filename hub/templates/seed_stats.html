@@ -2,12 +2,9 @@
 {% from "ui.html" import icon with context %}
 {% block title %}{{ _("Seed-Analyse ·") }} {{ app_name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="{{ url_for('session_view', sid=room.id) }}">{{ _("← Zur Lobby") }}</a></p>
-<div class="page-head">
-  <div><p class="eyebrow">{{ _("Eure Runde in Zahlen") }}</p><h1>{{ _("Seed-Analyse #") }}{{ build.id }}</h1><p class="muted">{{ room.name }} · {{ build.created_at|localdate }}</p></div>
-  <span class="chip {{ _('ok') if build.status == 'succeeded' else 'warn' }}">{{ _(status_labels.get(build.status,build.status)) }}</span>
-</div>
-{% include "connection.html" %}
+{% include "round_header.html" %}
+{% include "round_nav.html" %}
+<a class="small" id="connection" href="{{ url_for('session_view', sid=room.id, build=build.id, _anchor='connection') }}">{{ _('Verbindung zur Runde') }}</a>
 {% if race %}
 <div class="flash info" style="margin-top:16px">{{ _("Race-Modus: Itemverteilung wird zum Schutz der spoilerfreien Runde nicht veröffentlicht.") }}</div>
 {% elif not stats %}
@@ -41,7 +38,7 @@
   <summary>{{ _("Nach Spielern aufschlüsseln") }}</summary>
   <table><thead><tr><th>{{ _("Spieler") }}</th><th>{{ _("Spiel") }}</th><th>{{ _("Items für diesen Spieler") }}</th><th>{{ _("Items in seiner Welt") }}</th></tr></thead>
   <tbody>{% for game in overview %}{% for p in game.players %}
-    <tr><td>{{ p.name }}</td><td>{{ game.name }}</td><td>{{ p['items'] }}</td><td>{{ p.locations }}</td></tr>
+    <tr><td><span class="recap-player" style="--player:{{ round_colors.get(p.name, 'var(--text)') }}">{{ p.name }}</span></td><td>{{ game.name }}</td><td>{{ p['items'] }}</td><td>{{ p.locations }}</td></tr>
   {% endfor %}{% endfor %}</tbody></table>
 </details>
 <section class="analysis-section" id="progression">
@@ -57,7 +54,7 @@
       {% for item in game['items'] %}
       <li class="progression-item">
         <div><strong>{{ item.name }}</strong>{% if item.count > 1 %} <span class="chip">× {{ item.count }}</span>{% endif %}
-          <span class="muted small">{{ _("für") }} {{ item.recipient.name }}</span></div>
+          <span class="muted small">{{ _("für") }} <span class="recap-player" style="--player:{{ round_colors.get(item.recipient.name, 'var(--text)') }}">{{ item.recipient.name }}</span></span></div>
         {% set reveal_url = url_for('mvp.reveal_progression_world', sid=room.id, build_id=build.id, placement_id=item.id) %}
         <details class="progression-reveal" data-progression-url="{{ reveal_url }}">
           <summary>{{ _("Fundorte aufdecken") }}</summary>
@@ -142,8 +139,4 @@
 {% endif %}
 <p class="muted small" style="margin-top:14px">{{ stats.limitation }}</p>
 {% endif %}
-<div class="row" style="margin-top:19px">
-  <a class="btn" href="{{ url_for('mvp.play_page', sid=room.id, build_id=build.id) }}">{{ _("Jetzt spielen / Verbindung") }}</a>
-  {% if build.status == 'succeeded' %}<a class="btn primary" href="{{ url_for('mvp.build_download', sid=room.id, build_id=build.id) }}">{{ _("Seed-ZIP herunterladen") }}</a>{% endif %}
-</div>
 {% endblock %}

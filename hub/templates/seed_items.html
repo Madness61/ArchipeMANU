@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Item-Details ·") }} {{ player.name }}{% endblock %}
 {% block content %}
+{% include 'round_header.html' %}
+{% include 'round_nav.html' %}
 <p class="small"><a href="{{ url_for('mvp.build_stats', sid=room.id, build_id=build.id, spoilers=1) }}#spoilers">{{ _("← Zur Seed-Analyse") }}</a></p>
 <span class="chip warn">{{ _("Spoiler: konkrete Items und Fundorte") }}</span>
-<h1 style="margin-top:12px">{{ _('Items für ') if direction == 'recipient' else _('Fundorte bei ') }}{{ player.name }}</h1>
-<p class="muted">{{ player.game }} {{ _("· Seed #") }}{{ build.id }} · {{ room.name }}</p>
+<h2 style="margin-top:12px">{{ _('Items für ') if direction == 'recipient' else _('Fundorte bei ') }}{{ player.name }}</h2>
+<p class="muted">{{ player.game }}</p>
 <div class="row analysis-section">
   <a class="btn {{ 'primary' if direction == 'recipient' else '' }}" href="{{ url_for('mvp.build_item_details', sid=room.id, build_id=build.id, player_id=player.id) }}">{{ _("Items für diesen Spieler") }}</a>
   <a class="btn {{ 'primary' if direction == 'finder' else '' }}" href="{{ url_for('mvp.build_item_details', sid=room.id, build_id=build.id, player_id=player.id, direction='finder') }}">{{ _("Fundorte in seiner Welt") }}</a>

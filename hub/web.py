@@ -1,7 +1,21 @@
 """Shared Flask instance and presentation configuration; no route imports."""
+import hashlib
+from pathlib import Path
 from flask import Flask
 from hub import db, i18n, game_catalog
 app = Flask('hub.app')
+_asset_versions = {
+    path.name: hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    for path in Path(app.static_folder).iterdir() if path.suffix in ('.css', '.js') and path.is_file()
+}
+
+
+@app.url_defaults
+def version_static_asset(endpoint, values):
+    if endpoint == 'static' and (version := _asset_versions.get(values.get('filename'))):
+        values.setdefault('v', version)
+
+
 app.teardown_appcontext(db.close)
 app.jinja_env.globals['_'] = i18n.t
 app.jinja_env.globals['http_error'] = i18n.http_error

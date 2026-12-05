@@ -93,6 +93,29 @@ def phase(room, build):
     return "preparation", "Vorbereitung" if not room["locked"] else "Lobby geschlossen"
 
 
+def player_colors(slots):
+    """Use immutable seed order for the same slot colors on every round surface."""
+    colors = {}
+    for index, slot in enumerate(slots, 1):
+        if index <= 8:
+            color = f'var(--player-color-{index})'
+        else:
+            hue = (index * 137.508) % 360
+            color = f'light-dark(hsl({hue:.1f} 65% 35%), hsl({hue:.1f} 76% 74%))'
+        colors[slot['slot']] = color
+    return colors
+
+
+def navigation(room, build, active, snapshot, distribution, *, live_access):
+    from hub.services.rounds import _manager
+    stage, label = phase(room, build)
+    slots = snapshot.get('slots', [])
+    return dict(round_active=active, round_ready=build['status'] == 'succeeded',
+                round_phase=stage, phase_label=label, manage=_manager(room), live_access=live_access,
+                race=bool(snapshot.get('race')), slots=slots, round_colors=player_colors(slots),
+                round_analysis_available=bool(distribution))
+
+
 def generation_error(log):
     text = log.lower()
     if 'fillerror' in text:

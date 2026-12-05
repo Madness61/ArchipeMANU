@@ -1,0 +1,20 @@
+{% from "ui.html" import icon with context %}
+<div class="round-heading">
+  <a class="small round-back" href="{{ url_for('mvp.lobby_list') }}">{{ icon('arrow','back-arrow') }} {{ _('Meine Runden') }}</a>
+  <header class="round-header" id="session-overview" {% if not round_active %}data-refresh-fragment{% endif %}>
+    <div><h1>{{ room.name }}</h1>
+      {% if build %}<p class="muted small">{{ _('Seed #') }}{{ build.id }}{% if slots %} · {{ slots|map(attribute='player_id')|unique|list|length }} {{ _('Teilnehmer') }}{% endif %}</p>
+      {% elif host_name %}<p class="muted small">{{ _('Host') }} {{ host_name }} · {{ member_count }} {{ _('Teilnehmer') }}</p>{% endif %}
+    </div>
+    <div class="round-header-side">
+      <span class="chip {{ 'ok' if round_phase in ['running','completed'] else 'warn' }}">{{ _(phase_label) }}</span>
+      {% if not round_active and manage and not room.locked and not play %}
+        {% if invite_url %}
+          <div class="lobby-invite"><label class="small" for="lobby-invite-link">{{ _('Einladungslink') }}</label><input id="lobby-invite-link" value="{{ invite_url }}" readonly><button type="button" class="small" data-copy="#lobby-invite-link">{{ _('Einladung kopieren') }}</button></div>
+        {% else %}
+          <form method="post" action="{{ url_for('mvp.invite_route',sid=room.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="small">{{ _('Einladungslink erstellen') }}</button></form>
+        {% endif %}
+      {% endif %}
+    </div>
+  </header>
+</div>

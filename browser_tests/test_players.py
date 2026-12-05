@@ -301,7 +301,8 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     bob.goto(lobby_url)
     area(bob,"Verlauf")
     bob.locator("#generated-rounds").get_by_role("link",name="Seed-Analyse",exact=True).click()
-    expect(bob.get_by_role("heading",name=re.compile("Seed-Analyse #"))).to_be_visible()
+    expect(bob.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+    expect(bob.locator('#session-overview')).to_contain_text('Seed #')
 
 
 def test_missing_readiness_and_invalid_yaml_do_not_start_generator(actors,live_server):

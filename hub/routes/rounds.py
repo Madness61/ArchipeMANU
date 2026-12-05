@@ -289,6 +289,47 @@ def build_asset(sid, build_id, file_index):
     safe_name = Path(allowed[file_index]['name']).name[:150]
     return send_file(io.BytesIO(payload), as_attachment=True, download_name=safe_name, mimetype='application/octet-stream')
 
+@bp.get('/sessions/<int:sid>/builds/<int:build_id>/yamls/<int:slot_index>')
+@bp.get('/sessions/<int:sid>/builds/<int:build_id>/yamls.zip', defaults={'slot_index': None})
+def build_yamls(sid, build_id, slot_index):
+    room = mvp._session(sid)
+    mvp._assert_access(room)
+    build = db.query("SELECT * FROM seed_builds WHERE id=? AND session_id=? AND status='succeeded'",
+                     (build_id, sid), one=True)
+    if not build:
+        abort(404)
+    snapshot = db.loads(build['snapshot'])
+    if not mvp.seed_yaml_access(room, snapshot):
+        abort(403)
+    if snapshot.get('race'):
+        abort(403, mvp._YAML_RACE)
+    slots = snapshot.get('slots', [])
+    if not slots or (slot_index is not None and slot_index >= len(slots)):
+        abort(404, mvp._YAML_UNAVAILABLE)
+
+    files = []
+    for slot in slots if slot_index is None else [slots[slot_index]]:
+        name, contents, error = mvp.original_yaml(build_id, snapshot, slot)
+        if error:
+            abort(403 if error == mvp._YAML_SENSITIVE else 404, error)
+        files.append((name, contents))
+
+    if slot_index is None:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, contents in files:
+                archive.writestr(name, contents)
+        buffer.seek(0)
+        response = send_file(buffer, as_attachment=True, download_name=f'seed-{build_id}-yamls.zip',
+                             mimetype='application/zip')
+    else:
+        name, contents = files[0]
+        response = send_file(io.BytesIO(contents), as_attachment=True, download_name=name,
+                             mimetype='application/yaml')
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/hosting', methods=['POST'])
 def save_hosting(sid, build_id):
     from hub import live_api, live_store
@@ -334,7 +375,7 @@ def save_hosting(sid, build_id):
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats')
 def build_stats(sid, build_id):
-    from hub import live_store
+    from hub import live_routes, rounds
     room = mvp._session(sid)
     mvp._assert_access(room)
     build = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
@@ -343,7 +384,11 @@ def build_stats(sid, build_id):
     metadata = json.loads(build['snapshot'])
     payload = mvp._build_distribution(build, metadata)
     placements = mvp._build_placements(build, payload)
-    return render_template('seed_stats.html', room=room, build=build, hosted=db.query('SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1', (build_id,), one=True), live_connection=live_store.current(build_id), stats=payload, race=bool(metadata.get('race')), overview=stats.game_overview(payload) if payload else [], progression=stats.progression_items(payload, placements) if placements is not None else [], progression_available=placements is not None, reveal=request.args.get('spoilers') == '1')
+    navigation = rounds.navigation(room, build, 'analysis', metadata, payload, live_access=live_routes.can_view(room))
+    return render_template('seed_stats.html', room=room, build=build, stats=payload, **navigation,
+                           overview=stats.game_overview(payload) if payload else [],
+                           progression=stats.progression_items(payload, placements) if placements is not None else [],
+                           progression_available=placements is not None, reveal=request.args.get('spoilers') == '1')
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats/progression/<int:placement_id>')
 def reveal_progression_world(sid, build_id, placement_id):
@@ -366,6 +411,7 @@ def reveal_progression_world(sid, build_id, placement_id):
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats/items/<int:player_id>')
 def build_item_details(sid, build_id, player_id):
+    from hub import live_routes, rounds
     room = mvp._session(sid)
     mvp._assert_access(room)
     build = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
@@ -394,7 +440,11 @@ def build_item_details(sid, build_id, player_id):
     matches = [p for p in placements or [] if p[direction] == player_id and search.casefold() in (p['item'] + ' ' + p['location'] + ' ' + players[p['finder']]['name'] + ' ' + players[p['recipient']]['name']).casefold()]
     pages = max(1, (len(matches) + 49) // 50)
     page = min(page, pages)
-    return render_template('seed_items.html', room=room, build=build, player=players[player_id], players=players, available=placements is not None, rows=matches[(page - 1) * 50:page * 50], total=len(matches), page=page, pages=pages, direction=direction, q=search)
+    navigation = rounds.navigation(room, build, 'analysis', metadata, distribution, live_access=live_routes.can_view(room))
+    return render_template('seed_items.html', room=room, build=build, **navigation,
+                           player=players[player_id], players=players, available=placements is not None,
+                           rows=matches[(page - 1) * 50:page * 50], total=len(matches), page=page,
+                           pages=pages, direction=direction, q=search)
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/play')
 def play_page(sid, build_id):
