@@ -3,18 +3,29 @@ from contextlib import contextmanager
 import re
 import sqlite3
 import time
-from hub import db, i18n
+from hub import db, i18n, rounds
 from hub.integrations.console_commands import COMMANDS
 
 _TEXT_CLIENT_PRESENCE = re.compile(
     r"(?: has joined\.| has stopped viewing the game\.) Client\(\d+\.\d+\.\d+\), \['TextOnly'\]\.$"
 )
-_COVERAGE_NOTICE = {
-    'Itemaufzeichnung gestartet. Frühere Sendungen sind möglicherweise unvollständig.': 'Itemaufzeichnung gestartet',
-    'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.': 'Itemaufzeichnung unterbrochen · mögliche Lücke',
-    'Itemaufzeichnung fortgesetzt. Eine mögliche Lücke ist nicht vollständig rekonstruierbar.': 'Itemaufzeichnung fortgesetzt · mögliche Lücke',
-    'Textverbindung wiederhergestellt. Empfangsliste und Checks werden synchronisiert. Belegte Empfänge werden ergänzt; ein vollständiger Verlauf lässt sich daraus nicht rekonstruieren.': 'Textverbindung wiederhergestellt',
-}
+_TECHNICAL_NOTICES = (
+    'Itemaufzeichnung gestartet. Frühere Sendungen sind möglicherweise unvollständig.',
+    'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.',
+    'Itemaufzeichnung fortgesetzt. Eine mögliche Lücke ist nicht vollständig rekonstruierbar.',
+    'Itemaufzeichnung fortgesetzt. Die vorherige Lücke ist nicht vollständig rekonstruierbar.',
+    'Textverbindung wiederhergestellt. Empfangsliste und Checks werden synchronisiert. Belegte Empfänge werden ergänzt; ein vollständiger Verlauf lässt sich daraus nicht rekonstruieren.',
+    'Beim Verbindungsaufbau konnten nicht alle öffentlichen Meldungen aufgezeichnet werden.',
+    'Archipelago hat einen neuen Port gemeldet. Die Textkonsole verbindet sich automatisch neu.',
+    'Textverbindung unterbrochen. Automatische Wiederverbindung; während der Lücke können Itemmeldungen fehlen.',
+    'Textserver vorübergehend nicht erreichbar. Weitere Versuche folgen automatisch.',
+    'Textverbindung beendet. Spielclient und WebHost-API werden separat betrieben.',
+)
+_TECHNICAL_SCOPE = f"""kind='system' AND (
+    json_extract(payload,'$.connection_role') IS 'reader'
+    OR (json_extract(payload,'$.origin') IS 'hub'
+        AND COALESCE(json_extract(payload,'$.text'), '') IN ({','.join('?' for _ in _TECHNICAL_NOTICES)}))
+)"""
 
 def migrate():
     with db.transaction() as conn:
@@ -106,14 +117,6 @@ def render_payload(payload, packages):
     return payload.get("text", "")
 
 
-def set_slot_color(build_id, slot, color):
-    if color is None:
-        db.execute("DELETE FROM console_slot_colors WHERE build_id=? AND slot=?", (build_id, slot))
-    else:
-        db.execute("""INSERT INTO console_slot_colors(build_id,slot,color) VALUES (?,?,?)
-                      ON CONFLICT(build_id,slot) DO UPDATE SET color=excluded.color""", (build_id, slot, color))
-
-
 def display_payload(payload, packages):
     text = render_payload(payload, packages)
     if payload.get('origin') != 'hub':
@@ -142,18 +145,33 @@ def identities(build_id):
     users = {row['id']:row['username'] for row in conn.execute("""SELECT id,username FROM users
         WHERE id IN (SELECT json_extract(value,'$.player_id') FROM json_each(NULLIF(?, ''), '$.slots'))""",
         (build['snapshot'],))}
-    colors = {row['slot']: row['color'] for row in conn.execute(
-        "SELECT slot,color FROM console_slot_colors WHERE build_id=?", (build_id,))}
+    slots = db.loads(build['snapshot']).get('slots', [])
+    colors = rounds.player_colors(slots)
     return [dict(slot=slot['slot'],game=slot['game_name'],user_id=slot.get('player_id'),
                  username=users.get(slot.get('player_id'),''),anchor=f'console-player-{index}',
                  color=colors.get(slot['slot']))
-            for index,slot in enumerate(db.loads(build['snapshot']).get('slots',[]))]
+            for index,slot in enumerate(slots)]
+
+
+def technical_events(build_id, user_id):
+    rows = db.query(f"""SELECT payload,observed_at FROM console_events
+        WHERE build_id=? AND (user_id IS NULL OR user_id=?) AND ({_TECHNICAL_SCOPE})
+        ORDER BY id DESC LIMIT 12""", (build_id, user_id, *_TECHNICAL_NOTICES))
+    result = []
+    for row in rows:
+        payload = db.loads(row['payload'])
+        text = payload.get('text')
+        if payload.get('connection_role') == 'reader':
+            text = ('Gemeinsamer Hintergrundleser verbunden.' if payload.get('public_type') == 'Join'
+                    else 'Gemeinsamer Hintergrundleser getrennt.')
+        result.append(dict(text=i18n.t(text), at=row['observed_at']))
+    return result
 
 
 def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False):
     conn = db.get()
-    args = [build_id, user_id]
-    scope = "build_id=? AND (user_id IS NULL OR user_id=?)"
+    args = [build_id, user_id, *_TECHNICAL_NOTICES]
+    scope = f"build_id=? AND (user_id IS NULL OR user_id=?) AND NOT ({_TECHNICAL_SCOPE})"
     endpoint = conn.execute("SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,)).fetchone()
     if not query:
         scope += " AND (hosted_id IS NULL OR hosted_id=?)"
@@ -209,15 +227,7 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         text=display_payload(payload,packages)
         entry = dict(id=row["id"], kind=row["kind"], at=row["observed_at"], text=text,
                      visibility="team" if row["user_id"] is None else "personal")
-        summary = _COVERAGE_NOTICE.get(payload.get('text')) if payload.get('origin') == 'hub' else None
-        if summary:
-            entry['summary'] = i18n.t(summary)
-        if payload.get('connection_role') == 'reader':
-            entry['connection_role'] = 'reader'
-            entry['server_text'] = text
-            entry['text'] = (i18n.t('Gemeinsamer Hintergrundleser verbunden.') if payload['public_type'] == 'Join'
-                             else i18n.t('Gemeinsamer Hintergrundleser getrennt.'))
-        elif payload.get('public_type') in ('Join', 'Part') and _TEXT_CLIENT_PRESENCE.search(text):
+        if payload.get('public_type') in ('Join', 'Part') and _TEXT_CLIENT_PRESENCE.search(text):
             # Older Hub readers and external TextOnly clients have identical wire identities.
             entry['connection_role'] = 'text_client'
             entry['server_text'] = text

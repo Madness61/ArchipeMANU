@@ -2,7 +2,8 @@
 {% block title %}{{ _("Archipelago-Konsole ·") }} {{ room.name }}{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
-<div class="page-head"><div><p class="eyebrow">{{ _("Archipelago live") }}</p><h1>{{ _("Konsole ·") }} {{ room.name }}</h1></div></div>
+{% include 'round_header.html' %}
+{% include 'round_nav.html' %}
 {% include "console_workspace.html" %}
 {% include "progression_panel.html" %}
 {% endblock %}

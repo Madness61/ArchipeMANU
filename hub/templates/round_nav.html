@@ -1,0 +1,19 @@
+{% from "ui.html" import icon with context %}
+{% set round_home = url_for('session_view', sid=room.id, build=build.id if build else none) if round_active else '' %}
+{% set tabs = [('play', _('Rückblick') if round_phase == 'completed' else _('Generierung') if round_phase == 'generating' else _('Live') if round_ready else _('Spielen'), 'play', round_home ~ '#play')] %}
+{% set tabs = tabs + [('players', _('Spieler & Items') if round_ready and live_access else _('Mitspieler'), 'users', round_home ~ '#players')] %}
+{% if round_ready %}
+  {% if live_access %}
+    {% set tabs = tabs + [('stats', _('Statistiken'), 'activity', url_for('live.dashboard', sid=room.id, build_id=build.id))] %}
+  {% endif %}
+  {% if round_analysis_available|default(stats) and not race %}
+    {% set tabs = tabs + [('analysis', _('Seed-Analyse'), 'chart', url_for('mvp.build_stats', sid=room.id, build_id=build.id))] %}
+  {% endif %}
+  {% set tabs = tabs + [('setup', _('Dateien & Setup'), 'download', round_home ~ '#setup')] %}
+{% endif %}
+{% set tabs = tabs + [('manage', _('Verwaltung') if manage else _('Verlauf'), 'settings' if manage else 'clock', round_home ~ '#manage')] %}
+<nav class="round-nav" aria-label="{{ _('Rundenbereiche') }}">
+  {% for key, label, symbol, href in tabs %}
+    <a href="{{ href }}" data-round-view="{{ key }}" {% if href.startswith('#') %}aria-controls="round-{{ key }}"{% endif %} {% if key == (round_active or ('setup' if round_phase == 'setup' else 'play')) %}aria-current="page"{% endif %}>{{ icon(symbol) }}<span>{{ label }}</span></a>
+  {% endfor %}
+</nav>

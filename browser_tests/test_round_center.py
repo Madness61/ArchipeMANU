@@ -126,7 +126,10 @@ def test_generation_failure_retry_setup_and_global_progress(actors, live_server,
         summary = a.request.get(summary_url).json()
         summary.update(checks=2, total=10, progress=20, goals=0, known_goals=2)
         a.route('**/live/data?summary=1', lambda route: route.fulfill(json=summary))
-        for label in ('Live', 'Spieler & Items', 'Dateien & Setup', 'Verwaltung'):
+        for label in ('Dateien & Setup', 'Verwaltung'):
+            area(a, label)
+            expect(a.locator('.round-team-summary')).to_be_hidden()
+        for label in ('Live', 'Spieler & Items'):
             area(a, label)
             expect(a.locator('.round-team-summary')).to_be_visible()
             expect(a.locator('#round-percent')).to_have_text('20 %')
@@ -177,7 +180,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('.round-team-summary')).to_be_visible()
         expect(a.locator('#round-checks')).to_have_text('2 / 10',timeout=15000)
         expect(a.locator('#round-percent')).to_have_text('20 %')
-        expect(a.locator('[data-round-view]')).to_have_text(['Live','Spieler & Items','Dateien & Setup','Verwaltung'])
+        expect(a.locator('[data-round-view]')).to_have_text(['Live','Spieler & Items','Statistiken','Seed-Analyse','Dateien & Setup','Verwaltung'])
         expect(a.locator('#round-chart, #round-events')).to_have_count(0)
         assert 'SECRET FUTURE LOCATION' not in a.content()
         assert not any(p['cmd'] in ('Say','LocationChecks','LocationScouts','StatusUpdate') for p in server.packets)
@@ -190,6 +193,18 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         for label in ('Spieler & Items','Dateien & Setup','Verwaltung','Live','Spieler & Items'):
             area(a,label)
         assert not navigations
+        stats = a.locator('[data-round-view="stats"]')
+        stats.click()
+        expect(a.locator('[data-round-view="stats"]')).to_have_attribute('aria-current', 'page')
+        expect(a.locator('#live-dashboard')).to_be_visible()
+        a.locator('[data-round-view="analysis"]').click()
+        expect(a.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+        a.locator('[data-round-view="players"]').click()
+        assert 'build=1#players' in a.url
+        a.go_back()
+        expect(a.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+        a.go_forward()
+        expect(a.locator('[data-round-view="players"]')).to_have_attribute('aria-current', 'page')
         expect(a.locator('[data-round-player]')).to_have_count(2)
         expect(a.locator('#round-player-name')).to_have_text('Alice')
         expect(a.locator('#round-player-checks')).to_have_text('1 / 5')
@@ -199,12 +214,16 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         assert not a.locator('.round-item-source').count()
         a.locator('[data-round-player="Bob"]').click()
         expect(a.locator('#round-player-name')).to_have_text('Bob')
+        with a.expect_download() as downloaded_yaml:
+            a.locator('#round-player-detail').get_by_role('link', name='YAML herunterladen').click()
+        assert downloaded_yaml.value.suggested_filename == 'Bob.yaml'
         expect(a.locator('#round-analysis-open')).to_be_hidden()
         help_tab = a.locator('[data-round-item-world="outgoing"]')
         expect(help_tab).to_be_hidden()
         expect(a.locator('#round-item-list')).to_contain_text('Noch nicht erhalten')
         a.locator('#round-item-spoilers').click()
-        expect(a.locator('.round-item-source')).to_have_text('In der Welt von Alice')
+        expect(a.locator('#round-item-list summary')).to_be_visible()
+        expect(a.locator('#round-item-list')).not_to_contain_text('Chest')
         a.locator('#round-item-list summary').click()
         expect(a.locator('#round-item-list')).to_contain_text('Chest')
         expect(a.locator('#round-item-list details')).to_contain_text('Alice')
@@ -264,6 +283,9 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('#round-item-list')).to_contain_text('Key')
         a.locator('[data-round-player="Bob"]').click()
         expect(a.locator('#round-player-name')).to_have_text('Bob')
+        with a.expect_download() as downloaded_yaml:
+            a.locator('#round-player-detail').get_by_role('link', name='Download YAML').click()
+        assert downloaded_yaml.value.suggested_filename == 'Bob.yaml'
         expect(a.locator('#round-analysis-open')).to_be_hidden()
         assert a.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
         a.screenshot(path=str(artifact_dir/'players-and-items-light-en-390.png'),full_page=True)

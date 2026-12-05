@@ -10,6 +10,7 @@
   const choices = [...root.querySelectorAll('[data-round-player]')];
   const sheet = $('round-player-detail');
   const liveStatus = $('round-live-status');
+  const teamSummary = liveStatus?.closest('.round-team-summary');
   const launch = $('round-server-start');
   const playerStates = new Map();
 
@@ -47,6 +48,7 @@
     badge.classList.toggle('ok', player.goal === true);
     sheet.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
     badge.title = player.stale ? t('Dieser Fortschrittsstand ist veraltet.') : '';
+    for (const action of sheet.querySelectorAll('[data-player-yaml]')) action.hidden = action.dataset.playerYaml !== sheet.dataset.slot;
     const helper = $('round-analysis-open');
     if (helper) helper.hidden = !selected.dataset.own;
     sheet.dataset.own = selected.dataset.own || '';
@@ -72,6 +74,7 @@
     view = panels.some(panel => panel.dataset.roundPanel === hash)
       ? hash : target?.closest('[data-round-panel]')?.dataset.roundPanel || root.dataset.defaultView || 'play';
     panels.forEach(panel => { panel.hidden = panel.dataset.roundPanel !== view; });
+    if (teamSummary) teamSummary.hidden = !['play', 'players'].includes(view);
     nav.forEach(link => {
       if (link.dataset.roundView === view) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -122,7 +125,21 @@
       launch.hidden = !text;
       launch.textContent = data.room_start?.error || text;
     }
-    if (!liveStatus) return;
+    if (!$('ap-console') && data.server) {
+      for (const address of root.querySelectorAll('[data-round-host-address]')) {
+        address.textContent = data.server.host + ':' + data.server.port;
+      }
+      for (const link of root.querySelectorAll('[data-round-room-link]')) {
+        link.parentElement.hidden = !data.server.room_url;
+        if (data.server.room_url) link.href = data.server.room_url;
+        else link.removeAttribute('href');
+      }
+    }
+    if (liveStatus) renderTeam(data);
+    renderPlayers(data);
+  }
+
+  function renderTeam(data) {
     liveStatus.textContent = data.seed_matches === false
       ? t('Spieler oder Spiele des verknüpften Raums weichen von diesem Seed ab.')
       : data.updated_at
@@ -139,6 +156,9 @@
       note.textContent = t('Unbekannt') + ': ' + number(unknownGoals);
       $('round-goals').append(note);
     }
+  }
+
+  function renderPlayers(data) {
     for (const player of data.players) playerStates.set(player.name, player);
     for (const choice of choices) {
       const player = playerStates.get(choice.dataset.roundPlayer) || {};

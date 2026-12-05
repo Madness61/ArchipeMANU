@@ -171,8 +171,10 @@ class SharedRoomTests(unittest.TestCase):
         connect = next(packet for packet in self.server.packets if packet['cmd'] == 'Connect')
         self.assertCountEqual(connect['tags'], ['Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'])
         for client in (self.client, self.friend):
-            events = self.state(client)['events']
-            self.assertEqual(sum('Itemaufzeichnung gestartet' in entry['text'] for entry in events), 1)
+            data = self.state(client)
+            events = data['events']
+            self.assertFalse(any('Itemaufzeichnung gestartet' in entry['text'] for entry in events))
+            self.assertEqual(sum('Itemaufzeichnung gestartet' in entry['text'] for entry in data['technical_events']), 1)
             self.assertFalse(any(entry.get('connection_role') == 'reader' or
                                  entry['text'] in ('Host tracking has joined.', reader_part) for entry in events))
             for packet in self.server.before_connected[:-1]:
@@ -296,7 +298,7 @@ class SharedRoomTests(unittest.TestCase):
             self.assertIn('Der Server lehnt die Verbindung ab', data['room_connection']['error'])
             self.assertGreaterEqual(data['room_connection']['retry_attempt'], 6)
             self.assertIsNotNone(data['room_connection']['next_retry_at'])
-            self.assertEqual(sum('Itemaufzeichnung unterbrochen' in row['text'] for row in data['events']), 1)
+            self.assertEqual(sum('Itemaufzeichnung unterbrochen' in row['text'] for row in data['technical_events']), 1)
             self.assertFalse(any('Weitere Versuche' in row['text'] or 'Automatische Wiederverbindung' in row['text']
                                  for row in data['events']))
             failed = False
@@ -304,7 +306,7 @@ class SharedRoomTests(unittest.TestCase):
             self.wait_for(lambda: self.state()['recording']['state'] == 'active')
             data = self.state()
             self.assertEqual(data['room_connection']['retry_attempt'], 0)
-            self.assertEqual(sum('Itemaufzeichnung fortgesetzt' in row['text'] for row in data['events']), 1)
+            self.assertEqual(sum('Itemaufzeichnung fortgesetzt' in row['text'] for row in data['technical_events']), 1)
 
     def test_short_lived_reconnects_keep_single_gap_until_stable(self):
         self.server.announce_joins = True
@@ -317,9 +319,11 @@ class SharedRoomTests(unittest.TestCase):
                 self.server.interrupt()
                 self.wait_for(lambda: reader.catalog_ready and reader.connected_at > previous)
             self.wait_for(lambda: self.state()['recording']['state'] == 'active')
-            events = self.state()['events']
+            data = self.state()
+            events = data['events']
             for notice in ('Itemaufzeichnung gestartet', 'Itemaufzeichnung unterbrochen', 'Itemaufzeichnung fortgesetzt'):
-                self.assertEqual(sum(notice in entry['text'] for entry in events), 1)
+                self.assertFalse(any(notice in entry['text'] for entry in events))
+                self.assertEqual(sum(notice in entry['text'] for entry in data['technical_events']), 1)
             self.assertFalse(any(entry.get('connection_role') == 'reader' or 'tracking has joined' in entry['text']
                                  for entry in events))
 
@@ -538,7 +542,7 @@ class RecordingTests(unittest.TestCase):
             outage[0]=False
             self.wait_for(lambda:current.state=='connected' and current.items_synced)
             self.assertEqual(len(self.state(query='?kind=items')['events']),1)
-            self.assertTrue(any('Itemaufzeichnung unterbrochen' in e['text'] for e in self.state()['events']))
+            self.assertTrue(any('Itemaufzeichnung unterbrochen' in e['text'] for e in self.state()['technical_events']))
             self.assertFalse(any(p['cmd']=='Say' for p in self.server.packets))
 
     def test_recorder_drops_chat_hints_and_private_server_messages(self):
@@ -584,7 +588,7 @@ class RecordingTests(unittest.TestCase):
             self.assertEqual((restored['source'],restored['receipt_index']),('received_items',1))
             self.assertEqual(restored['delivery']['item'],'Potion')
             self.assertGreaterEqual(restored['at'],first.connected_at)
-            self.assertTrue(any('Lücke' in e['text'] for e in self.state()['events']))
+            self.assertTrue(any('Lücke' in e['text'] for e in self.state()['technical_events']))
             ap_console.stop_all()
 
     def test_password_is_memory_only_and_restart_requires_explicit_reentry(self):

@@ -470,6 +470,20 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/yamls.zip",
+    "endpoint": "mvp.build_yamls",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/yamls/<int:slot_index>",
+    "endpoint": "mvp.build_yamls",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/hosting",
     "endpoint": "mvp.save_hosting",
     "methods": [
@@ -612,13 +626,6 @@
     "endpoint": "console.data",
     "methods": [
       "GET"
-    ]
-  },
-  {
-    "rule": "/sessions/<int:sid>/builds/<int:build_id>/console/slot-color",
-    "endpoint": "console.slot_color",
-    "methods": [
-      "POST"
     ]
   },
   {

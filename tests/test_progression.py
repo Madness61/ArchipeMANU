@@ -53,14 +53,14 @@ class FinderTests(unittest.TestCase):
             self.assertEqual(self.friend.get(url).status_code, 403)
             submit.assert_not_called()
 
-    def test_global_search_all_fields_filters_copies_and_no_implicit_spoilers(self):
+    def test_global_search_and_explicit_location_filter_do_not_mix(self):
         with patch.object(progression._pool,'submit') as submit:
             page=self.client.get(self.url)
             self.assertEqual(page.status_code,200)
             self.assertNotIn(b'Garden',page.data)
             self.assertEqual(self.client.get(self.url+'/items').status_code,403)
             self.grant()
-            for text,count in [('Sword',2),('Game B',5),('Garden',1),('Friend',5),('not present',0)]:
+            for text,count in [('Sword',2),('Game B',3),('Garden',0),('Friend',3),('not present',0)]:
                 data=self.client.get(self.url+'/items',query_string={'q':text}).json
                 self.assertEqual(data['total'],count,text)
             self.assertEqual(self.client.get(self.url+'/items?owner=mine').json['total'],3)
@@ -101,6 +101,8 @@ class FinderTests(unittest.TestCase):
         data = self.client.get(self.url+'/items', query_string=dict(params, receipt='not_received')).json
         self.assertEqual(data['rows'], [])
         self.assertEqual(self.client.get(self.url+'/items?finder_player=Missing').status_code, 400)
+        self.assertEqual(self.client.get(self.url+'/items?q=Cave').json['total'], 0)
+        self.assertEqual(self.client.get(self.url+'/items?location=Cave').json['rows'][0]['location'], 'Cave')
         self.assertEqual(self.client.get(self.url+'/items?receipt=checked').status_code, 400)
 
     def test_player_world_filters_combine_with_receipt_views(self):
@@ -250,7 +252,7 @@ class FinderTests(unittest.TestCase):
                          new_checks=[10], new_regions=['Town'])
                 ])):
             result = self.client.get(url).json
-            self.assertEqual(result['next_item'], dict(name='Sword', checks=1, regions=1, finders=['Friend']))
+            self.assertEqual(result['next_item'], dict(name='Sword', checks=1, regions=1))
             self.assertFalse(result['singles_complete'])
 
     def test_historical_missing_corrupt_placements_and_completed_round(self):

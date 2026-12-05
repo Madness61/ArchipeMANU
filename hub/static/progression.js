@@ -10,7 +10,6 @@
   const checkLabels={
     checked:t('Bereits eingesammelt'), unchecked:t('Noch nicht eingesammelt'), unknown:t('Fundstatus unbekannt')
   };
-  const checkBrief={checked:t('Gefunden'), unchecked:t('Offen'), unknown:checkLabels.unknown};
   const receiptLabels={
     received:t('Empfang bestätigt'), not_received:t('Zu diesem Stand noch nicht empfangen'), unknown:t('Empfang unbekannt')
   };
@@ -152,8 +151,8 @@
     });
   }
   function observation(at){return at?new Date(at*1000).toLocaleString(window.HUB_I18N.locale):t('Unbekannter Status');}
-  function playerLabel(name, text=name){
-    const label = node('span', text, 'progression-player');
+  function playerLabel(name, text=name, tag='span'){
+    const label = node(tag, text, 'progression-player');
     label.dataset.playerName = name;
     label.style.setProperty('--player', window.HUB_UI.playerColor(name));
     return label;
@@ -173,6 +172,18 @@
       [t('Empfangsstand'), observation(row.receipt_at)]
     ];
   }
+  function placementFinder(row) {
+    const {name, game} = row.finder_player;
+    return playerLabel(name, name + ' · ' + game);
+  }
+  function disclose(details, render) {
+    const update = () => {
+      if (details.open && details.children.length === 1) details.append(render());
+      else if (!details.open && details.children.length > 1) details.lastElementChild.remove();
+    };
+    details.addEventListener('toggle', update);
+    update();
+  }
   // Compact live search reuses the same evidence, consent and endpoint as the
   // detailed finder. No progression worker is created by searching.
   let inlinePage=1,inlineSequence=0,inlineTimer=null,inlineEvidence='',inlineBusy=false;
@@ -188,14 +199,25 @@
       const data=await api('/items?'+new URLSearchParams({q:query,page:inlinePage,limit:5}));
       if(current!==inlineSequence||!revealed)return;
       inlinePage=data.page;
-      $('live-item-results').replaceChildren(...data.rows.map(row=>{
+      const results = $('live-item-results');
+      const expanded = new Set([...results.querySelectorAll('details[open]')].map(detail => detail.dataset.placement));
+      results.replaceChildren(...data.rows.map(row=>{
         const card=node('article',null,'live-item-result');
         const heading=node('div',null,'row spread');
-        heading.append(node('h4',row.item),node('span',checkBrief[row.check_status], 'chip ' + (row.check_status === 'checked' ? 'ok' : '')));
-        card.append(heading,
-          node('p',t('Empfänger')+': '+row.recipient_player.name,'small'),
-          node('p',row.location+' · '+row.finder_player.name+' ('+row.finder_player.game+')','small'));
-        if (row.receipt_status === 'received') card.append(node('p', receiptLabels.received, 'small muted'));
+        heading.append(node('h4',row.item),statusLabel(row.state));
+        const details = node('details');
+        details.dataset.placement = row.id;
+        details.open = expanded.has(String(row.id));
+        details.append(node('summary', t('Fundort')));
+        disclose(details, () => {
+          const content = node('div', null, 'small');
+          content.append(node('p'), node('p', row.location));
+          content.firstElementChild.append(placementFinder(row));
+          return content;
+        });
+        const recipient = node('p', t('Empfänger') + ' · ', 'small');
+        recipient.append(playerLabel(row.recipient_player.name));
+        card.append(heading, recipient, details);
         return card;
       }));
       $('live-item-output').hidden=false;
@@ -244,7 +266,6 @@
     const next = $('round-item-next');
     const {locale} = window.HUB_I18N;
     const number = new Intl.NumberFormat(locale);
-    const list = new Intl.ListFormat(locale);
     const pageSize = 10;
     const players = new Map([...document.querySelectorAll('[data-round-player]')].map(choice => [choice.dataset.roundPlayer, choice.id]));
     const empty = {
@@ -255,11 +276,6 @@
     let focus = 'open', world = 'all', playerPage = 1, chooseInitialView = true, version = '', itemKey = '', queryTimer;
     let itemRequest = 0, moveToResults = false;
     const visible = () => !panel.closest('[data-round-panel]').hidden && !document.hidden;
-
-    function formatFinders(finders) {
-      return finders.length <= 3 ? list.format(finders)
-        : t('{v0} und {v1} weitere', {v0: finders.slice(0, 2).join(', '), v1: number.format(finders.length - 2)});
-    }
 
     function itemRow(group, expanded) {
       const row = node('li', null, 'round-item');
@@ -278,7 +294,7 @@
         const label = t('Für {v0}', {v0: group.recipient});
         const recipient = node('p', null, 'muted round-item-source');
         if (players.has(group.recipient)) {
-          const link = node('a', label);
+          const link = playerLabel(group.recipient, label, 'a');
           link.href = '#' + players.get(group.recipient);
           recipient.append(link);
         } else {
@@ -287,22 +303,17 @@
         row.append(recipient);
       }
       if (group.copies?.length) {
-        if (world !== 'outgoing') {
-          const finders = [...new Set(group.copies.map(copy => copy.finder))];
-          row.append(node('p', t('In der Welt von {v0}', {v0: formatFinders(finders)}), 'muted round-item-source'));
-        }
         const locations = node('details');
         locations.open = expanded;
         locations.append(node('summary', t('Fundorte')));
-        function showCopies() {
-          if (!locations.open || locations.querySelector('ul')) return;
+        disclose(locations, () => {
           const copies = node('ul');
           for (const copy of group.copies) {
             const item = node('li');
             const status = [checkLabels[copy.check_status], receiptLabels[copy.status]];
             const detail = node('small');
             if (world !== 'outgoing' && players.has(copy.finder)) {
-              const link = node('a', copy.finder);
+              const link = playerLabel(copy.finder, copy.finder + ' · ' + copy.game, 'a');
               link.href = '#' + players.get(copy.finder);
               detail.append(link, ' · ');
             }
@@ -312,10 +323,8 @@
             item.append(node('strong', copy.location), detail);
             copies.append(item);
           }
-          locations.append(copies);
-        }
-        locations.addEventListener('toggle', showCopies);
-        showCopies();
+          return copies;
+        });
         row.append(locations);
       }
       return row;
@@ -522,7 +531,7 @@
     placement.setAttribute('role', 'row');
     details.setAttribute('role', 'row');
     detailCell.setAttribute('role', 'cell');
-    detailCell.colSpan = 6;
+    detailCell.colSpan = 4;
     details.id = 'finder-placement-' + row.id;
     const button = node('button', null, 'progression-item-toggle');
     button.append(node('span', row.item));
@@ -532,15 +541,21 @@
     function toggle(open) {
       details.hidden = !open;
       button.setAttribute('aria-expanded', String(open));
-      if (!open || detailCell.firstChild) return;
+      if (!open) {
+        detailCell.replaceChildren();
+        return;
+      }
       const values = node('dl');
       for (const [label, value] of [
-        [t('Finder / Welt'), row.finder_player.name + ' · ' + row.finder_player.game],
+        [t('Finder / Welt'), placementFinder(row)],
+        [t('Fundort'), row.location],
         [t('Empfänger'), row.recipient_player.name + ' · ' + row.recipient_player.game],
         ...copyDetails(row)
       ]) {
         const field = node('div');
-        field.append(node('dt', label), node('dd', value));
+        const description = node('dd');
+        description.append(value);
+        field.append(node('dt', label), description);
         values.append(field);
       }
       detailCell.append(values);
@@ -549,8 +564,7 @@
     button.addEventListener('click', () => toggle(details.hidden));
     for (const [key, value] of [
       ['item', button], ['class', node('span', classes[row.category] || row.category, 'progression-class ' + row.category)],
-      ['finder', playerLabel(row.finder_player.name)], ['recipient', playerLabel(row.recipient_player.name)],
-      ['location', row.location], ['status', statusLabel(row.state)]
+      ['recipient', playerLabel(row.recipient_player.name)], ['status', statusLabel(row.state)]
     ]) {
       const cell = placement.insertCell();
       cell.setAttribute('role', 'cell');
@@ -564,9 +578,9 @@
     if (!finderIsActive()) return;
     stopFinder();
     fail('');
-    const {q, recipient, finder_player, category, status, receipt} = finderForm.elements;
+    const {q, location: locationQuery, recipient, finder_player, category, status, receipt} = finderForm.elements;
     const params = new URLSearchParams({
-      q: q.value.trim(), owner: recipient.value === 'mine' ? 'mine' : 'all', finder_player: finder_player.value,
+      q: q.value.trim(), location: locationQuery.value.trim(), owner: recipient.value === 'mine' ? 'mine' : 'all', finder_player: finder_player.value,
       recipient_player: recipient.value.startsWith('slot:') ? recipient.value.slice(5) : '',
       category: category.value, status: status.value, receipt: receipt.value, page: finderPage
     });
@@ -622,7 +636,9 @@
 
   finderForm.addEventListener('submit', event => { event.preventDefault(); searchFinder(); });
   finderForm.addEventListener('change', event => { if (event.target.matches('select')) searchFinder(); });
-  finderForm.elements.q.addEventListener('input', () => searchFinder(220));
+  for (const field of [finderForm.elements.q, finderForm.elements.location]) {
+    field.addEventListener('input', () => searchFinder(220));
+  }
   for (const button of quickFilters) button.addEventListener('click', () => {
     const filter = finderForm.elements[button.dataset.finderFilter];
     filter.value = filter.value === button.dataset.value ? filter.options[0].value : button.dataset.value;
@@ -640,6 +656,10 @@
     const select = finderForm.elements[field];
     if (entry.has(parameter) && [...select.options].some(option => option.value === value)) select.value = value;
   }
+  if (entry.has('location')) finderForm.elements.location.value = entry.get('location').slice(0, 100);
+  if (finderForm.elements.finder_player.value || finderForm.elements.location.value) {
+    finderForm.querySelector('.progression-filter-details').open = true;
+  }
   syncQuickFilters();
   const placementRank = copy => {
     if (copy.receipt_status==='received') return 4;
@@ -648,10 +668,6 @@
     return 3;
   };
   const number = value => value.toLocaleString(window.HUB_I18N.locale);
-  function finderName(copy) {
-    const name = copy.finder_player.name;
-    return playerLabel(name, t('In der Welt von {v0}', {v0:name}));
-  }
   function recommendation(row, targets, expanded, pending=false){
     const item=row.items[0];
     const box=node('details',null,'progression-recommendation');
@@ -667,35 +683,34 @@
     title.append(node('strong',item.name));
     if(gain)title.append(node('span',gain,'progression-gain'));
     summary.append(title);
-    if(main){
-      summary.append(finderName(main),node('span',main.location,'progression-location'));
-      if (main.state !== 'unchecked') summary.append(statusLabel(main.state));
-    }else{
-      summary.append(node('span',t('Kein verifizierter Fundort verfügbar.'),'muted'));
-    }
+    if (main && main.state !== 'unchecked') summary.append(statusLabel(main.state));
     box.append(summary);
-    const details=node('div',null,'progression-recommendation-body');
-    for (const [label, entries] of [[t('Neue Checks'),row.new_checks.map(id=>targets.get(id)||String(id))],
-      [t('Neue Bereiche'),row.new_regions]]) {
-      if (!entries.length) continue;
-      const list=node('ul');
-      entries.forEach(text=>list.append(node('li',text)));
-      details.append(node('strong',label),list);
-    }
-    if(copies.length){
-      if(copies.length>1)details.append(node('strong',t('Exemplare und Fundorte')));
-      const list=node('ul',null,'progression-copy-list');
-      copies.forEach(copy=>{
-        const detail=node('li');
-        if(copy!==main)detail.append(finderName(copy),node('span',copy.location,'progression-location'));
-        const fields = copyDetails(copy);
-        detail.append(node('span', fields.slice(0, 2).map(([,value]) => value).join(' · '), foundPending(copy) ? 'warn' : ''));
-        for (const [label, value] of fields.slice(2)) detail.append(node('span', label + ' · ' + value, 'muted'));
-        list.append(detail);
-      });
-      details.append(list);
-    }
-    box.append(details);
+    disclose(box, () => {
+      const details = node('div', null, 'progression-recommendation-body');
+      for (const [label, entries] of [[t('Neue Checks'),row.new_checks.map(id=>targets.get(id)||String(id))],
+        [t('Neue Bereiche'),row.new_regions]]) {
+        if (!entries.length) continue;
+        const list=node('ul');
+        entries.forEach(text=>list.append(node('li',text)));
+        details.append(node('strong',label),list);
+      }
+      if(copies.length){
+        if(copies.length>1)details.append(node('strong',t('Exemplare und Fundorte')));
+        const list=node('ul',null,'progression-copy-list');
+        copies.forEach(copy=>{
+          const detail=node('li');
+          detail.append(placementFinder(copy), node('span', copy.location, 'progression-location'));
+          const fields = copyDetails(copy);
+          detail.append(node('span', fields.slice(0, 2).map(([,value]) => value).join(' · '), foundPending(copy) ? 'warn' : ''));
+          for (const [label, value] of fields.slice(2)) detail.append(node('span', label + ' · ' + value, 'muted'));
+          list.append(detail);
+        });
+        details.append(list);
+      } else {
+        details.append(node('p', t('Kein verifizierter Fundort verfügbar.'), 'muted'));
+      }
+      return details;
+    });
     return box;
   }
   let analyzedSlot, analysisRevision, resultsKey, spheresKey, shownInventory;

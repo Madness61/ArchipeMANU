@@ -129,9 +129,9 @@ def presentation(build, now=None, *, visual=False, summary_only=False):
     if until is not None and not active and (completed_at is None or until < now):
         gaps.append(dict(start=until, end=completed_at))
     counts = {row['slot']: row['count'] for row in ranking}
-    colors = {row['slot']: row['color'] for row in conn.execute('SELECT slot,color FROM console_slot_colors WHERE build_id=?', args)}
-    players = [dict(slot=slot['slot'], count=counts.get(slot['slot'], 0), color=colors.get(slot['slot']))
-               for slot in db.loads(build['snapshot']).get('slots', [])]
+    from hub.rounds import player_colors
+    colors = player_colors(db.loads(build['snapshot']).get('slots', []))
+    players = [dict(slot=slot, count=counts.get(slot, 0), color=color) for slot, color in colors.items()]
     players.sort(key=lambda row: (-row['count'], row['slot']))
     stamps = conn.execute('''SELECT slot,observed_at FROM deathlink_events
         WHERE build_id=? AND (slot IS NOT NULL OR ?) ORDER BY observed_at,id''', (*args, visual)).fetchall()

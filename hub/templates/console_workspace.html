@@ -43,28 +43,6 @@
         </label>
         <label class="small"><input type="checkbox" id="console-notifications"> {{ _('Neue eigene Items melden (optional)') }}</label>
         <p id="console-notifications-status" class="small muted" role="status" hidden></p>
-      {% if own and not archived %}
-      <details class="console-slot-colors">
-        <summary>{{ _('Slotfarbe wählen') }}</summary>
-        {% for player in own %}
-        <label class="console-slot-color">
-          <strong class="console-player-name">{{ player.slot }}</strong>
-          <select data-console-slot-color="{{ player.slot }}" aria-label="{{ _('Slotfarbe für {v0}', v0=player.slot) }}" disabled>
-            <option value="">{{ _('Automatisch') }}</option>
-            <option value="1">{{ _('Violett') }}</option>
-            <option value="2">{{ _('Türkis') }}</option>
-            <option value="3">{{ _('Orange') }}</option>
-            <option value="4">{{ _('Rosa') }}</option>
-            <option value="5">{{ _('Blau') }}</option>
-            <option value="6">{{ _('Ocker') }}</option>
-            <option value="7">{{ _('Grün') }}</option>
-            <option value="8">{{ _('Lila') }}</option>
-          </select>
-        </label>
-        {% endfor %}
-        <p id="console-slot-color-status" class="small muted" role="status" hidden></p>
-      </details>
-      {% endif %}
       <details class="console-diagnostics"><summary>{{ _('Verbindungsdiagnose') }}</summary><div id="console-diagnostics" class="small muted"></div></details>
 
       </details>
@@ -94,9 +72,9 @@
     {% if progression_enabled|default(false) %}
     <section class="panel live-item-finder" id="live-item-finder" aria-labelledby="live-finder-title">
       <h3 id="live-finder-title">{{ _('Item in der Multiworld suchen') }}</h3>
-      <form id="live-item-search" class="row"><label for="live-item-query">{{ _('Item, Spieler oder Fundort') }}</label><input id="live-item-query" name="q" type="search" maxlength="100" placeholder="{{ _('Itemname eingeben …') }}" required><button class="primary">{{ _('Suchen') }}</button></form>
+      <form id="live-item-search" class="row"><label for="live-item-query">{{ _('Item, Empfänger oder Spiel') }}</label><input id="live-item-query" name="q" type="search" maxlength="100" placeholder="{{ _('Itemname eingeben …') }}" required><button class="primary">{{ _('Suchen') }}</button></form>
       <p id="live-item-error" class="err small" role="alert" hidden></p>
-      <div id="live-item-consent" hidden><p class="small muted">{{ _('Die Suche verrät konkrete Item-Fundorte für den gesamten Seed.') }}</p><button type="button" id="live-item-reveal">{{ _('Fundort-Spoiler bewusst freigeben') }}</button></div>
+      <div id="live-item-consent" hidden><p class="small muted">{{ _('Nach der Freigabe kannst du einzelne Fundorte aufdecken.') }}</p><button type="button" id="live-item-reveal">{{ _('Fundort-Spoiler bewusst freigeben') }}</button></div>
       <div id="live-item-output" hidden><p id="live-item-count" class="small muted" role="status"></p><div id="live-item-results"></div><div class="row"><button type="button" id="live-item-previous">{{ _('Zurück') }}</button><button type="button" id="live-item-next">{{ _('Weiter') }}</button><button type="button" id="live-item-hide" class="small">{{ _('Spoiler wieder sperren') }}</button></div></div>
       <div class="technical-options row">{% if own %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
     </section>
@@ -106,6 +84,7 @@
       {% for slot in own %}<p class="small"><code id="console-own-slot-{{ loop.index }}">{{ slot.slot }}</code> <button type="button" class="small" data-copy="#console-own-slot-{{ loop.index }}">{{ _("Slotnamen kopieren") }}</button></p>{% endfor %}
       <p class="small muted">{{ _("Eine gespeicherte Adresse bestätigt nicht, dass der Server gerade online ist.") }} {{ _("Die Verbindung des Hintergrundlesers bestätigt keinen verbundenen Spielclient.") }}</p>
       <p class="small" id="console-server-row" {% if not endpoint %}hidden{% endif %}>{{ _('Server') }} <code id="console-server-address">{% if endpoint %}{{ endpoint.host }}:{{ endpoint.port }}{% endif %}</code> <button type="button" class="small" data-copy="#console-server-address">{{ _("Adresse kopieren") }}</button></p>
+      <p id="console-room-link-row" class="small" {% if not endpoint or not endpoint.room_url %}hidden{% endif %}><a data-round-room-link {% if endpoint and endpoint.room_url %}href="{{ endpoint.room_url }}"{% endif %} target="_blank" rel="noopener noreferrer">{{ _('Archipelago-Raum öffnen ↗') }}</a></p>
       <p class="small muted" id="console-auto-port" hidden>{{ _('Port wird automatisch aktualisiert.') }}</p>
       {% if not archived %}<p class="small muted" id="console-no-server" {% if endpoint %}hidden{% endif %}>{{ _('Der Host muss zuerst Server und Port hinterlegen.') }}{% if console_embedded and manage %} <a href="#round-host-connection">{{ _('Verbindung einrichten') }}</a>{% endif %}</p>{% endif %}
       {% if g.user and (g.user.is_admin or room.created_by==g.user.id) and not archived %}

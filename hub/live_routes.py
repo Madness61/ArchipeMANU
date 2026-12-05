@@ -8,13 +8,18 @@ from . import db, i18n, live_api, live_store, mvp
 bp = Blueprint("live", __name__)
 
 
+def can_view(room):
+    if mvp._manager(room):
+        return True
+    sid, uid = room['id'], g.user['id']
+    return bool(db.query("""SELECT 1 FROM lobby_members WHERE session_id=? AND user_id=?
+        UNION SELECT 1 FROM entries WHERE session_id=? AND user_id=?""", (sid, uid, sid, uid), one=True))
+
+
 def access(sid, build_id):
     room = mvp._session(sid)
     mvp._user()
-    member = db.query("""SELECT 1 FROM lobby_members WHERE session_id=? AND user_id=?
-        UNION SELECT 1 FROM entries WHERE session_id=? AND user_id=?""",
-                      (sid, g.user["id"], sid, g.user["id"]), one=True)
-    if not mvp._manager(room) and not member:
+    if not can_view(room):
         abort(403)
     build = db.query("SELECT * FROM seed_builds WHERE session_id=? AND id=?", (sid, build_id), one=True)
     if not build:
@@ -48,12 +53,13 @@ def dashboard(sid, build_id):
     linked = live_store.current(build_id)
     if linked:
         collector()
+    from . import rounds
     from .services import round_recap
     metadata = db.loads(build['snapshot'])
-    return render_template("live_dashboard.html", room=room, build=build, linked=linked,
-                           recap=round_recap.presentation(build),
-                           race=bool(metadata.get('race')), slots=metadata.get('slots', []),
-                           manager=mvp._manager(room))
+    navigation = rounds.navigation(room, build, 'stats', metadata, mvp._build_distribution(build, metadata),
+                                   live_access=True)
+    return render_template("live_dashboard.html", room=room, build=build, linked=linked, **navigation,
+                           recap=round_recap.presentation(build), manager=navigation['manage'])
 
 
 @bp.route("/sessions/<int:sid>/builds/<int:build_id>/live/data")
@@ -67,7 +73,10 @@ def data(sid, build_id):
             collector()
         overview = live_store.round_summary(linked, build)
         from .services.console_journal import identities
-        response = jsonify(**overview, room_start=start_status(build), player_colors=identities(build_id))
+        endpoint = db.query('SELECT host,port,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+                            (build_id,), one=True)
+        response = jsonify(**overview, room_start=start_status(build), player_colors=identities(build_id),
+                           server=dict(endpoint) if endpoint else None)
         response.headers["Cache-Control"] = "no-store"
         return response
     if not linked:

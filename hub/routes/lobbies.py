@@ -108,7 +108,7 @@ def session_view(sid, selection=None, build_id=None):
         from hub.services import round_recap
         recap = round_recap.presentation(chosen)
     round_ready = bool(play and chosen["status"] == "succeeded")
-    live_access = is_member or bool(own_entry) or can_manage_session(row)
+    live_access = live_routes.can_view(row)
     console_primary = round_ready and live_access and not play["race"]
     if round_ready and live_access and request.method == "GET" and play["live_connection"]:
         live_routes.open_room(chosen)

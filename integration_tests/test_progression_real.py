@@ -397,7 +397,9 @@ class RealProgressionTests(unittest.TestCase):
                     self.assertEqual(post(clients[1],'/login',dict(username='SiteB',password='p')).status_code,302)
                     def events():
                         return clients[0].get(base+'/data').json['events']
-                    self.assertEqual(sum('Itemaufzeichnung gestartet' in row['text'] for row in events()), 1)
+                    self.assertFalse(any('Itemaufzeichnung gestartet' in row['text'] for row in events()))
+                    diagnostics = clients[0].get(base+'/data').json['technical_events']
+                    self.assertEqual(sum('Itemaufzeichnung gestartet' in row['text'] for row in diagnostics), 1)
                     handshake = dict(cmd='Connect', password=None, game='', name='ArchipeMANU',
                                      uuid='real-protocol-probe', version=dict(major=0,minor=6,build=8,**{'class':'Version'}),
                                      items_handling=0, tags=['Tracker'], slot_data=False)
@@ -427,7 +429,9 @@ class RealProgressionTests(unittest.TestCase):
                     wait(lambda:any('NativeA (Team #1) has left the game' in row['text'] for row in events()))
                     self.assertFalse(any(ap_console.READER_TAGS[1] in row['text'] or row.get('connection_role') == 'reader'
                                          for row in events()))
-                    self.assertEqual(sum('Itemaufzeichnung unterbrochen' in row['text'] for row in events()), 1)
+                    self.assertFalse(any('Itemaufzeichnung unterbrochen' in row['text'] for row in events()))
+                    diagnostics = clients[0].get(base+'/data').json['technical_events']
+                    self.assertEqual(sum('Itemaufzeichnung unterbrochen' in row['text'] for row in diagnostics), 1)
                     with ap_console.open_socket('127.0.0.1', port, False) as wire:
                         self.assertEqual(json.loads(wire.recv(timeout=5))[0]['cmd'], 'RoomInfo')
                         wire.send(json.dumps([{**handshake, 'name':'NativeB', 'game':'ChecksFinder', 'tags':['AP','DeathLink']}]))

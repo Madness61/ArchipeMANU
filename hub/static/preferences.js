@@ -8,16 +8,16 @@
     if(found)text=(raw.match(/^\s*/)?.[0]||'')+text+(raw.match(/\s*$/)?.[0]||'');
     Object.assign(fields,values);return text.replace(/\{(\w+)\}/g,(token,key)=>Object.hasOwn(fields,key)?String(fields[key]):token);
   };
-  const playerIndex=name=>{let h=0;for(const c of String(name))h=(Math.imul(h,31)+c.codePointAt(0))>>>0;return h%8+1;};
   window.HUB_I18N={t,locale,language:boot.language};
-  const slotColors = new Map();
-  window.HUB_UI={playerColor:name=>'var(--player-color-'+(slotColors.get(name)||playerIndex(name))+')'};
+  const slotColors = new Map(Object.entries(boot.playerColors || {}));
+  window.HUB_UI={playerColor:name=>slotColors.get(name)||'var(--text)'};
   window.HUB_UI.setPlayerColors = values => {
-    const next = new Map(values.filter(p => p.color >= 1 && p.color <= 8).map(p => [p.slot, p.color]));
+    const next = new Map(values.filter(p => p.color).map(p => [p.slot, p.color]));
     const changed = JSON.stringify([...slotColors]) !== JSON.stringify([...next]);
+    if (!changed) return;
     slotColors.clear(); next.forEach((color, name) => slotColors.set(name, color));
     document.querySelectorAll('[data-player-name]').forEach(node => node.style.setProperty('--player', window.HUB_UI.playerColor(node.dataset.playerName)));
-    if (changed) document.dispatchEvent(new Event('hub:player-colors'));
+    document.dispatchEvent(new Event('hub:player-colors'));
   };
   window.HUB_UI.consoleStates={connecting:t('Verbindung wird aufgebaut'),authenticating:t('Slot wird angemeldet'),connected:t('Mit Archipelago verbunden'),reconnecting:t('Verbindung wird wiederhergestellt'),temporarily_unavailable:t('Vorübergehend nicht erreichbar'),action_required:t('Erneutes Verbinden erforderlich'),disconnected:t('Nicht verbunden'),not_started:t('Aufzeichnung nicht gestartet'),error:t('Verbindung fehlgeschlagen')};
   window.HUB_UI.consoleLabel=state=>window.HUB_UI.consoleStates[state]||t('Unbekannt');

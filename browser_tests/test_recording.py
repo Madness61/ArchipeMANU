@@ -108,7 +108,10 @@ def test_recording_resumes_after_real_isolated_hub_process_restart(actors,live_s
         stamp = bob.locator('.console-items').filter(has_text='Potion').locator('.console-stamp')
         expect(stamp).to_have_text('—')
         expect(stamp).to_have_attribute('title', re.compile('Nachträglich bestätigt · Fundzeit unbekannt'))
-        expect(bob.locator('#console-log')).to_contain_text('Lücke')
+        expect(bob.locator('#console-log')).not_to_contain_text('Lücke')
+        bob.locator('#console-settings > summary').click()
+        bob.get_by_text('Verbindungsdiagnose', exact=True).click()
+        expect(bob.locator('#console-diagnostics')).to_contain_text('Lücke')
         connects=[p for p in server.packets if p['cmd']=='Connect']
         assert len(connects)==2
         assert connects[0]['uuid']==connects[1]['uuid']

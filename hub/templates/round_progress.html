@@ -18,6 +18,16 @@
       <span class="round-avatar round-avatar-large" id="round-player-avatar" aria-hidden="true">{{ initial_slot.slot[:1]|upper }}</span>
       <div class="round-player-title"><h2 id="round-player-name">{{ initial_slot.slot }}</h2><p class="small muted" id="round-player-game">{{ initial_slot.game_name }}</p></div>
       <span class="chip" id="round-player-goal">{{ _('Zielstatus unbekannt') }}</span>
+      {% if yaml_slots %}
+      <div id="round-player-yamls">
+        {% for file in yaml_slots %}
+        <span data-player-yaml="{{ file.slot }}" {% if file.slot != initial_slot.slot %}hidden{% endif %}>
+          {% if file.error %}<small class="muted">{{ _(file.error) }}</small>
+          {% else %}<a class="btn small" href="{{ url_for('mvp.build_yamls', sid=s.id, build_id=build.id, slot_index=file.index) }}">{{ _('YAML herunterladen') }}</a>{% endif %}
+        </span>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if not race and own and progression_enabled|default(false) %}
       <button type="button" class="primary" id="round-analysis-open" data-progression-open="next" data-round-analysis>{{ _("Was bringt mich weiter?") }}</button>
       {% endif %}
@@ -46,9 +56,9 @@
           <button type="button" data-round-item-view="{{ value }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" aria-controls="round-item-list">{{ label }} <span></span></button>
           {% endfor %}
         </div>
-        <div class="round-item-views round-item-worlds" id="round-item-worlds" role="group" aria-label="{{ _('Fundwelt') }}" hidden>
-          <button type="button" data-round-item-world="other" aria-pressed="false" aria-controls="round-item-list">{{ _('In anderen Welten') }}</button>
-          <button type="button" data-round-item-world="outgoing" aria-pressed="false" aria-controls="round-item-list">{{ _('Für andere') }}</button>
+        <div class="round-item-views round-item-worlds" id="round-item-worlds" role="group" aria-label="{{ _('Fundwelt (Spoiler)') }}" hidden>
+          <button type="button" data-round-item-world="other" aria-pressed="false" aria-controls="round-item-list">{{ _('In anderen Welten (Spoiler)') }}</button>
+          <button type="button" data-round-item-world="outgoing" aria-pressed="false" aria-controls="round-item-list">{{ _('Für andere (Spoiler)') }}</button>
         </div>
         <form id="round-item-filters" role="search">
           <input name="q" type="search" maxlength="100" autocomplete="off" aria-label="{{ _('Progression-Items suchen') }}" placeholder="{{ _('Item suchen …') }}">

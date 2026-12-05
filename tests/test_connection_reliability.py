@@ -39,7 +39,9 @@ class ReliabilityTests(unittest.TestCase):
             self.wait_for(lambda:len(client.received)==1)
             self.assertEqual(len([p for p in self.server.packets if p.get('text')=='one explicit message']),1)
             self.assertEqual(len(self.state(query='?kind=items')['events']),1)
-            self.assertTrue(any('Lücke' in e['text'] for e in self.state()['events']))
+            state = self.state()
+            self.assertFalse(any('Lücke' in e['text'] for e in state['events']))
+            self.assertTrue(any('Lücke' in e['text'] for e in state['technical_events']))
             self.assertEqual(self.state()['game_client_connection'],'unknown')
 
     def test_disconnect_and_revocation_stop_retry_and_clear_password(self):
@@ -115,7 +117,9 @@ class ReliabilityTests(unittest.TestCase):
             self.wait_for(lambda:any(p['cmd']=='Connect' for p in replacement.packets) and client.state=='connected' and client.items_synced)
             self.assertEqual(len(client.received),1)
             self.assertEqual(len(self.state(query='?kind=items')['events']),1)
-            self.assertTrue(any('neuen Port' in e['text'] for e in self.state()['events']))
+            state = self.state()
+            self.assertFalse(any('neuen Port' in e['text'] for e in state['events']))
+            self.assertTrue(any('neuen Port' in e['text'] for e in state['technical_events']))
             old=next(p for p in self.server.packets if p['cmd']=='Connect')
             new=next(p for p in replacement.packets if p['cmd']=='Connect')
             self.assertEqual((new['uuid'],new['password']),(old['uuid'],old['password']))

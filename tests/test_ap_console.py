@@ -169,33 +169,41 @@ class ConsoleTests(unittest.TestCase):
         for suffix in ("", "?popout=1", "/data", "/commands"):
             self.assertEqual(self.client.get(self.url+suffix).status_code,403)
         self.assertEqual(self.post(self.url+"/connect",{}).status_code,403)
-        self.assertEqual(self.post(self.url+"/slot-color", {"slot":"Host", "color":"4"}).status_code,403)
 
-    def test_slot_colors_migrate_and_allow_only_the_owner_to_change_a_slot(self):
+
+    def test_slot_colors_automatic_and_stable_across_views(self):
+        from hub.services import round_recap
         with self.app.app_context():
-            db.execute("DROP TABLE console_slot_colors")
+            db.execute("INSERT INTO console_slot_colors VALUES (?, 'Host', 4)", (self.bid,))
             ap_console.record(self.path/"hub.db", self.bid, None, "chat", {"text":"Existing journal"})
             ap_console.migrate()
             ap_console.migrate()
+            build = db.query('SELECT * FROM seed_builds WHERE id=?', (self.bid,), one=True)
+            recap_colors = round_recap.presentation(build)['colors']
+            self.assertEqual(db.query('SELECT color FROM console_slot_colors', one=True)['color'], 4)
         self.assertEqual(self.state()["events"][0]["text"], "Existing journal")
+        expected = {"Host": "var(--player-color-1)", "Friend": "var(--player-color-2)"}
+        for client in (self.client, self.friend):
+            self.assertEqual({player["slot"]: player["color"] for player in self.state(client)["players"]}, expected)
+        self.assertEqual(recap_colors, expected)
+        self.assertEqual(self.post(self.url+"/slot-color", {"slot":"Host", "color":"4"}).status_code, 404)
 
-        def colors(client=None):
-            return {player["slot"]: player["color"] for player in self.state(client)["players"]}
-
-        url = self.url+"/slot-color"
-        self.assertEqual(colors(), {"Host": None, "Friend": None})
-        self.assertEqual(self.client.post(url, data={"slot":"Host", "color":"4"}).status_code, 403)
-        self.assertEqual(self.post(url, {"slot":"Host", "color":"4"}, client=self.friend).status_code, 403)
-        self.assertEqual(self.post(url, {"slot":"Host", "color":"9"}).status_code, 400)
-        self.assertEqual(self.post(url, {"slot":"Host", "color":"4"}).get_json(), {"color":4})
-        self.assertEqual(self.post(url, {"slot":"Friend", "color":"5"}, client=self.friend).status_code, 200)
-        self.assertEqual(colors(self.friend), {"Host":4, "Friend":5})
-        self.assertEqual(self.post(url, {"slot":"Host", "color":"6"}).get_json(), {"color":6})
-        self.assertEqual(self.post(url, {"slot":"Host", "color":""}).get_json(), {"color":None})
-        self.assertEqual(colors(), {"Host":None, "Friend":5})
+    def test_technical_journal_events_are_filtered_before_pagination_and_search(self):
+        path = self.path / 'hub.db'
+        text = 'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.'
+        for i in range(110):
+            ap_console.record(path, self.bid, None, 'system', {'text': f'Public message {i}'})
+            ap_console.record(path, self.bid, None, 'system', {'text': text, 'origin': 'hub'})
+        ap_console.record(path, self.bid, None, 'chat', {'text': text})
+        state = self.state()
+        self.assertEqual(len(state['events']), 100)
+        self.assertEqual(state['events'][-1]['kind'], 'chat')
+        older = self.state(query=f"?before={state['events'][0]['id']}")['events']
+        self.assertEqual(len(older), 11)
+        self.assertEqual(len(state['technical_events']), 12)
+        self.assertEqual([row['kind'] for row in self.state(query='?q=Itemaufzeichnung')['events']], ['chat'])
         with self.app.app_context():
-            db.execute("UPDATE seed_builds SET completed_at='today' WHERE id=?", (self.bid,))
-        self.assertEqual(self.post(url, {"slot":"Host", "color":"4"}).status_code, 409)
+            self.assertEqual(db.query('SELECT COUNT(*) AS n FROM console_events', one=True)['n'], 221)
 
     def test_journal_pagination_retention_and_address_change(self):
         with self.app.app_context():

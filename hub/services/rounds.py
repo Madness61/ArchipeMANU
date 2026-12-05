@@ -6,6 +6,7 @@ import re
 import secrets
 import threading
 import zipfile
+import yaml
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -490,6 +491,52 @@ def _build_placements(build, distribution):
     return None
 
 
+_YAML_UNAVAILABLE = 'Die Original-YAML fehlt oder kann nicht für diesen Seed verifiziert werden.'
+_YAML_SENSITIVE = 'Die Original-YAML enthält möglicherweise Zugangsdaten.'
+_YAML_RACE = 'Original-YAMLs sind im Race-Modus gesperrt.'
+_CREDENTIAL_KEY = re.compile(r'(password|passwd|passphrase|credentials?|secret|token|apikey|privatekey)', re.I)
+
+
+def seed_yaml_access(room, snapshot):
+    return (_manager(room) or any(slot.get('player_id') == g.user['id']
+                                  for slot in snapshot.get('slots', [])))
+
+
+def original_yaml(build_id, snapshot, slot):
+    name = slot['slot'] + '.yaml'
+    digest = snapshot.get('yamls', {}).get(name)
+    if not digest or yamlgen.clean_slot_name(slot['slot']) != slot['slot']:
+        return name, None, _YAML_UNAVAILABLE
+    try:
+        seed_root = (config.SESSIONS / '_seeds').resolve() / str(build_id)
+        folder = seed_root / 'players'
+        path = folder / name
+        if path.resolve() != path or not path.is_file():
+            return name, None, _YAML_UNAVAILABLE
+        with path.open('rb') as source:
+            data = source.read(512 * 1024 + 1)
+        if len(data) > 512 * 1024 or hashlib.sha256(data).hexdigest() != digest:
+            return name, None, _YAML_UNAVAILABLE
+        document = yamlgen.json_value(yaml.safe_load(data))
+        if (not isinstance(document, dict) or document.get('name') != slot['slot']
+                or document.get('game') != slot['game_name']):
+            return name, None, _YAML_UNAVAILABLE
+    except (OSError, ValueError, RuntimeError, yaml.YAMLError):
+        return name, None, _YAML_UNAVAILABLE
+    if _has_yaml_credentials(document):
+        return name, None, _YAML_SENSITIVE
+    return name, data, None
+
+
+def _has_yaml_credentials(value):
+    if isinstance(value, dict):
+        return any((_CREDENTIAL_KEY.search(re.sub(r'[^a-zA-Z]', '', key)) and bool(item))
+                   or _has_yaml_credentials(item) for key, item in value.items())
+    if isinstance(value, list):
+        return any(_has_yaml_credentials(item) for item in value)
+    return isinstance(value, str) and bool(re.search(r'://[^\s/@:]+:[^\s/@]+@', value))
+
+
 def play_context(sid, build_id):
     from hub import game_catalog
     from hub import live_store
@@ -502,6 +549,11 @@ def play_context(sid, build_id):
                       (build_id,), one=True)
     snapshot = json.loads(build["snapshot"])
     own = [slot for slot in snapshot["slots"] if slot["player_id"] == g.user["id"]]
+    yaml_slots = []
+    if build['status'] == 'succeeded' and seed_yaml_access(room, snapshot):
+        for index, slot in enumerate(snapshot['slots']):
+            error = _YAML_RACE if snapshot.get('race') else original_yaml(build_id, snapshot, slot)[2]
+            yaml_slots.append(dict(index=index, slot=slot['slot'], game=slot['game_name'], error=error))
     guides = {}
     for slot in snapshot["slots"]:
         guides[slot["game"]] = guide_store.get(slot["game"])
@@ -516,4 +568,5 @@ def play_context(sid, build_id):
                            setup_infos={slot["game"]: game_catalog.details(slot["game"], slot["game_name"], metadata.get(slot["game"]), guides.get(slot["game"])) for slot in own},
                            stats=distribution, race=bool(snapshot.get("race")),
                            overview=stats.game_overview(distribution) if distribution else [],
-                           slots=snapshot["slots"], own=own, guides=guides, assets=assets)
+                           slots=snapshot['slots'], own=own, guides=guides, assets=assets,
+                           yaml_slots=yaml_slots, round_colors=rounds.player_colors(snapshot['slots']))

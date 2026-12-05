@@ -266,7 +266,8 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     expect(alice.get_by_role("heading",name="Wie viele Items hat jedes Spiel?")).to_be_visible()
     expect(alice.locator("table").first).to_contain_text(GAME)
     expect(alice.locator(".matrix")).to_have_count(0)
-    expect(alice.locator("#connection")).to_contain_text("archipelago.gg:38281")
+    expect(alice.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+    expect(alice.locator("#connection")).to_have_attribute("href", re.compile(r"\?build=\d+#connection$"))
     alice.screenshot(path=str(artifact_dir/"analysis-desktop.png"),full_page=True)
     progression = alice.locator(".progression-item").filter(has_text="für Alice")
     expect(progression).to_have_count(1)
@@ -283,12 +284,12 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     assert len(reveal_requests) == 1
     progression.get_by_text("Fundorte aufdecken",exact=True).click()
     expect(progression.locator(".progression-world")).not_to_be_visible()
-    alice.get_by_role("link",name="Jetzt spielen / Verbindung",exact=True).click()
+    alice.locator("#connection").click()
+    expect(alice.locator("#connection")).to_contain_text("archipelago.gg:38281")
+    expect(alice.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
     expect(alice.locator("#check-analysis")).to_contain_text("4 platzierte Items insgesamt")
     expect(alice.get_by_text("Exakte Check-Zahlen",exact=False)).to_have_count(0)
-    area(alice,"Dateien & Setup")
-    alice.locator("#play-technical > summary").click()
-    alice.get_by_role("link",name="Progression-Items und Seed-Analyse öffnen",exact=True).click()
+    area(alice,"Seed-Analyse")
     alice.get_by_role("link",name="Spoiler anzeigen & Details erkunden",exact=True).click()
     alice.get_by_text("Itemverteilung zwischen den Spielern",exact=True).click()
     expect(alice.locator(".matrix")).to_be_visible()
@@ -301,7 +302,8 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     bob.goto(lobby_url)
     area(bob,"Verlauf")
     bob.locator("#generated-rounds").get_by_role("link",name="Seed-Analyse",exact=True).click()
-    expect(bob.get_by_role("heading",name=re.compile("Seed-Analyse #"))).to_be_visible()
+    expect(bob.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+    expect(bob.locator('#session-overview')).to_contain_text('Seed #')
 
 
 def test_missing_readiness_and_invalid_yaml_do_not_start_generator(actors,live_server):

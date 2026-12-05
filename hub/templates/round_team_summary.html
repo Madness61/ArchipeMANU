@@ -1,4 +1,4 @@
-<section class="round-team-summary" aria-labelledby="round-team-title">
+<section class="round-team-summary" aria-labelledby="round-team-title" {% if round_phase == 'setup' %}hidden{% endif %}>
   <h2 id="round-team-title" class="small">{{ _('Fortschritt der Runde') }}</h2>
   <dl class="round-team-stats">
     <div class="round-stat round-stat-main"><dt>{{ _("Gesamtfortschritt") }}</dt><dd id="round-percent">—</dd><div class="progress-track round-team-bar" aria-hidden="true"><span id="round-team-bar" style="width:0"></span></div></div>
