@@ -24,7 +24,7 @@ def _require_idle(conn, sid):
     if room is None:
         abort(404)
     if room["gen_status"] == "running" or conn.execute(
-            "SELECT 1 FROM seed_builds WHERE session_id=? AND status IN ('queued','running')", (sid,)).fetchone():
+            "SELECT 1 FROM seed_builds WHERE session_id=? AND status IN ('queued','running','cancelling')", (sid,)).fetchone():
         abort(409, "Für diese Runde läuft eine Generierung. Bitte warte bis zum Abschluss.")
     return room
 
@@ -65,7 +65,7 @@ def delete_seed(bid):
             seed = conn.execute("SELECT * FROM seed_builds WHERE id=?", (bid,)).fetchone()
             if seed is None:
                 abort(404)
-            if seed["status"] in ("queued", "running"):
+            if seed["status"] in ("queued", "running", "cancelling"):
                 abort(409, "Ein Seed wird gerade generiert und kann noch nicht gelöscht werden.")
             with _artifacts([config.SESSIONS / "_seeds" / str(bid)]):
                 conn.execute("DELETE FROM hosted_rooms WHERE build_id=?", (bid,))

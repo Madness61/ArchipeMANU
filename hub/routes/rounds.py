@@ -247,7 +247,7 @@ def finish_game(sid, build_id):
                 if state['total'] and state['finished_count'] == state['total']:
                     now = mvp.utc_now()
                     conn.execute('UPDATE seed_builds SET completed_at=? WHERE id=?', (now, build_id))
-                    conn.execute("UPDATE sessions SET completed_at=?,locked=1 WHERE id=? AND locked=1\n                        AND ?=(SELECT MAX(id) FROM seed_builds WHERE session_id=? AND status IN ('queued','running','succeeded'))\n                        AND ?=(SELECT h.build_id FROM hosted_rooms h JOIN seed_builds b ON b.id=h.build_id\n                            WHERE b.session_id=? ORDER BY h.id DESC LIMIT 1)", (now, sid, build_id, sid, build_id, sid))
+                    conn.execute("UPDATE sessions SET completed_at=?,locked=1 WHERE id=? AND locked=1\n                        AND ?=(SELECT MAX(id) FROM seed_builds WHERE session_id=? AND status IN ('queued','running','cancelling','succeeded'))\n                        AND ?=(SELECT h.build_id FROM hosted_rooms h JOIN seed_builds b ON b.id=h.build_id\n                            WHERE b.session_id=? ORDER BY h.id DESC LIMIT 1)", (now, sid, build_id, sid, build_id, sid))
             conn.commit()
         except Exception:
             conn.rollback()
@@ -261,7 +261,45 @@ def build_status(sid, build_id):
     row = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
     if row is None:
         abort(404)
-    return jsonify({'status': row['status'], 'log': row['log'][-9000:]})
+    return jsonify(mvp.generation_status(row))
+
+
+def _manage_generation(sid):
+    mvp._user()
+    if not mvp._manager(mvp._session(sid)):
+        abort(403)
+
+
+@bp.post('/sessions/<int:sid>/builds/<int:build_id>/cancel')
+def cancel_generation(sid, build_id):
+    _manage_generation(sid)
+    mvp.request_generation_cancel(sid, build_id)
+    return redirect(url_for('session_view', sid=sid, build=build_id, _anchor='gen'))
+
+
+@bp.post('/sessions/<int:sid>/builds/<int:build_id>/retry')
+def retry_generation(sid, build_id):
+    _manage_generation(sid)
+    if not db.query("SELECT 1 FROM seed_builds WHERE id=? AND session_id=?", (build_id, sid), one=True):
+        abort(404)
+    new_id, errors = mvp.begin_build(sid, 1, False, retry_id=build_id)
+    for message in errors[:12]:
+        flash(message, 'error')
+    return redirect(url_for('session_view', sid=sid, build=new_id or build_id, _anchor='gen'))
+
+
+@bp.post('/sessions/<int:sid>/builds/<int:build_id>/edit')
+def edit_generation_settings(sid, build_id):
+    _manage_generation(sid)
+    with mvp._LOCK, db.transaction() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        latest = conn.execute("SELECT id,status FROM seed_builds WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                              (sid,)).fetchone()
+        if not latest or latest["id"] != build_id or latest["status"] not in ("failed", "cancelled"):
+            abort(409)
+        # A slot stays ready until its existing settings or version actually change.
+        conn.execute("UPDATE sessions SET locked=0 WHERE id=?", (sid,))
+    return redirect(url_for('session_view', sid=sid, _anchor='game-selection'))
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/download')
 def build_download(sid, build_id):

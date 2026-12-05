@@ -90,7 +90,8 @@ def test_generation_failure_retry_setup_and_global_progress(actors, live_server,
         form.get_by_role('button', name='Seed generieren', exact=True).click()
         expect(a.locator('#gen')).to_have_attribute('aria-busy', 'true')
         expect(a.locator('#gen progress')).to_be_visible()
-        expect(a.locator('#generate-round button')).to_be_disabled()
+        expect(a.locator('#generate-round')).to_have_count(0)
+        expect(a.get_by_role('button', name='Generierung abbrechen')).to_be_visible()
         a.screenshot(path=str(artifact_dir / 'generation-loading-desktop.png'), full_page=True)
         a.set_viewport_size(dict(width=390, height=844))
         a.screenshot(path=str(artifact_dir / 'generation-loading-mobile.png'), full_page=True)
@@ -100,20 +101,23 @@ def test_generation_failure_retry_setup_and_global_progress(actors, live_server,
         expect(b.locator('[data-round-id="1"]')).to_contain_text('Generierung fehlgeschlagen')
         expect(b.locator('[data-round-id="1"] .round-participants .chip.ok')).to_have_count(2)
         expect(a.locator('#round-setup')).to_have_count(0)
-        expect(form.locator('[name="spoiler"]')).to_have_value('3')
-        expect(form.locator('[name="race"]')).to_be_checked()
+        expect(a.get_by_role('button', name='Einstellungen bearbeiten')).to_be_visible()
         a.screenshot(path=str(artifact_dir / 'generation-error-mobile.png'), full_page=True)
         # Retry the exact saved game settings; the earlier seed is retained.
         control.write_text(json.dumps(dict(delay=1)), encoding='utf-8')
-        form.locator('summary').click(); form.locator('[name="race"]').uncheck()
-        form.get_by_role('button', name='Seed generieren', exact=True).click()
+        a.get_by_role('button', name='Erneut generieren', exact=True).click()
         expect(a.locator('#round-setup')).to_be_visible(timeout=15000)
+        calls = [json.loads(line) for line in (live_server.root / 'generation_calls.jsonl').read_text(encoding='utf-8').splitlines()]
+        assert calls[-1] == calls[-2] and calls[-1]['race'] and calls[-1]['spoiler'] == 3
         host = generated(a)
         expect(host.get_by_label('Serveradresse', exact=True)).to_have_value('archipelago.gg')
         expect(host.locator('a[href="https://archipelago.gg/uploads"]')).to_be_visible()
         expect(a.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
         assert a.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
         a.screenshot(path=str(artifact_dir / 'server-setup-mobile.png'), full_page=True)
+        # The race retry stays private. Configure the original non-race seed for live coverage.
+        a.goto(lobby.split('#')[0] + '?build=1#setup')
+        host = generated(a)
         host.get_by_label('Serveradresse', exact=True).fill('127.0.0.1')
         host.get_by_label('Port', exact=True).fill(str(server.port))
         host.get_by_role('button', name='Verbindung speichern', exact=True).click()
@@ -141,6 +145,45 @@ def test_generation_failure_retry_setup_and_global_progress(actors, live_server,
         a.set_viewport_size(dict(width=1440, height=1000))
         a.screenshot(path=str(artifact_dir / 'global-progress-desktop.png'), full_page=True)
         assert len(live_server.calls()) == 3
+
+
+def test_generation_cancel_is_observed_in_both_browsers(actors, live_server, artifact_dir):
+    a, b = actors.alice, actors.bob
+    register(a, 'Alice'); register(b, 'Bob'); upload_world(a)
+    lobby = create_lobby(a, 'Generierung abbrechen').split('#')[0]
+    join_lobby(b, 'Generierung abbrechen')
+    select_game(a); select_game(b); mark_ready(a, 'Alice'); mark_ready(b, 'Bob')
+    set_preference(b, 'language', 'en')
+    set_preference(b, 'theme', 'light')
+    b.set_viewport_size(dict(width=390, height=844))
+    (live_server.root / 'generation-stage.json').write_text('{"delay": 8}', encoding='utf-8')
+    a.goto(lobby)
+    a.get_by_role('button', name='Seed generieren', exact=True).click()
+    b.goto(lobby)
+    expect(b.locator('#gen')).to_be_visible()
+    expect(b.locator('#gen [data-generation-activity]')).to_contain_text('generating the multiworld')
+    expect(b.get_by_role('button', name='Cancel generation')).to_have_count(0)
+    assert b.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    b.screenshot(path=str(artifact_dir / 'generation-running-mobile-light-en.png'), full_page=True)
+    a.screenshot(path=str(artifact_dir / 'generation-running-desktop-dark-de.png'), full_page=True)
+    cancel = a.get_by_role('button', name='Generierung abbrechen', exact=True)
+    a.evaluate("""() => {
+        window.originalConfirm = window.confirm;
+        window.confirm = message => { window.cancelPrompt = message; return false; };
+    }""")
+    cancel.click()
+    expect(cancel).to_be_visible()
+    assert 'bestätigten Spieleinstellungen bleiben erhalten' in a.evaluate('window.cancelPrompt')
+    a.evaluate('window.confirm = window.originalConfirm')
+    cancel.click()
+    expect(a.locator('#gen')).to_have_attribute('data-status', 'cancelled')
+    expect(b.locator('#gen')).to_contain_text('Generation cancelled')
+    expect(b.get_by_role('button', name='Generate again')).to_have_count(0)
+    a.screenshot(path=str(artifact_dir / 'generation-cancelled-desktop-dark-de.png'), full_page=True)
+    b.screenshot(path=str(artifact_dir / 'generation-cancelled-mobile-light-en.png'), full_page=True)
+    a.get_by_role('button', name='Einstellungen bearbeiten', exact=True).click()
+    expect(a.locator('#own-readiness .chip')).to_have_text('Bereit')
+    expect(a.locator('#game-selection')).to_be_visible()
 
 
 def test_round_center_standards_files_progress_connection_and_completion(actors,artifact_dir):

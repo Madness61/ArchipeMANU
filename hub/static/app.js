@@ -484,8 +484,10 @@
   });
 
   // Poll while something runs on the server, then reload.
-  const poll = (el, url) => {
-    if (!el || !["queued", "running"].includes(el.dataset.status)) return;
+  const activeJob = status => ["queued", "running", "cancelling"].includes(status);
+  const poll = (el, url, update) => {
+    if (!el || !activeJob(el.dataset.status)) return;
+    const interval = update ? 2000 : 3000;
     const tick = () => fetch(url, {cache:'no-store'}).then(async r => {
       const data = await r.json();
       if (r.status === 401) { window.HUB_AUTH_REQUIRED?.(data.login_url); return null; }
@@ -493,15 +495,56 @@
       return data;
     }).then(d => {
       if (!d) return;
-      if (!["queued", "running"].includes(d.status)) {
+      if (!activeJob(d.status)) {
         if (d.status === 'succeeded' && el.dataset.successUrl) history.replaceState(null, '', el.dataset.successUrl);
         location.reload();
-      } else setTimeout(tick, 3000);
+      } else {
+        update?.(d);
+        setTimeout(tick, interval);
+      }
     }).catch(() => setTimeout(tick, 5000));
-    setTimeout(tick, 3000);
+    setTimeout(tick, interval);
   };
   const gen = document.getElementById("gen");
-  poll(gen, gen?.dataset.statusUrl);
+  if (gen && activeJob(gen.dataset.status)) {
+    const timeLabel = gen.querySelector('[data-generation-elapsed]');
+    const localDate = new Intl.DateTimeFormat(window.HUB_I18N.locale, {dateStyle: 'short', timeStyle: 'short'});
+    let elapsed = gen.dataset.elapsed === '' ? null : Number(gen.dataset.elapsed);
+    let received = performance.now();
+    const showElapsed = () => {
+      if (elapsed === null) return;
+      const seconds = elapsed + Math.floor((performance.now() - received) / 1000);
+      timeLabel.textContent = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+    };
+    const updateText = (selector, value) => {
+      const node = gen.querySelector(selector);
+      if (node.textContent !== value) node.textContent = value;
+      return node;
+    };
+    setInterval(showElapsed, 1000);
+    poll(gen, gen.dataset.statusUrl, state => {
+      gen.dataset.status = state.status;
+      updateText('[data-generation-label]', state.label);
+      const cancel = gen.querySelector('[data-generation-cancel]');
+      if (state.status === 'cancelling' && cancel) cancel.hidden = true;
+      if (state.started_at) updateText('[data-generation-start]', localDate.format(new Date(state.started_at)));
+      elapsed = state.elapsed;
+      received = performance.now();
+      showElapsed();
+      const activity = state.activity_at ? state.activity + ' · ' + localDate.format(new Date(state.activity_at)) : '';
+      updateText('[data-generation-activity]', activity).hidden = !activity;
+      updateText('[data-generation-reason]', state.reason).hidden = !state.reason;
+      const list = gen.querySelector('[data-generation-log]');
+      if (list.children.length !== state.log.length) {
+        list.replaceChildren(...state.log.map(message => {
+          const item = document.createElement('li');
+          item.textContent = message;
+          return item;
+        }));
+      }
+      gen.querySelector('[data-generation-empty]').hidden = state.log.length > 0;
+    });
+  }
   const ext = document.getElementById("extract-status");
   poll(ext, ext?.dataset.url);
   const worldExtract = document.getElementById("world-extract-status");

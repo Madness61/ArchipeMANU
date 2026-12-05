@@ -1,12 +1,50 @@
-<div id="gen" class="analysis-section" role="{{ 'alert' if generation and generation.status == 'failed' else 'status' }}" aria-busy="{{ 'true' if generation and generation.status in ['queued','running'] else 'false' }}" data-status-url="{{ url_for('mvp.build_status',sid=s.id,build_id=generation.id) if generation else url_for('session_status',sid=s.id) }}" data-status="{{ generation.status if generation else s.gen_status }}" {% if generation %}data-success-url="{{ url_for('session_view',sid=s.id,build=generation.id,_anchor='setup') }}"{% endif %}>
-  {% if generation and generation.status in ['queued','running'] %}<progress aria-label="{{ _('Seed wird generiert …') }}"></progress><p class="status-note">{{ _("Eure Runde wird generiert. Du kannst diese Seite offen lassen; sie aktualisiert sich automatisch.") }}</p>
-  {% elif generation and generation.status == 'failed' %}<p class="status-note warn"><strong>{{ _("Die Generierung ist fehlgeschlagen. Einstellungen bleiben erhalten.") }}</strong></p><p>{{ _(generation_error) }}</p><details><summary>{{ _("Fehlerprotokoll und technische Details") }}</summary><pre class="log">{{ generation.log }}</pre></details>
-  {% elif not generation %}
-    {% if s.gen_status == 'error' %}<p class="status-note warn">{{ _("Die Runde konnte nicht erstellt werden. Der Host kann das Fehlerprotokoll prüfen und es erneut versuchen.") }}</p>
-    {% elif s.gen_status == 'done' %}<a class="btn primary" href="{{ url_for('session_download',sid=s.id) }}">{{ s.gen_file }} {{ _("herunterladen") }}</a>{% endif %}
+{% if generation %}
+{% set active = generation.status in generation_active %}
+<section id="gen" class="panel generation-card" aria-labelledby="generation-heading"
+         role="{{ 'alert' if generation.status == 'failed' else 'region' }}" aria-busy="{{ 'true' if active else 'false' }}"
+         data-status-url="{{ url_for('mvp.build_status',sid=s.id,build_id=generation.id) }}"
+         data-status="{{ generation.status }}" data-elapsed="{{ generation_status.elapsed if generation_status.elapsed is not none else '' }}"
+         data-success-url="{{ url_for('session_view',sid=s.id,build=generation.id,_anchor='setup') }}">
+  <div class="row spread">
+    <h2 id="generation-heading">{{ _("Seed #") }}{{ generation.id }}</h2>
+    <span class="chip {{ 'err' if generation.status == 'failed' else 'warn' }}" data-generation-label role="status">{{ generation_status.label }}</span>
+  </div>
+  <dl class="generation-times">
+    <div><dt>{{ _("Gestartet") }}</dt><dd data-generation-start>{{ generation_status.started_at|localdate if generation_status.started_at else '—' }}</dd></div>
+    <div><dt>{{ _("Verstrichene Zeit") }}</dt><dd data-generation-elapsed>{% if generation_status.elapsed is none %}—{% else %}{{ "%02d:%02d"|format(generation_status.elapsed // 60, generation_status.elapsed % 60) }}{% endif %}</dd></div>
+  </dl>
+  {% if active %}<progress aria-label="{{ _('Generierung') }}"></progress>{% endif %}
+  <p class="small muted" data-generation-activity {% if not generation_status.activity %}hidden{% endif %}>{{ generation_status.activity }}{% if generation_status.activity_at %} · {{ generation_status.activity_at|localdate }}{% endif %}</p>
+  {% if generation.status == 'failed' %}<p class="status-note warn">{{ _("Die Generierung ist fehlgeschlagen. Einstellungen bleiben erhalten.") }}</p>{% endif %}
+  <p class="status-note" data-generation-reason {% if not generation_status.reason %}hidden{% endif %}>{{ generation_status.reason }}</p>
+  {% if manage and active and generation.status != 'cancelling' %}
+  <form method="post" action="{{ url_for('mvp.cancel_generation',sid=s.id,build_id=generation.id) }}"
+        data-generation-cancel data-confirm="{{ _("Möchtest du die laufende Seed-Generierung abbrechen? Alle bestätigten Spieleinstellungen bleiben erhalten.") }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="danger small">{{ _("Generierung abbrechen") }}</button>
+  </form>
+  {% elif manage and build_history[0].id == generation.id and generation.status in ['failed','cancelled'] %}
+  <div class="row">
+    <form method="post" action="{{ url_for('mvp.retry_generation',sid=s.id,build_id=generation.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="primary small" aria-describedby="generation-retry-note">{{ _("Erneut generieren") }}</button>
+    </form>
+    <form method="post" action="{{ url_for('mvp.edit_generation_settings',sid=s.id,build_id=generation.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="small">{{ _("Einstellungen bearbeiten") }}</button>
+    </form>
+  </div>
+  <p class="small muted" id="generation-retry-note">{{ _("Dieselben bestätigten Einstellungen mit einem neuen Zufallsseed verwenden.") }}</p>
   {% endif %}
-</div>
-{% if manage and not s.completed_at %}
+  <details class="technical-options">
+    <summary>{{ _("Generierungsprotokoll") }}</summary>
+    <p class="small muted" data-generation-empty {% if generation_status.log %}hidden{% endif %}>{{ _("Noch keine protokollierte Aktivität.") }}</p>
+    <ol class="small" data-generation-log>{% for step in generation_status.log %}<li>{{ step }}</li>{% endfor %}</ol>
+    {% if manage %}<p class="small muted">{{ _("Die vollständige Archipelago-Ausgabe liegt beim Hub-Betreiber.") }}</p>{% endif %}
+  </details>
+</section>
+{% elif not build_history %}
+  {% if s.gen_status == 'error' %}<p class="status-note warn">{{ _("Die Runde konnte nicht erstellt werden. Der Host kann das Fehlerprotokoll prüfen und es erneut versuchen.") }}</p>
+  {% elif s.gen_status == 'done' %}<a class="btn primary" href="{{ url_for('session_download',sid=s.id) }}">{{ s.gen_file }} {{ _("herunterladen") }}</a>{% endif %}
+{% endif %}
+{% if not generation and manage and not s.completed_at %}
 <section class="panel host-panel analysis-section" id="host-controls" data-refresh-fragment>
   <div class="row spread"><div><p class="eyebrow">{{ _("Nur für den Host") }}</p><h2 style="margin:0">{{ _("Runde starten") }}</h2></div><span class="chip {{ _('ok') if all_ready else 'warn' }}">{{ _('Alle bereit') if all_ready else _('Es fehlt noch etwas') }}</span></div>
   {% if host_rom_requirements %}
@@ -19,10 +57,10 @@
   {% endif %}
   {% if waiting %}<div class="status-note warn"><strong>{{ _("Darauf wartet die Runde:") }}</strong><ul>{% for u in waiting %}<li>{{ u.name }}: {{ u.reason }}</li>{% endfor %}</ul></div>
   {% elif rom_blocked %}<p class="status-note warn">{{ _("Stelle die benötigten Basis-ROMs bereit, um den Seed zu generieren.") }}</p>
-  {% elif all_ready and (not generation or generation.status not in ['queued','running']) %}<p class="status-note ok">{{ _("Alle Einstellungen sind bestätigt. Du kannst jetzt den gemeinsamen Seed generieren – das ist die Spieldatei für eure Runde.") }}</p>{% endif %}
+  {% elif all_ready %}<p class="status-note ok">{{ _("Alle Einstellungen sind bestätigt. Du kannst jetzt den gemeinsamen Seed generieren – das ist die Spieldatei für eure Runde.") }}</p>{% endif %}
   <form method="post" action="{{ url_for('session_generate', sid=s.id) }}" id="generate-round" data-preserve-draft>
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-    <button class="primary" {% if not all_ready or rom_blocked or build_history|selectattr('status','in',['queued','running'])|list %}disabled{% endif %}>{{ _('Seed wird generiert …') if generation and generation.status in ['queued','running'] else _('Seed generieren') }}</button>
+    <button class="primary" {% if not all_ready or rom_blocked %}disabled{% endif %}>{{ _("Seed generieren") }}</button>
     <details class="technical-options"><summary>{{ _("Weitere Einstellungen zur Generierung") }}</summary><div class="row">
       <label>{{ _("Spoiler-Datei") }}<select name="spoiler">{% for v,label in [(0,_('Keine')),(1,_('Nur Einstellungen')),(2,_('Mit Lösungsweg')),(3,_('Vollständig'))] %}<option value="{{ v }}" {% if generation_settings.get('spoiler',s.spoiler) == v %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
       <label><input type="checkbox" name="race" value="1" {% if generation_settings.get('race',s.race) %}checked{% endif %}> {{ _("Race-Modus: keine Spoiler in der Analyse") }}</label>

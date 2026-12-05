@@ -189,19 +189,20 @@ class RoundTests(unittest.TestCase):
         self.assertIn('data-build-status="failed"', page)
         self.assertIn('Die Generierung ist fehlgeschlagen. Einstellungen bleiben erhalten.', page)
         self.assertIn('Originaldateien und Pfade auf dem Generator-Rechner', page)
-        self.assertIn('value="3" selected', page)
-        self.assertIn('name="race" value="1" checked', page)
+        self.assertIn(f'/builds/{failed}/retry', page)
+        self.assertIn(f'/builds/{failed}/edit', page)
+        self.assertNotIn('id="generate-round"', page)
         self.assertNotIn('id="round-setup"', page)
         self.assertNotIn('old.zip', page)
         self.assertEqual(self.client.get(f'/sessions/1/builds/{failed}/download').status_code, 404)
         with self.app.app_context():
             self.assertEqual(db.query('SELECT status FROM seed_builds WHERE id=?', (bid,), one=True)['status'], 'succeeded')
 
-    def test_generation_redirect_selects_exact_attempt_and_setup(self):
+    def test_generation_redirect_selects_exact_attempt_and_progress(self):
         self.seed()
         with patch.object(mvp, 'begin_build', return_value=(42, [])):
             response = self.post('/sessions/1/generate', {'spoiler':'3'})
-        self.assertTrue(response.location.endswith('/sessions/1?build=42#setup'), response.location)
+        self.assertTrue(response.location.endswith('/sessions/1?build=42#gen'), response.location)
 
     def test_generation_error_does_not_guess_cause_from_general_log_output(self):
         self.assertIn('Itemverteilung', rounds.generation_error('ROM loaded successfully\nFillError: no valid placements'))

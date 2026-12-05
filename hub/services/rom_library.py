@@ -151,7 +151,7 @@ def _blob_present(row):
 
 
 def _idle(conn, slug, sha256=None):
-    for row in conn.execute("SELECT snapshot FROM seed_builds WHERE status IN ('queued','running')"):
+    for row in conn.execute("SELECT snapshot FROM seed_builds WHERE status IN ('queued','running','cancelling')"):
         snapshot = db.loads(row["snapshot"])
         if any(s["game"] == slug for s in snapshot.get("slots", [])):
             raise Conflict("Für dieses Spiel läuft bereits eine Generierung.")

@@ -1,5 +1,6 @@
 """Everything that touches the Archipelago install: APWorld files, option extraction, generation."""
 import hashlib
+from contextlib import contextmanager
 import json
 import os
 import shutil
@@ -11,6 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from hub import config, apworld_library
+from . import generation_process
 
 RUNNER = config.ROOT / "ap_runner.py"
 
@@ -137,7 +139,7 @@ def ap_ready() -> bool:
     return config.AP_PYTHON.exists() and (config.AP_SOURCE / "Generate.py").exists()
 
 
-def _run(args: list[str], timeout: int) -> tuple[bool, str]:
+def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
     # Pass a minimal environment; HUB_PASSWORD and other host secrets must not be exposed.
     safe_keys = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
                  "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG",
@@ -146,6 +148,16 @@ def _run(args: list[str], timeout: int) -> tuple[bool, str]:
     env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     hide = ",".join(_hidden_builtins())
     cmd = [str(config.AP_PYTHON), str(RUNNER), *args] + (["--hide", hide] if hide else [])
+    if control:
+        code = generation_process.run(
+            cmd, config.AP_SOURCE, env, control.root / "process-work", timeout,
+            control.cancelled, control.stopping_failed,
+        )
+        if code:
+            events, _ = generation_process.events(control.root)
+            error = events[-1] if events and events[-1].endswith("_error") else "process_exit"
+            raise generation_process.GenerationError(error)
+        return True, ""
     try:
         proc = subprocess.run(cmd, cwd=config.AP_SOURCE, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, env=env)
@@ -291,28 +303,64 @@ def world_error(slug, requested_sha="", active_worlds=None):
 
 # --- Generation --------------------------------------------------------------------------------
 
+@contextmanager
+def _generation_lock(control):
+    if not control:
+        with ap_lock:
+            yield
+        return
+    while not control.cancelled.is_set():
+        if ap_lock.acquire(timeout=generation_process.POLL_INTERVAL):
+            try:
+                control.start()
+                yield
+            finally:
+                ap_lock.release()
+            return
+    raise generation_process.GenerationError("cancelled")
+
+
 def generate(yaml_dir: Path, out_dir: Path, spoiler: int, race: bool,
              expected_worlds: dict[str, str] | None = None,
-             rom_uploads: list[str] | None = None) -> tuple[bool, str, Path | None]:
-    from hub.services import rom_library
-
-    with ap_lock:
+             rom_uploads: list[str] | None = None, *, control=None) -> tuple[bool, str, Path | None]:
+    with _generation_lock(control):
         # Check the exact active archive bytes while holding the same lock used
         # by upload/activation routes. Version switches cannot race a build.
         for module, expected_sha in (expected_worlds or {}).items():
             file = config.APWORLDS / (module + ".apworld")
             if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != expected_sha:
+                if control:
+                    raise generation_process.GenerationError("world_error")
                 return False, f"{module}: APWorld wurde seit dem Seed-Snapshot verändert.", None
         try:
             _sync_custom_worlds()
         except ValueError as exc:
+            if control:
+                raise generation_process.GenerationError("world_error") from exc
             return False, str(exc), None
         out_dir.mkdir(parents=True, exist_ok=True)
         args = ["generate", "--players", str(yaml_dir), "--out", str(out_dir), "--spoiler", str(spoiler)]
-        with TemporaryDirectory(prefix="archipemanu-rom-job-") as working:
-            plan = Path(working) / "rom-plan.json"
-            plan.write_text(json.dumps(rom_library.worker_plan(rom_uploads)), encoding="utf-8")
-            args += ["--rom-plan", str(plan)]
-            ok, log = _run(args + (["--race"] if race else []), config.GENERATE_TIMEOUT)
+        args += ["--race"] if race else []
+        if control:
+            if control.cancelled.is_set():
+                raise generation_process.GenerationError("cancelled")
+            args += ["--generation-root", str(control.root)]
+            working = control.root / "rom-work"
+            working.mkdir()
+            ok, log = _generate_with_roms(args, working, rom_uploads, control=control)
+        else:
+            with TemporaryDirectory(prefix="archipemanu-rom-job-") as working:
+                ok, log = _generate_with_roms(args, Path(working), rom_uploads)
     zips = sorted(out_dir.glob("AP_*.zip"), key=lambda p: p.stat().st_mtime)
     return ok and bool(zips), log, (zips[-1] if ok and zips else None)
+
+
+def _generate_with_roms(args, working, rom_uploads, *, control=None):
+    from hub.services import rom_library
+
+    plan = working / "rom-plan.json"
+    plan.write_text(json.dumps(rom_library.worker_plan(rom_uploads)), encoding="utf-8")
+    args = [*args, "--rom-plan", str(plan)]
+    if control:
+        return _run(args, config.GENERATE_TIMEOUT, control=control)
+    return _run(args, config.GENERATE_TIMEOUT)
