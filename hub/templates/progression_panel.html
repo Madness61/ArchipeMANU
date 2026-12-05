@@ -34,8 +34,8 @@
               {% if own %}<option value="mine">{{ _("Meine Items") }}</option>{% endif %}
               {% for slot in slots %}<option value="slot:{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}
             </select></label>
-            <label>{{ _("Fundwelt (Spoiler)") }}<select name="finder_player"><option value="">{{ _("Alle Spieler") }}</option>{% for slot in slots %}<option value="{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}</select></label>
-            <label>{{ _("Fundortsuche (Spoiler)") }}<input name="location" type="search" maxlength="100" autocomplete="off"></label>
+            <label>{{ _("Fundwelt (Spoiler)") }}<select name="finder_player" aria-label="{{ _('Fundwelt (Spoiler)') }}"><option value="">{{ _("Alle Spieler") }}</option>{% for slot in slots %}<option value="{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}</select></label>
+            <label>{{ _("Fundortsuche (Spoiler)") }}<input name="location" type="search" maxlength="100" autocomplete="off" aria-label="{{ _('Fundortsuche (Spoiler)') }}"></label>
             <label>{{ _("Itemklasse") }}<select name="category" aria-label="{{ _('Itemklasse') }}">{% for value,label in [('all',_('Alle Items')),('progression',_('Progression')),('useful',_('Useful')),('filler',_('Filler')),('trap',_('Trap'))] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
             <label>{{ _("Fundstatus") }}<select name="status" aria-label="{{ _('Fundstatus') }}"><option value="all">{{ _("Alle Zustände") }}</option><option value="checked">{{ _("Bereits eingesammelt") }}</option><option value="unchecked">{{ _("Noch nicht eingesammelt") }}</option><option value="unknown">{{ _("Unbekannter Status") }}</option></select></label>
             <label>{{ _("Empfangsstatus") }}<select name="receipt" aria-label="{{ _('Empfangsstatus') }}"><option value="all">{{ _("Alle Zustände") }}</option><option value="received">{{ _("Empfang bestätigt") }}</option><option value="not_received">{{ _("Noch nicht erhalten") }}</option><option value="unknown">{{ _("Empfang unbekannt") }}</option></select></label>

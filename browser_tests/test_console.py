@@ -556,7 +556,7 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         expect(bob.get_by_label('Message type').locator('option')).to_have_text(
             ['All', 'For me', 'From me', 'Other players', 'Items', 'DeathLinks', 'Chat', 'System & replies', 'Sent commands'])
         expect(bob.locator('#console-log .console-items').first.get_by_text('Alice', exact=True)).to_have_css(
-            'color', 'rgb(170, 51, 111)')
+            'color', 'rgb(100, 67, 188)')
         login(spectator, 'TestAdmin'); spectator.goto(popout_url)
         for page in (bob, spectator):
             expect(page.locator('#console-log')).to_contain_text('Potion')
