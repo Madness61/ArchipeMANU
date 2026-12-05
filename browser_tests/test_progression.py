@@ -180,6 +180,11 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     expect(panel.locator('#progression-observed')).to_contain_text('Earlier snapshot')
     expect(panel.locator('#progression-reachable-details')).to_be_visible()
     panel.locator('#progression-close').click()
+    rendered.update(reason='runtime_changed', inventory_stale=False)
+    a.get_by_role('button',name='What helps me progress?',exact=True).click()
+    expect(panel.locator('#progression-analysis-state')).to_have_text(
+        'The installed Archipelago or APWorld version does not match the seed. Item search remains available.')
+    panel.locator('#progression-close').click()
     a.unroute('**/progression/analysis*', respond)
 
     version = 1

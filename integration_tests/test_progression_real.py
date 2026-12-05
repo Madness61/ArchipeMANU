@@ -107,6 +107,23 @@ class RealProgressionTests(unittest.TestCase):
                                 necessary=sum(r['verdict']=='necessary' for r in goal_data['necessity']),verified=result['verified_model']))
         if slug=='checksFinder':
             self.verify_hub_api(root,players,output,manifest,live)
+        if slug in ('checksFinder', 'nine_sols'):
+            module = model['players'][0]['module']
+            added = self.source/'custom_worlds'/f'{module}_added.apworld'
+            # A later archive must be excluded before the AP loader can even open it.
+            if slug == 'checksFinder':
+                added = self.source/'custom_worlds'/f'{module}.apworld'
+            added.write_bytes(b'Not an APWorld ZIP')
+            try:
+                replay = subprocess.run(
+                    [str(AP_PYTHON), str(PROJECT/'progression_worker.py')],
+                    input=json.dumps(dict(request, hide=[module] if slug == 'checksFinder' else [])).encode(),
+                    cwd=self.source, env=env, capture_output=True, timeout=100)
+                self.assertEqual(replay.returncode, 0, replay.stderr[-2000:])
+                self.assertNotIn(added.name.encode(), replay.stderr)
+                self.assertEqual(json.loads(replay.stdout), result)
+            finally:
+                added.unlink()
         # The reconstructed seed must refuse changed original evidence.
         bad=dict(request,manifest={**manifest,'model_hash':'0'*64})
         invalid=subprocess.run([str(AP_PYTHON),str(PROJECT/'progression_worker.py')],input=json.dumps(bad).encode(),cwd=self.source,env=env,capture_output=True,timeout=100)
@@ -189,6 +206,17 @@ class RealProgressionTests(unittest.TestCase):
         if not self.custom.is_file():
             self.skipTest('Pseudoregalia custom APWorld not installed')
         self.run_game('Pseudoregalia','pseudoregalia')
+
+    def test_08_nine_sols_after_later_apworld_installation(self):
+        source = AP_SOURCE/'custom_worlds'/'nine_sols.apworld'
+        if not source.is_file():
+            self.skipTest('Nine Sols custom APWorld not installed')
+        archive = self.source/'custom_worlds'/source.name
+        shutil.copy2(source, archive)
+        try:
+            self.run_game('Nine Sols', 'nine_sols')
+        finally:
+            archive.unlink()
 
     def test_04_dark_souls_basin_redundancy_with_real_access_options(self):
         if not (self.source/'worlds'/'dark_souls_3').is_dir():

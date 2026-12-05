@@ -872,7 +872,7 @@
       : data.reason === 'inventory_missing' ? t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
       : data.reason === 'historical_seed' ? t('Für diesen älteren Seed ist keine Analyse verfügbar.')
       : ['timeout', 'worker_failed'].includes(data.reason) ? t('Die Berechnung ist fehlgeschlagen.')
-      : t('Die Analyse wird für diesen Seed oder Spielstand nicht unterstützt.');
+      : reasons[data.reason] || t('Die Analyse wird für diesen Seed oder Spielstand nicht unterstützt.');
     setAnalysisMessage(warning, !updating || busy);
     root.scrollTop = scroll;
   }
