@@ -1,13 +1,12 @@
 """Windows Job Object ownership for an isolated Archipelago process tree."""
 import ctypes as c
 from ctypes import wintypes as w
-import msvcrt
 import os
 import subprocess
 import threading
 from contextlib import contextmanager
 
-kernel = c.WinDLL("kernel32", use_last_error=True)
+kernel = c.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
 SIZE = c.c_size_t
 HANDLE = w.HANDLE
 _lock = threading.Lock()
@@ -44,6 +43,8 @@ class Accounting(c.Structure):
 
 
 def _api(name, result, *args):
+    if kernel is None:
+        return None
     function = getattr(kernel, name)
     function.restype = result
     function.argtypes = args
@@ -113,6 +114,8 @@ def still_active(token):
 
 class WindowsGeneration:
     def __init__(self, cmd, cwd, env, log, token):
+        import msvcrt
+
         c.set_last_error(0)
         job = _check(_create_job(None, _name(token)))
         try:
