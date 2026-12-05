@@ -2,9 +2,32 @@
 {% set game_slug = schema.slug if schema is defined else item.slug %}
 {% set game_title = game_slug|game_title(schema.game if schema is defined else item.name) %}
 <section class="panel game-detail-hero" id="game-overview" aria-label="{{ _('Spielübersicht') }}">
-  {{ game_art(game_title, game_slug) }}
+  <div class="game-cover" id="game-cover">
+    {{ game_art(game_title, game_slug) }}
+    {% if item and item.can_edit_metadata %}
+    <details class="technical-options">
+      <summary>{{ _('Titelbild hochladen') }}</summary>
+      <form method="post" enctype="multipart/form-data" action="{{ url_for('community.metadata_edit', slug=game_slug) }}" class="stack">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_section" value="cover">
+        {% with input_id='game-cover-file' %}{% include 'catalog_cover_field.html' %}{% endwith %}
+        <button class="primary">{{ _('Titelbild speichern') }}</button>
+      </form>
+      {% if item.metadata.has_cover %}
+      <form method="post" action="{{ url_for('community.metadata_edit', slug=game_slug) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="_section" value="cover">
+        <button name="_action" value="reset">{{ _('Eigenes Titelbild entfernen') }}</button>
+      </form>
+      {% endif %}
+    </details>
+    {% endif %}
+  </div>
   <div class="game-overview-body">
-    <h1>{{ game_title }}</h1>
+    <div class="game-title-field{% if item and item.can_edit_metadata %} editable-field{% endif %}" id="game-title">
+      <h1>{{ game_title }}</h1>
+      {% with field='title', field_label=_('Spieltitel'), edit_label=_('Spieltitel bearbeiten') %}{% include 'catalog_inline_edit.html' %}{% endwith %}
+    </div>
     <div class="row game-status">
       {% if item %}<span class="chip {{ 'ok' if item.installed else 'warn' }}">{{ _('Für Lobby auswählbar') if item.installed else _(support_label) }}</span>{% endif %}
       <span class="small muted">{{ _('APWorld') }} · {{ _('Version') }} {{ (schema.version if schema is defined else item.version) or _('Unbekannt') }}</span>
@@ -13,6 +36,6 @@
       <a class="edit-icon" href="{{ url_for('mvp.guide_edit',slug=game_slug) }}" aria-label="{{ _('Installationsanleitung bearbeiten') }}" title="{{ _('Installationsanleitung bearbeiten') }}">{{ icon('edit') }}</a>
     </p>
     {% if schema is defined %}<a class="btn primary" href="{{ url_for('game', slug=game_slug, tab='templates', session=lobby, _anchor='game-templates') }}">{{ _('Für Lobby auswählen') if lobby else _('Spielen') }}</a>{% endif %}
-    {% if game_info.artwork %}<details class="technical-options small"><summary>{{ _('Bildquelle') }}</summary><a href="{{ game_info.artwork.source_url }}" target="_blank" rel="noopener noreferrer">{{ game_info.artwork.credit }}</a></details>{% endif %}
+    {% if game_info.artwork and not (item and item.metadata and item.metadata.has_cover) %}<details class="technical-options small"><summary>{{ _('Bildquelle') }}</summary><a href="{{ game_info.artwork.source_url }}" target="_blank" rel="noopener noreferrer">{{ game_info.artwork.credit }}</a></details>{% endif %}
   </div>
 </section>

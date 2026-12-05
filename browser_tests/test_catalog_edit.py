@@ -1,5 +1,6 @@
 """Catalog metadata and fluid desktop layout with real persistent Flask forms."""
 import json
+from pathlib import Path
 from playwright.sync_api import expect
 import yaml
 from .fixtures import world_bytes, schema, GAME
@@ -46,7 +47,9 @@ def test_added_games_show_game_titles_and_covers(actors, live_server, artifact_d
     page.goto("/games/Hades2Rogue")
     expect(page.get_by_role("heading", name="Hades II", exact=True)).to_be_visible()
     assert page.title().startswith("Hades II · ")
+    page.get_by_role("link", name="Installation", exact=True).click()
     expect(page.locator("#game-guide")).to_contain_text("r2modman")
+    page.get_by_role("navigation", name="Spielübersicht").get_by_role("link", name="Übersicht", exact=True).click()
     response = page.request.get("/games/Hades2Rogue/yaml")
     assert response.ok
     assert yaml.safe_load(response.text())["game"] == "Hades2Rogue"
@@ -57,6 +60,37 @@ def test_added_games_show_game_titles_and_covers(actors, live_server, artifact_d
     expect(page.locator("#game-description")).to_contain_text("Play as the witch Melinoë")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.screenshot(path=str(artifact_dir / "hades-ii-mobile-en.png"), full_page=True)
+
+
+def test_game_owner_edits_title_and_cover_on_mobile(actors, artifact_dir):
+    page = actors.alice
+    register(page, "CoverEditor")
+    upload_world(page)
+    page.get_by_role("link", name="Spiel öffnen", exact=True).click()
+    page.get_by_label("Spieltitel bearbeiten", exact=True).click()
+    page.get_by_label("Spieltitel", exact=True).fill("Unser eigener Spieltitel")
+    page.locator("#game-title").get_by_role("button", name="Speichern", exact=True).click()
+    heading = page.get_by_role("heading", name="Unser eigener Spieltitel", exact=True)
+    expect(heading).to_be_visible()
+    assert page.title().startswith("Unser eigener Spieltitel · ")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_text("Titelbild hochladen", exact=True).click()
+    cover = Path(__file__).resolve().parents[1] / "hub/static/game-art/hades.jpg"
+    page.get_by_label("Bilddatei", exact=True).set_input_files(cover)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.screenshot(path=str(artifact_dir / "upload-cover-mobile.png"), full_page=True)
+    page.get_by_role("button", name="Titelbild speichern", exact=True).click()
+    image = page.locator("#game-cover img")
+    expect(image).to_have_attribute("src", "/games/browser_test_world/cover")
+    expect(image).to_have_js_property("naturalWidth", 460)
+    expect(heading).to_be_visible()
+
+    page.goto("/games")
+    card = page.locator(".game-card").filter(has=heading)
+    expect(card).to_be_visible()
+    expect(card.locator("img")).to_have_attribute("src", "/games/browser_test_world/cover")
+    page.screenshot(path=str(artifact_dir / "custom-cover-library-mobile.png"), full_page=True)
 
 
 def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, artifact_dir):

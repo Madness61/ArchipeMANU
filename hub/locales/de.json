@@ -3080,5 +3080,18 @@
   "ui.round_probe.toggle_off": "aus",
   "ui.round_probe.count_rules": "Welche Checks zählen?",
   "ui.round_probe.variation": "Zufallsoptionen und Multiworld-Regeln können die Check-Zahlen im Seed verändern. Ob die Seed-Generierung gelingt, zeigt erst der eigentliche Start.",
-  "ui.seed_overview.open_finder": "Item-Finder öffnen"
+  "ui.seed_overview.open_finder": "Item-Finder öffnen",
+  "catalog_game_title": "Spieltitel",
+  "catalog_edit_game_title": "Spieltitel bearbeiten",
+  "catalog_default_title": "Leer lassen, um den Standardtitel zu verwenden.",
+  "catalog_title_validation": "Der Spieltitel darf höchstens 120 Zeichen und nur druckbare Zeichen enthalten.",
+  "catalog_upload_cover": "Titelbild hochladen",
+  "catalog_save_cover": "Titelbild speichern",
+  "catalog_remove_cover": "Eigenes Titelbild entfernen",
+  "catalog_cover_file": "Bilddatei",
+  "catalog_cover_formats": "JPG, PNG oder WebP, bis 5 MiB.",
+  "catalog_cover_missing": "Bitte wähle eine Bilddatei aus.",
+  "catalog_cover_size": "Das Titelbild darf höchstens 5 MiB groß sein.",
+  "catalog_cover_dimensions": "Das Titelbild darf höchstens 25 Megapixel haben.",
+  "catalog_cover_invalid": "Bitte lade ein gültiges JPG-, PNG- oder WebP-Bild hoch."
 }

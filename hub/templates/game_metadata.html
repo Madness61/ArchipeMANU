@@ -3,12 +3,20 @@
 {% block content %}
 <p><a href="{{ url_for('game', slug=item.slug, _anchor='game-overview') }}">{{ _("← Zum Spiel") }}</a></p>
 <div class="page-head"><div><p class="eyebrow">{{ _("Euer Spielekatalog") }}</p><h1>{{ item.name }} {{ _("bearbeiten") }}</h1><p class="muted">{{ _("Eigene Katalogangaben bleiben beim Wechsel der APWorld-Version erhalten.") }}</p></div></div>
-<form method="post" class="panel stack catalog-editor">
+<form method="post"{% if section == 'cover' %} enctype="multipart/form-data"{% endif %} class="panel stack catalog-editor">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   {% if section %}
   <input type="hidden" name="_section" value="{{ section }}">
+  {% if section == 'cover' %}
+  {% with input_id='metadata-value' %}{% include 'catalog_cover_field.html' %}{% endwith %}
+  {% elif section == 'title' %}
+  <label for="metadata-value">{{ _('Spieltitel') }}</label>
+  <input id="metadata-value" name="title" value="{{ values.title }}" maxlength="120" aria-describedby="edit-title-help">
+  <p id="edit-title-help" class="small muted">{{ _('Leer lassen, um den Standardtitel zu verwenden.') }}</p>
+  {% else %}
   <label for="metadata-value">{{ _('Kurzbeschreibung') if section == 'description' else _('Genres') }}</label>
   {% if section == 'description' %}<textarea id="metadata-value" name="description" rows="4" maxlength="1500">{{ values.description }}</textarea>{% else %}<input id="metadata-value" name="{{ section }}" value="{{ values[section] }}">{% endif %}
+  {% endif %}
   {% else %}{% include "catalog_fields.html" %}{% endif %}
   <div class="row"><button class="primary">{{ _("Spielangaben speichern") }}</button><a class="btn" href="{{ url_for('game', slug=item.slug, _anchor='game-' ~ section if section else 'game-overview') }}">{{ _("Abbrechen") }}</a></div>
 </form>
