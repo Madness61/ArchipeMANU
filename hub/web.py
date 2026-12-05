@@ -24,3 +24,4 @@ app.jinja_env.filters['localnumber'] = i18n.format_number
 app.jinja_env.filters['catalog_label'] = game_catalog.label
 app.jinja_env.filters['game_artwork'] = game_catalog.artwork
 app.jinja_env.globals['hub_build'] = runtime.BUILD
+app.jinja_env.filters['game_title'] = game_catalog.display_name

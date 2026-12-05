@@ -1,10 +1,51 @@
 """Catalog metadata and fluid desktop layout with real persistent Flask forms."""
 import json
 from playwright.sync_api import expect
-from .fixtures import world_bytes, GAME
+import yaml
+from .fixtures import world_bytes, schema, GAME
 from .test_players import register
 from .test_players import upload_world, trust_uploader
 from .test_preferences import set_preference
+
+
+def test_hades_catalog_shows_game_titles_and_covers(actors, live_server, artifact_dir):
+    page = actors.alice
+    register(page, "HadesPlayer")
+    schemas = live_server.root / "schemas"
+    index_path = schemas / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    for slug, ap_game, version in (("hades", "Hades", "0.16.3"), ("Hades2Rogue", "Hades2Rogue", "0.11.0")):
+        world = dict(schema(version), slug=slug, game=ap_game, custom=False)
+        (schemas / f"{slug}.json").write_text(json.dumps(world), encoding="utf-8")
+        index["games"][slug] = {"game": ap_game, "version": version, "custom": True}
+    index_path.write_text(json.dumps(index), encoding="utf-8")
+
+    page.goto("/games")
+    for title, character in (("Hades", "Zagreus"), ("Hades II", "Melinoë")):
+        card = page.locator(".game-card").filter(has=page.get_by_role("heading", name=title, exact=True))
+        expect(card).to_contain_text(character)
+        expect(card).to_contain_text("Roguelike")
+        image = card.locator("img.game-art-image")
+        image.scroll_into_view_if_needed()
+        expect(image).to_have_js_property("naturalWidth", 460)
+    page.screenshot(path=str(artifact_dir / "hades-library.png"), full_page=True)
+    page.get_by_label("Spiel suchen", exact=True).fill("Hades II")
+    expect(page.locator("#library-count")).to_have_text("1 von 2 Spielen")
+
+    page.goto("/games/Hades2Rogue")
+    expect(page.get_by_role("heading", name="Hades II", exact=True)).to_be_visible()
+    assert page.title().startswith("Hades II · ")
+    expect(page.locator("#game-guide")).to_contain_text("r2modman")
+    response = page.request.get("/games/Hades2Rogue/yaml")
+    assert response.ok
+    assert yaml.safe_load(response.text())["game"] == "Hades2Rogue"
+
+    set_preference(page, "language", "en")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.get_by_role("heading", name="Hades II", exact=True)).to_be_visible()
+    expect(page.locator("#game-description")).to_contain_text("Play as the witch Melinoë")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.screenshot(path=str(artifact_dir / "hades-ii-mobile-en.png"), full_page=True)
 
 
 def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, artifact_dir):

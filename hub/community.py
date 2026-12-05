@@ -106,6 +106,7 @@ def all_games(search=""):
         "SELECT module,description,genres FROM game_metadata WHERE description<>'' OR genres<>'[]'")}
     owned_modules = {row["module"] for row in uploads if g.get("user") and row["created_by"] == g.user["id"]}
     for item in library.values():
+        item["name"] = game_catalog.display_name(item["slug"], item["name"])
         item["metadata"] = metadata.get(item["slug"], {})
         item["guide"] = saved_guides.get(item["slug"])
         item["can_edit_metadata"] = bool(g.get("user") and (g.user["is_admin"] or item["slug"] in owned_modules))

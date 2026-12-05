@@ -1,6 +1,6 @@
 {% from "ui.html" import icon, game_art with context %}
 {% set game_slug = schema.slug if schema is defined else item.slug %}
-{% set game_title = schema.game if schema is defined else item.name %}
+{% set game_title = game_slug|game_title(schema.game if schema is defined else item.name) %}
 <section class="panel game-detail-hero" id="game-overview" aria-label="{{ _('Spielübersicht') }}">
   {{ game_art(game_title, game_slug) }}
   <div class="game-overview-body">

@@ -1,4 +1,27 @@
 {
+  "hades": {
+    "description": "Fight your way out of the Greek Underworld as Zagreus. Combine different weapons with gifts from the Olympian gods and get a little closer to Hades with each escape attempt.",
+    "requirements": [
+      "Hades for PC (Steam or Epic Games Store), the Polycosmos mod and the hades.apworld matching your round."
+    ],
+    "steps": [
+      "Back up your saves. Install Polycosmos with the linked installer or follow the developer's guide to install the mod and its dependencies manually.",
+      "Install the hades.apworld matching your round in the Archipelago Launcher, then restart the launcher.",
+      "Open HadesClient in the Archipelago Launcher and select the Hades installation folder. Connect the client to the round before selecting a save in the game."
+    ]
+  },
+  "Hades2Rogue": {
+    "description": "Play as the witch Melinoë and wield magic and gifts from the Olympian gods against Chronos. Explore the Underworld and the surface across varied runs.",
+    "requirements": [
+      "Hades II for PC, r2modman and Archipelago 0.6.7 or later.",
+      "Hades2Rogue.apworld and Hades2RogueArchipelago must match the version used to generate the seed."
+    ],
+    "steps": [
+      "Create a Hades II profile in r2modman and install the version of Hades2RogueArchipelago matching your round, along with its dependencies.",
+      "Install the matching Hades2Rogue.apworld and restart the Archipelago Launcher. Open the Hades 2 Rogue Client and connect with your server address, port and slot name.",
+      "Use Launch Modded in r2modman to start Hades II. Load a save and check for ‘Game connected to Bridge’ in the client."
+    ]
+  },
   "mm_2ship": {
     "description": "Explore Termina as Link, use mask abilities and save the world within a repeating three-day cycle.",
     "requirements": [

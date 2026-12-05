@@ -5,74 +5,7 @@
     <h2 class="visually-hidden">{{ _('Spieler') }}</h2>
     <div class="round-player-list" role="group" aria-label="{{ _('Spieler auswählen') }}">
     {% for slot in slots %}
-      <button type="button" class="round-player-choice" id="round-player-{{ loop.index0 }}" data-round-player="{{ slot.slot }}" data-game="{{ slot.game_name }}" {% if slot in own %}data-own="1"{% endif %} aria-pressed="{{ 'true' if slot == initial_slot else 'false' }}" aria-controls="round-player-detail">
+      <button type="button" class="round-player-choice" id="round-player-{{ loop.index0 }}" data-round-player="{{ slot.slot }}" data-game="{{ slot.game|game_title(slot.game_name) }}" {% if slot in own %}data-own="1"{% endif %} aria-pressed="{{ 'true' if slot == initial_slot else 'false' }}" aria-controls="round-player-detail">
         <span class="round-avatar" aria-hidden="true">{{ slot.slot[:1]|upper }}</span>
-        <span class="round-player-name"><strong>{{ slot.slot }}</strong><small>{{ slot.game_name }}</small></span>
+        <span class="round-player-name"><strong>{{ slot.slot }}</strong><small>{{ slot.game|game_title(slot.game_name) }}</small></span>
         <span class="round-player-score"><span data-player-percent></span><small data-player-goal></small></span>
-      </button>
-    {% endfor %}
-    </div>
-  </div>
-  <article class="panel round-player-sheet" id="round-player-detail" aria-labelledby="round-player-name" tabindex="-1">
-    <header class="round-player-heading">
-      <span class="round-avatar round-avatar-large" id="round-player-avatar" aria-hidden="true">{{ initial_slot.slot[:1]|upper }}</span>
-      <div class="round-player-title"><h2 id="round-player-name">{{ initial_slot.slot }}</h2><p class="small muted" id="round-player-game">{{ initial_slot.game_name }}</p></div>
-      <span class="chip" id="round-player-goal">{{ _('Zielstatus unbekannt') }}</span>
-      {% if yaml_slots %}
-      <div id="round-player-yamls">
-        {% for file in yaml_slots %}
-        <span data-player-yaml="{{ file.slot }}" {% if file.slot != initial_slot.slot %}hidden{% endif %}>
-          {% if file.error %}<small class="muted">{{ _(file.error) }}</small>
-          {% else %}<a class="btn small" href="{{ url_for('mvp.build_yamls', sid=s.id, build_id=build.id, slot_index=file.index) }}">{{ _('YAML herunterladen') }}</a>
-          <a class="btn small" href="{{ url_for('game', slug=file.game_slug, tab='templates', compare=1, right='seed:' ~ build.id ~ ':' ~ file.index, _anchor='template-comparison') }}">{{ _('Vorlagen vergleichen') }}</a>{% endif %}
-        </span>
-        {% endfor %}
-      </div>
-      {% endif %}
-      {% if not race and own and progression_enabled|default(false) %}
-      <button type="button" class="primary" id="round-analysis-open" data-progression-open="next" data-round-analysis>{{ _("Was bringt mich weiter?") }}</button>
-      {% endif %}
-    </header>
-    {% if own and not race and not build.completed_at %}<a class="small" href="#round-visit">{{ _('Seit deinem letzten Besuch') }}</a>{% endif %}
-    <div class="round-player-facts">
-      <dl>
-        <div><dt>{{ _("Checks") }}</dt><dd id="round-player-checks">—</dd><dd id="round-player-percent" class="muted"></dd></div>
-        <div><dt>{{ _("Items erhalten") }}</dt><dd id="round-player-received">—</dd></div>
-      </dl>
-      <p class="small muted" id="round-player-observed"></p>
-    </div>
-    {% if race %}<p class="muted">{{ _("Die Spielerübersicht zeigt im Race-Modus nur Checks und Ziele.") }}</p>
-    {% elif progression_enabled|default(false) %}
-    <section id="round-player-items" aria-labelledby="round-item-title">
-      <div class="round-item-heading">
-        <h3 id="round-item-title">{{ _("Progression-Items") }}</h3>
-        <button type="button" class="small round-spoiler-toggle" id="round-item-spoilers" hidden>{{ _("Fundorte zeigen (Spoiler)") }}</button>
-      </div>
-      <div class="round-item-toolbar" id="round-item-tools" hidden>
-        <div class="round-item-views" role="group" aria-label="{{ _('Itemstatus') }}">
-          {% for value, label in [('open', _('Offen')), ('received', _('Erhalten'))] %}
-          <button type="button" data-round-item-view="{{ value }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" aria-controls="round-item-list">{{ label }} <span></span></button>
-          {% endfor %}
-        </div>
-        <div class="round-item-views round-item-worlds" id="round-item-worlds" role="group" aria-label="{{ _('Fundwelt (Spoiler)') }}" hidden>
-          <button type="button" data-round-item-world="other" aria-pressed="false" aria-controls="round-item-list">{{ _('In anderen Welten (Spoiler)') }}</button>
-          <button type="button" data-round-item-world="outgoing" aria-pressed="false" aria-controls="round-item-list">{{ _('Für andere (Spoiler)') }}</button>
-        </div>
-        <form id="round-item-filters" role="search">
-          <input name="q" type="search" maxlength="100" autocomplete="off" aria-label="{{ _('Progression-Items suchen') }}" placeholder="{{ _('Item suchen …') }}">
-        </form>
-      </div>
-      <div class="round-item-feedback">
-        <p class="small muted" id="round-item-result-status" role="status">{{ _('Progression-Items werden geladen …') }}</p>
-        <button type="button" class="linkish small" data-round-item-view="unknown" aria-pressed="false" aria-controls="round-item-list" hidden>{{ _('Status unbekannt') }} <span></span></button>
-      </div>
-      <ul id="round-item-list" aria-label="{{ _('Progression-Items') }}" tabindex="-1"></ul>
-      <div class="row round-item-pagination" id="round-item-pagination" hidden><button type="button" id="round-item-previous">{{ _("Zurück") }}</button><span class="small muted" id="round-item-page"></span><button type="button" id="round-item-next">{{ _("Weiter") }}</button></div>
-    </section>
-    {% include 'round_cooperation.html' %}
-    {% endif %}
-  </article>
-</div>
-{% else %}
-<p class="muted">{{ _('Keine Spielerslots verfügbar.') }}</p>
-{% endif %}
