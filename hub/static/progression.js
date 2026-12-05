@@ -18,10 +18,7 @@
     found:t('Gefunden · Empfang unbestätigt'), unchecked:t('Offen'), unreceived:t('Noch nicht erhalten'),
     received:t('Erhalten'), unknown:t('Status unbekannt')
   };
-  const foundPending = copy => copy.check_status==='checked' && copy.receipt_status!=='received';
-  const itemState = row => row.receipt_status === 'received' ? 'received'
-    : foundPending(row) ? 'found' : row.check_status === 'unchecked' ? 'unchecked'
-    : row.receipt_status === 'not_received' ? 'unreceived' : 'unknown';
+  const foundPending = copy => copy.state === 'found';
   const reasons={
     busy:t('Archipelago wird gerade verwendet. Bitte die Analyse später erneut starten.'),
     historical_seed:t('Für diesen älteren Seed fehlen die Rekonstruktionsdaten. Die Itemsuche bleibt verfügbar.'),
@@ -553,7 +550,7 @@
     for (const [key, value] of [
       ['item', button], ['class', node('span', classes[row.category] || row.category, 'progression-class ' + row.category)],
       ['finder', playerLabel(row.finder_player.name)], ['recipient', playerLabel(row.recipient_player.name)],
-      ['location', row.location], ['status', statusLabel(itemState(row))]
+      ['location', row.location], ['status', statusLabel(row.state)]
     ]) {
       const cell = placement.insertCell();
       cell.setAttribute('role', 'cell');
@@ -672,7 +669,7 @@
     summary.append(title);
     if(main){
       summary.append(finderName(main),node('span',main.location,'progression-location'));
-      if (main.check_status !== 'unchecked') summary.append(statusLabel(itemState(main)));
+      if (main.state !== 'unchecked') summary.append(statusLabel(main.state));
     }else{
       summary.append(node('span',t('Kein verifizierter Fundort verfügbar.'),'muted'));
     }

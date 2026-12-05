@@ -92,6 +92,7 @@ class FinderTests(unittest.TestCase):
         copies = self.client.get(self.url+'/items?q=Sword').json['rows']
         self.assertEqual([(copy['check_status'], copy['receipt_status'], copy['receipt_at']) for copy in copies],
                          [('checked', 'received', 120), ('checked', 'unknown', None)])
+        self.assertEqual([copy['state'] for copy in copies], ['received', 'found'])
         params = dict(q='Sword', category='progression', finder_player='Friend', recipient_player='Host',
                       status='checked', limit=1)
         for receipt, location in [('received', 'Cave'), ('unknown', 'Garden')]:

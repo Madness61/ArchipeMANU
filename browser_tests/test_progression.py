@@ -61,13 +61,13 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     # item gains and necessity are verified by integration_tests/ and core tests.
     response=a.request.get(panel.get_attribute('data-base')+'/items?q=Key&owner=mine').json()
     placed=response['rows'][0]
-    found=dict(placed,location='Already found',check_status='checked',receipt_status='not_received',check_at=1794820000)
+    found=dict(placed,location='Already found',check_status='checked',receipt_status='not_received',check_at=1794820000,state='found')
     uncertain=dict(found,location='Unknown receipt',receipt_status='unknown')
-    received=dict(found,location='Confirmed copy',receipt_status='received')
-    open_copy=dict(placed,location='Open Chest',check_status='unchecked',receipt_status='not_received',check_at=1794820000)
+    received=dict(found,location='Confirmed copy',receipt_status='received',state='received')
+    open_copy=dict(placed,location='Open Chest',check_status='unchecked',receipt_status='not_received',check_at=1794820000,state='unchecked')
     recommendation=dict(items=[dict(name='Key',count=1,placements=[found,open_copy,uncertain,received])],new_checks=[10],new_regions=['Fortress'],goal_reachable=True,target_reached=None)
     def trial(names,checks=(),regions=(),goal=False):
-        return dict(items=[dict(name=name,count=1,placements=[dict(placed,item=name,check_status='unchecked')]) for name in names],
+        return dict(items=[dict(name=name,count=1,placements=[dict(placed,item=name,check_status='unchecked',state='unchecked')]) for name in names],
                     new_checks=list(checks),new_regions=list(regions),goal_reachable=goal,target_reached=False)
     singles=[recommendation,trial(['Alternative Key'],[10],['Fortress'],True),trial(['Decoration']),
              trial(['Gate A'],[11]),trial(['Gate B'],[12]),trial(['Region key'],regions=['Fortress']),trial(['Goal B'])]
