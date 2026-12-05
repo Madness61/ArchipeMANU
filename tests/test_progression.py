@@ -506,3 +506,25 @@ class FinderTests(unittest.TestCase):
         self.output.joinpath('progression_seed.json').write_text(db.dumps(evidence),encoding='utf-8')
         with self.app.app_context():
             self.assertIsNone(progression.manifest(db.query('SELECT * FROM seed_builds WHERE id=?',(self.bid,),one=True)))
+
+    def test_analysis_accepts_compound_ids_in_reconstruction_data(self):
+        from progression_model import digest
+
+        locations = [
+            dict(player=row['finder'], id=row['location_id'], item=dict(player=row['recipient'], id=row['item_id']))
+            for row in self.rows
+        ]
+        prize = dict(player=2, id=[100, 200], item=dict(player=2, id=[300, 400]))
+        model = dict(players=self.players, locations=[*locations, prize])
+        evidence = dict(version=1, source='archipelago_generated_logic', seed=123, model=model, yamls={})
+        path = self.output / 'progression_seed.json'
+        self.grant()
+
+        def analysis_reason():
+            evidence['model_hash'] = digest(model)
+            path.write_text(db.dumps(evidence), encoding='utf-8')
+            return self.client.get(self.url + '/analysis').json['reason']
+
+        self.assertEqual(analysis_reason(), 'inventory_missing')
+        prize['item']['id'] = [300, True]
+        self.assertEqual(analysis_reason(), 'historical_seed')
