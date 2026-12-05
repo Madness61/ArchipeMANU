@@ -42,18 +42,41 @@ def limit_memory():
     return job  # Keep the handle open until process exit.
 
 
+def added_custom_archives(manifest):
+    """Verify the original runtime, allowing only added archives we can exclude."""
+    from progression_model import Unsupported, digest, runtime_details
+
+    current = runtime_details(os.getcwd())
+    if digest(current) == manifest['runtime']:
+        return frozenset()
+    original = manifest.get('runtime_details', {})
+    if digest(original) != manifest['runtime']:
+        raise Unsupported('runtime_changed')
+
+    additions = set()
+    files = current['files']
+    for path in files.keys() - original['files'].keys():
+        folder, _, name = path.partition('/')
+        if folder == 'custom_worlds' and '/' not in name and name.endswith('.apworld'):
+            additions.add(name)
+            del files[path]
+    if digest(current) != manifest['runtime']:
+        raise Unsupported('runtime_changed')
+    return frozenset(additions)
+
+
 def evaluate(request):
-    from progression_model import FORMAT, SOURCE, Unsupported, analyze, describe, digest, runtime_fingerprint, rule_probes
+    from progression_model import FORMAT, SOURCE, Unsupported, analyze, describe, digest, rule_probes
     manifest = request['manifest']
     if manifest.get('version') != FORMAT or manifest.get('source') != SOURCE:
         raise Unsupported('manifest')
-    if manifest['runtime'] != runtime_fingerprint(os.getcwd()):
-        raise Unsupported('runtime_changed')
+    extra_archives = added_custom_archives(manifest)
     players = Path(request['players'])
     if {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in players.glob('*.yaml')} != manifest['yamls']:
         raise Unsupported('yaml_changed')
+    hidden = set(request.get('hide', [])) - {Path(name).stem for name in extra_archives}
     from ap_runner import hide_builtin_worlds
-    hide_builtin_worlds(set(request.get('hide', [])))
+    hide_builtin_worlds(hidden, custom_archives=extra_archives)
     sys.path.insert(0, os.getcwd())
     sys.argv = ['Generate.py', '--player_files_path', str(players), '--outputpath', request['output'],
                 '--spoiler', '0', '--skip_output', '--seed', str(manifest['seed'])]

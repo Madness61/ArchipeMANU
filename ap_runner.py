@@ -18,11 +18,12 @@ from inspect import cleandoc
 from pathlib import Path
 
 
-def hide_builtin_worlds(names: set[str]) -> None:
-    """Filter os.scandir() on AP's worlds/ folder while the world loader indexes it."""
-    if not names:
+def hide_builtin_worlds(names: set[str], *, custom_archives: frozenset[str] = frozenset()) -> None:
+    """Keep replaced built-ins and unneeded archives out of AP's world loader."""
+    if not names and not custom_archives:
         return
     worlds_dir = os.path.normcase(os.path.abspath("worlds"))
+    custom_dir = os.path.normcase(os.path.abspath("custom_worlds"))
     real_scandir = os.scandir
 
     class _Listing(list):
@@ -37,10 +38,16 @@ def hide_builtin_worlds(names: set[str]) -> None:
 
     def scandir(path="."):
         it = real_scandir(path)
-        if os.path.normcase(os.path.abspath(os.fspath(path))) != worlds_dir:
+        if isinstance(path, int):
             return it
-        with it:
-            return _Listing(e for e in it if os.path.splitext(e.name)[0] not in names)
+        directory = os.path.normcase(os.path.abspath(os.fspath(path)))
+        if directory == worlds_dir and names:
+            with it:
+                return _Listing(e for e in it if os.path.splitext(e.name)[0] not in names)
+        if directory == custom_dir and custom_archives:
+            with it:
+                return _Listing(e for e in it if e.name not in custom_archives)
+        return it
 
     os.scandir = scandir
 
