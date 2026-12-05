@@ -117,6 +117,17 @@ def main():
                 details.append({"finder":slot["id"],"recipient":recipient,"category":kind,
                                 "item_id":offset+1,"location_id":slot["id"]*10+offset,
                                 "item":item,"location":"Chest" if offset==0 else "Boss"})
+            if stage.get("large_finder_seed"):
+                catalog = [("Progressive Glove", "progression"), ("Greater Tao Fruit", "useful"),
+                           ("Rupees (20)", "filler"), ("Ice Trap", "trap")]
+                for index in range(240):
+                    item_index = index % len(catalog)
+                    item, kind = catalog[item_index]
+                    recipient = slot["id"] if index % 8 < 4 else slot["id"] % len(slots) + 1
+                    placements.append((slot["id"], recipient, kind))
+                    details.append(dict(finder=slot["id"], recipient=recipient, category=kind, item_id=100+item_index,
+                                        location_id=1000+index, item=item,
+                                        location=f"Ancient Foundry (Monitoring): Upper Platform Chest {index+1:03}"))
         if not race:
             distribution = stats.aggregate_placements(slots,placements)
             (out/"item_distribution.json").write_text(json.dumps(distribution),encoding="utf-8")

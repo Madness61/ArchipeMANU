@@ -156,7 +156,7 @@ def prepare(build, slot):
                 hide=ap_bridge._hidden_builtins()), None
 
 
-def job(build, slot, user_id, start=False, target=None, mode='items'):
+def job(build, slot, user_id, start=False, target=None, mode='items', *, automatic=False):
     if mode not in ('items','goal'):
         raise ValueError('analysis_mode')
     data, reason = prepare(build,slot)
@@ -168,23 +168,46 @@ def job(build, slot, user_id, start=False, target=None, mode='items'):
     at = data.pop('observed_at')
     # Cache changes only with relevant inventory/checks/target/seed state.
     signature = digest(data)
+    identity = dict(observed_at=at, signature=signature)
+    key = (build['id'], user_id, slot['slot'], signature)
+    lookup = 'SELECT * FROM progression_jobs WHERE build_id=? AND user_id=? AND slot_name=? AND signature=?'
+    now = time.time()
+    expired = now - 240
+    active = """SELECT 1 FROM progression_jobs WHERE build_id=? AND user_id=? AND slot_name=?
+                AND state='loading' AND created_at>=? LIMIT 1"""
+
+    def cached(old):
+        if not old:
+            return dict(state='idle', **identity)
+        if old['state'] == 'loading':
+            return (dict(state='unsupported', reason='timeout', **identity) if old['created_at'] < expired
+                    else dict(state='loading', **identity))
+        return {**db.loads(old['result']), **identity}
+
+    if not start:
+        old = db.query(lookup, key, one=True)
+        if not old and automatic and db.query(active, (*key[:3], expired), one=True):
+            return dict(state='waiting', **identity)
+        return cached(old)
+
     with _lock, db.transaction() as conn:
         conn.execute('BEGIN IMMEDIATE')
         conn.execute("UPDATE progression_jobs SET state='unsupported',result=?,finished_at=? WHERE state='loading' AND created_at<?",
-                     (db.dumps(dict(state='unsupported',reason='timeout')),time.time(),time.time()-240))
-        old = conn.execute('SELECT * FROM progression_jobs WHERE build_id=? AND user_id=? AND slot_name=? AND signature=?',
-                           (build['id'],user_id,slot['slot'],signature)).fetchone()
-        if old:
-            if start and old['state']=='unsupported' and old['finished_at'] and time.time()-old['finished_at']>15:
-                conn.execute('DELETE FROM progression_jobs WHERE id=?',(old['id'],))
-            else:
-                return dict(state='loading',observed_at=at) if old['state']=='loading' else {**db.loads(old['result']), 'observed_at':at}
-        if not start:
-            return dict(state='idle',observed_at=at)
-        if conn.execute("SELECT COUNT(*) FROM progression_jobs WHERE state='loading'").fetchone()[0]>=4:
-            return dict(state='busy')
+                     (db.dumps(dict(state='unsupported',reason='timeout')), now, expired))
+        old = conn.execute(lookup, key).fetchone()
+        retry = (old and old['state'] == 'unsupported' and old['finished_at'] and now - old['finished_at'] > 15
+                 and (not automatic or db.loads(old['result']).get('reason') == 'busy'))
+        if old and not retry:
+            return cached(old)
+        if automatic and conn.execute(active, (*key[:3], expired)).fetchone():
+            return dict(state='waiting', **identity)
+        if (automatic and ap_bridge.ap_lock.locked()
+                or conn.execute("SELECT COUNT(*) FROM progression_jobs WHERE state='loading'").fetchone()[0] >= 4):
+            return dict(state='busy', **identity)
+        if retry:
+            conn.execute('DELETE FROM progression_jobs WHERE id=?', (old['id'],))
         jid = conn.execute('''INSERT INTO progression_jobs(build_id,user_id,slot_name,signature,state,created_at)
-                             VALUES (?,?,?,?,'loading',?)''',(build['id'],user_id,slot['slot'],signature,time.time())).lastrowid
+                             VALUES (?,?,?,?,'loading',?)''', (*key, now)).lastrowid
     path = config.DB_PATH.resolve()
     source = config.AP_SOURCE.resolve()
     def work():
@@ -213,4 +236,4 @@ def job(build, slot, user_id, start=False, target=None, mode='items'):
     future = _pool.submit(work)
     _futures.add(future)
     future.add_done_callback(_futures.discard)
-    return dict(state='loading',observed_at=at)
+    return dict(state='loading', **identity)

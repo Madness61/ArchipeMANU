@@ -90,7 +90,7 @@ def observations(build, players, rows=None):
 
 
 def find(build, own, query='', category='all', owner='all', status='all', page=1, limit=50, *,
-         recipient_slot=None, include_sends=False):
+         recipient_slot=None, finder_slot=None, receipt_filter='all', include_sends=False):
     summary, rows = placements(build)
     if rows is None:
         return dict(available=False, rows=[], total=0, pages=0, page=1)
@@ -126,6 +126,8 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             continue
         if owner == 'mine' and recipient['name'] not in names:
             continue
+        if finder_slot is not None and finder['name'] != finder_slot:
+            continue
         if recipient_slot is not None and recipient['name'] != recipient_slot and not (include_sends and finder['name'] == recipient_slot):
             continue
         text = ' '.join((row['item'],row['location'],finder['name'],finder['game'],recipient['name'],recipient['game']))
@@ -150,10 +152,12 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             receipt, receipt_at = 'received', delivered_at[key]
         if receipt == 'received' and (check_at is None or (check != 'checked' and receipt_at >= check_at)):
             check, check_at = 'checked', receipt_at
-        if status != 'all' and check != status:
+        if (status != 'all' and check != status) or (receipt_filter != 'all' and receipt_filter != receipt):
             continue
-        answer.append(dict(id=index, **row, finder_player=finder, recipient_player=recipient,
-                           check_status=check, check_at=check_at, receipt_status=receipt, receipt_at=receipt_at))
+        placement = dict(id=index, **row, finder_player=finder, recipient_player=recipient,
+                         check_status=check, check_at=check_at, receipt_status=receipt, receipt_at=receipt_at)
+        placement['state'] = player_item_state(placement)
+        answer.append(placement)
     if not limit:
         return dict(available=True,total=len(answer),page=1,pages=1,rows=answer)
     pages = max(1,(len(answer)+limit-1)//limit)
@@ -179,36 +183,48 @@ def helpful_singles(result):
                     and row['items'][0]['count'] == 1 and (row['new_checks'] or row['new_regions']))
 
 
-def player_items(build, own, recipient, query, receipt, reveal, page, limit, focus='all', analysis=None):
+def player_items(build, own, recipient, query, receipt, reveal, page, limit, focus='all', analysis=None, *, world='all'):
     result = find(build, own, category='progression', limit=0, recipient_slot=recipient, include_sends=reveal)
     effects = {row['items'][0]['name']: dict(checks=len(row['new_checks']), regions=len(row['new_regions']))
                for row in helpful_singles(analysis)} if analysis else {}
     groups = {}
     counts = dict(open=0, received=0, unknown=0)
-    if reveal:
+    if reveal and world == 'all':
         counts['help'] = 0
     query = query.casefold()
     for row in result['rows']:
-        state = player_item_state(row)
+        state = row['state']
         if focus == 'others' and (row['finder_player']['name'] == recipient or row['recipient_player']['name'] != recipient or state == 'received'):
             continue
-        view = 'open' if state in ('found', 'unchecked', 'unreceived') else state
+        if state == 'found':
+            view = 'open' if row['receipt_status'] == 'not_received' else 'unknown'
+        else:
+            view = 'open' if state in ('unchecked', 'unreceived') else state
         owner = row['recipient_player']['name']
         name = row['item']
-        if owner != recipient:
+        matches = query in name.casefold()
+        if world == 'outgoing':
+            if owner == recipient:
+                continue
+        elif world == 'other':
+            if owner != recipient or row['finder_player']['name'] == recipient:
+                continue
+        elif owner != recipient:
             if state == 'received':
                 continue
             counts['help'] += 1
             if focus != 'help':
                 continue
-        else:
+        if world != 'all' or owner == recipient:
+            if not matches:
+                continue
             counts[view] += 1
             if focus not in ('all', view) and not (
                     (focus in ('needed', 'others') and state != 'received')
                     or (focus == 'found' and state == 'found')
                     or (focus == 'useful' and state != 'received' and name in effects)):
                 continue
-        if query not in name.casefold():
+        if not matches:
             continue
         group = groups.setdefault((row['recipient'], row['item_id']), dict(
             name=name, total=0, received=0, not_received=0, unknown=0, found=0, recipient=owner))
@@ -224,7 +240,8 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
             group.setdefault('copies', []).append(dict(
                 finder=row['finder_player']['name'], game=row['finder_player']['game'], location=row['location'],
                 status=row['receipt_status'], check_status=row['check_status'],
-                at=max(row['check_at'] or 0, row['receipt_at'] or 0)))
+                at=max(row['check_at'] or 0, row['receipt_at'] or 0),
+                check_at=row['check_at'], receipt_at=row['receipt_at']))
     rows = sorted((group for group in groups.values() if receipt == 'all' or group[receipt]),
                   key=lambda group: (-group.get('effect', {}).get('checks', 0),
                                      -group.get('effect', {}).get('regions', 0),

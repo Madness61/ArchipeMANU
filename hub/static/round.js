@@ -34,8 +34,7 @@
     $('round-player-checks').textContent = player.checks == null ? '—'
       : player.total == null ? number(player.checks) : ratio(player.checks, player.total);
     $('round-player-received').textContent = number(player.received);
-    $('round-player-percent').textContent = percent(player.progress);
-    sheet.style.setProperty('--progress', Math.min(100, player.progress || 0));
+    $('round-player-percent').textContent = player.progress == null ? '' : '(' + percent(player.progress) + ')';
     const at = player.observed_at && new Date(player.observed_at);
     let observedText = '';
     if (at) {
@@ -48,8 +47,8 @@
     badge.classList.toggle('ok', player.goal === true);
     sheet.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
     badge.title = player.stale ? t('Dieser Fortschrittsstand ist veraltet.') : '';
-    const actions = $('round-player-analysis');
-    if (actions) actions.hidden = !selected.dataset.own;
+    const helper = $('round-analysis-open');
+    if (helper) helper.hidden = !selected.dataset.own;
     sheet.dataset.own = selected.dataset.own || '';
     const completion = $('round-player-completion');
     if (completion) completion.hidden = !selected.dataset.own;
@@ -143,11 +142,9 @@
     for (const player of data.players) playerStates.set(player.name, player);
     for (const choice of choices) {
       const player = playerStates.get(choice.dataset.roundPlayer) || {};
-      choice.querySelector('[data-player-summary]').textContent = ratio(player.checks, player.total);
+      choice.querySelector('[data-player-percent]').textContent = player.progress == null ? '' : percent(player.progress);
       choice.querySelector('[data-player-goal]').textContent = goal(player.goal);
       choice.title = player.stale ? t('Dieser Fortschrittsstand ist veraltet.') : '';
-      choice.querySelector('[data-player-ring]').textContent = player.progress == null ? '—' : number(player.progress) + '%';
-      choice.style.setProperty('--progress', Math.min(100, player.progress || 0));
       choice.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
     }
     renderPlayer();

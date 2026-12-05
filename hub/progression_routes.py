@@ -1,6 +1,7 @@
 """Spoiler-gated seed search and own-slot progression. Old UT routes stay retired."""
 from flask import Blueprint, abort, g, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
+from progression_model import digest
 from . import auth, console_routes, db, i18n, progression, live_store
 from .services.item_finder import helpful_singles, player_items
 
@@ -31,7 +32,8 @@ def access(sid,bid,reveal=True):
 @bp.route(PREFIX)
 def page(sid,build_id):
     room,build,own = access(sid,build_id,False)
-    return render_template('progression.html',room=room,build=build,own=own)
+    return render_template('progression.html',room=room,build=build,own=own,
+                           slots=db.loads(build['snapshot']).get('slots', []))
 
 
 @bp.route(PREFIX+'/consent',methods=['POST'])
@@ -48,9 +50,12 @@ def consent(sid,build_id):
 @bp.route(PREFIX+'/state')
 def state(sid,build_id):
     _,build,_ = access(sid,build_id,False)
+    revealed = build_id in session.get('progression_spoilers', [])
+    if request.args.get('consent_only') == '1':
+        return jsonify(revealed=revealed)
     evidence = progression.manifest(build)
     summary,rows = progression.placements(build)
-    return jsonify(revealed=build_id in session.get('progression_spoilers',[]),
+    return jsonify(revealed=revealed,
                    support='partial' if evidence and evidence.get('static',{}).get('state')=='ready' else 'basic',
                    available=rows is not None, static_available=bool(evidence and evidence.get('static',{}).get('state')=='ready'))
 
@@ -62,7 +67,10 @@ def items(sid,build_id):
     category = request.args.get('category','all')
     owner = request.args.get('owner','all')
     status = request.args.get('status','all')
-    if category not in ('all','progression','useful','filler','trap') or owner not in ('all','mine') or status not in ('all','checked','unchecked','unknown'):
+    receipt = request.args.get('receipt', 'all')
+    if (category not in ('all','progression','useful','filler','trap') or owner not in ('all','mine')
+            or status not in ('all','checked','unchecked','unknown')
+            or receipt not in ('all', 'received', 'not_received', 'unknown')):
         abort(400)
     try:
         page = int(request.args.get('page','1'))
@@ -71,15 +79,17 @@ def items(sid,build_id):
             raise ValueError()
     except ValueError:
         abort(400)
+    slots = {slot['slot'] for slot in db.loads(build['snapshot']).get('slots', [])}
+    query = request.args.get('q', '').strip()[:100]
     if recipient is not None:
-        receipt = request.args.get('receipt', 'all')
         focus = request.args.get('focus', 'all')
-        if (recipient not in {slot['slot'] for slot in db.loads(build['snapshot']).get('slots', [])}
-                or receipt not in ('all', 'received', 'not_received', 'unknown')
-                or focus not in ('all', 'open', 'received', 'unknown', 'needed', 'found', 'help', 'useful', 'others')):
+        world = request.args.get('world', 'all')
+        if (recipient not in slots or world not in ('all', 'other', 'outgoing')
+                or focus not in ('all', 'open', 'received', 'unknown', 'needed', 'found', 'help', 'useful', 'others')
+                or (world != 'all' and focus not in ('all', 'open', 'received', 'unknown'))):
             abort(400)
         reveal = build_id in session.get('progression_spoilers', [])
-        if focus == 'others' and not reveal:
+        if (focus == 'others' or world != 'all') and not reveal:
             abort(403, 'Bitte die Fundort-Spoiler zuerst bewusst freigeben.')
         cached = None
         if focus == 'useful':
@@ -89,8 +99,14 @@ def items(sid,build_id):
             if not slot:
                 abort(403, 'Du kannst nur deinen eigenen Spielslot analysieren.')
             cached = progression.job(build, slot, g.user['id'])
-        return jsonify(player_items(build, own, recipient, request.args.get('q', '')[:100], receipt, reveal, page, limit, focus, cached))
-    return jsonify(progression.find(build,own,request.args.get('q','')[:100],category,owner,status,page,limit=limit))
+        return jsonify(player_items(build, own, recipient, query, receipt, reveal, page, limit, focus, cached,
+                                    world=world))
+    finder_slot = request.args.get('finder_player') or None
+    recipient_slot = request.args.get('recipient_player') or None
+    if any(name is not None and name not in slots for name in (finder_slot, recipient_slot)):
+        abort(400)
+    return jsonify(progression.find(build, own, query, category, owner, status, page, limit,
+                                    recipient_slot=recipient_slot, finder_slot=finder_slot, receipt_filter=receipt))
 
 
 def own_slot(own):
@@ -157,7 +173,11 @@ def analysis(sid,build_id):
                    if target['kind']=='location' else any(r['player']==pid and r['name']==target['name'] for r in evidence['model'].get('regions',[])))
             if not valid:
                 abort(400)
-    result = progression.job(build,slot,g.user['id'],request.method=='POST',target,mode)
+    automatic = request.values.get('automatic') == '1'
+    if automatic and (mode != 'items' or target):
+        abort(400)
+    result = progression.job(build, slot, g.user['id'], request.method == 'POST', target, mode,
+                             automatic=automatic)
     if mode == 'goal':
         # Only explicit, fixed seed options are reliable without game-specific rules.
         goal = slot.get('values', {}).get('goal')
@@ -168,20 +188,39 @@ def analysis(sid,build_id):
         result['goal_stale'] = player.get('stale', True)
     if overview:
         return jsonify(analysis_overview(build, own, slot, result))
-    if result['state']=='ready':
-        verified = {(r['finder'],r['location_id']):r for r in progression.find(build,own,owner='mine',limit=0)['rows']}
+    # Static sphere positions are theoretical progression, never current reachability.
+    evidence = progression.manifest(build)
+    static = evidence.get('static', {}) if evidence else {}
+    spheres = static.get('spheres', [])
+    observe_spheres = bool(spheres) and mode == 'items'
+    rows = (progression.find(build, own, limit=0, owner='all' if observe_spheres else 'mine')['rows']
+            if observe_spheres or result['state'] == 'ready' else [])
+    if result['state'] == 'ready':
+        verified = {(r['finder'], r['location_id']): r for r in rows if r['recipient_player']['name'] == slot['slot']}
         for row in result.get('singles',[]) + result.get('combinations',[]):
             for item in row['items']:
                 item['placements'] = [verified[(loc['finder'],loc['location_id'])] for loc in item['locations']
                                       if (loc['finder'],loc['location_id']) in verified]
         for row in result.get('necessity',[]):
             row['placement'] = verified.get((row['finder'],row['location_id']))
-    # Static sphere positions are theoretical progression, never current reachability.
-    evidence = progression.manifest(build)
     if evidence:
         pid = next((p['id'] for p in evidence['model']['players'] if p['name']==slot['slot']),None)
-        result['static'] = dict(complete=evidence.get('static',{}).get('complete',False),
-            spheres=[dict(number=n+1,unreachable=s['unreachable'],locations=[loc for loc in s['locations'] if loc['player']==pid])
-                     for n,s in enumerate(evidence.get('static',{}).get('spheres',[]))])
+        checks = {row['location_id']: row['check_status'] for row in rows if row['finder'] == pid}
+        steps = []
+        for number, sphere in enumerate(spheres, 1):
+            locations = []
+            for loc in sphere['locations']:
+                if loc['player'] == pid:
+                    check = checks.get(loc['id'], 'unknown') if type(loc['id']) is int else 'unknown'
+                    locations.append(dict(loc, check_status=check) if observe_spheres else loc)
+            steps.append(dict(number=number, unreachable=sphere['unreachable'], locations=locations))
+        result['static'] = dict(complete=static.get('complete', False), spheres=steps)
     result['slot'] = slot['slot']
+    if mode == 'items':
+        metadata = {key: result[key] for key in ('slot', 'state', 'reason', 'inventory_stale', 'observed_at',
+                                                 'singles_complete', 'signature') if key in result}
+        revision = digest({key: value for key, value in result.items() if key != 'observed_at'})
+        if request.args.get('known') == revision:
+            return jsonify(**metadata, revision=revision, unchanged=True)
+        result['revision'] = revision
     return jsonify(result)

@@ -193,14 +193,14 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('[data-round-player]')).to_have_count(2)
         expect(a.locator('#round-player-name')).to_have_text('Alice')
         expect(a.locator('#round-player-checks')).to_have_text('1 / 5')
-        expect(a.locator('#round-player-percent')).to_have_text('20 %')
+        expect(a.locator('#round-player-percent')).to_have_text('(20 %)')
         expect(a.locator('#round-item-list')).to_contain_text('Key')
         expect(a.locator('#round-item-list')).not_to_contain_text('Chest')
         assert not a.locator('.round-item-source').count()
         a.locator('[data-round-player="Bob"]').click()
         expect(a.locator('#round-player-name')).to_have_text('Bob')
-        expect(a.locator('#round-player-analysis')).to_be_hidden()
-        help_tab = a.locator('[data-round-item-view="help"]')
+        expect(a.locator('#round-analysis-open')).to_be_hidden()
+        help_tab = a.locator('[data-round-item-world="outgoing"]')
         expect(help_tab).to_be_hidden()
         expect(a.locator('#round-item-list')).to_contain_text('Noch nicht erhalten')
         a.locator('#round-item-spoilers').click()
@@ -209,37 +209,35 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('#round-item-list')).to_contain_text('Chest')
         expect(a.locator('#round-item-list details')).to_contain_text('Alice')
         expect(help_tab).to_be_visible()
-        expect(a.locator('[data-round-item-view="useful"]')).to_be_hidden()
         help_tab.click()
         expect(a.locator('#round-item-list').get_by_role('link', name='Für Alice')).to_be_visible()
+        expect(a.locator('[data-round-item-view="open"]')).to_have_attribute('aria-pressed', 'true')
 
         analysis_requests = []
         a.on('request', lambda request: analysis_requests.append((request.method, request.url))
              if urlsplit(request.url).path.endswith('/progression/analysis') else None)
 
         def cached_analysis(route):
-            request = route.request
-            if 'overview=1' in request.url:
-                route.fulfill(json=dict(state='ready', reachable_count=2, next_check='Old Fortress',
-                                        observed_at=time.time(), singles_complete=True))
-            else:
-                route.continue_()
+            route.fulfill(json=dict(state='ready', slot='Alice', observed_at=time.time(), singles_complete=True,
+                                    reachable=[dict(id=10,name='Old Fortress',region='Test'),
+                                               dict(id=11,name='New Fortress',region='Test')]))
         a.route('**/progression/analysis?*', cached_analysis)
         a.locator('[data-round-player="Alice"]').click()
-        expect(a.locator('#round-analysis-suggestion')).to_have_text('Prüfe Old Fortress.')
-        expect(a.locator('#round-analysis-context')).to_contain_text('2 offene Checks laut Spiellogik')
-        for label in ('Aktuell erreichbare Checks', 'Was bringt mich weiter?', 'Wer hat etwas für mich?', 'Wem kann ich helfen?'):
-            expect(a.get_by_role('button', name=label, exact=True)).to_be_visible()
-        a.get_by_role('button', name='Aktuell erreichbare Checks', exact=True).click()
-        expect(a.locator('#progression-reachable-details')).to_have_attribute('open', '')
-        a.locator('#progression-close').click()
-        a.get_by_role('button', name='Wer hat etwas für mich?', exact=True).click()
-        expect(a.locator('[data-round-item-view="others"]')).to_have_attribute('aria-pressed', 'true')
-        a.locator('[data-round-item-view="open"]').click()
+        expect(a.locator('#round-players [data-progression-open]')).to_have_count(1)
+        other_world = a.locator('[data-round-item-world="other"]')
+        other_world.click()
+        expect(other_world).to_have_attribute('aria-pressed', 'true')
+        expect(a.locator('[data-round-item-view="open"]')).to_have_attribute('aria-pressed', 'true')
+        other_world.click()
+        assert analysis_requests == []
         a.locator('#round-analysis-open').click()
         expect(a.locator('#progression-panel')).to_be_visible()
+        expect(a.locator('#progression-reachable-count')).to_have_text('2 erreichbare Checks')
+        expect(a.locator('#progression-reachable-details')).not_to_have_attribute('open', '')
+        a.locator('#progression-reachable-count').click()
+        expect(a.locator('#progression-reachable')).to_contain_text('Old Fortress')
         a.locator('#progression-close').click()
-        assert all(method == 'GET' and 'slot=Alice' in url for method, url in analysis_requests)
+        assert len(analysis_requests) == 1 and analysis_requests[0][0] == 'GET' and 'slot=Alice' in analysis_requests[0][1]
         a.locator('[data-round-item-view="received"]').click()
         expect(a.locator('#round-item-result-status')).to_have_text('Noch kein Empfang eines Progression-Items bestätigt.')
         a.locator('[data-round-item-view="open"]').click()
@@ -258,7 +256,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         a.locator('#round-item-spoilers').click()
         expect(a.locator('#round-item-list details')).to_have_count(0)
         expect(a.locator('.round-item-source')).to_have_count(0)
-        expect(a.locator('#round-analysis-suggestion')).to_have_text('Logikhilfe für dein gemeldetes Inventar.')
+        expect(a.locator('#round-item-worlds')).to_be_hidden()
         set_preference(a, 'language', 'en')
         expect(a.locator('[data-round-view="players"]')).to_have_text('Players & items')
         set_preference(a, 'theme', 'light')
@@ -266,7 +264,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('#round-item-list')).to_contain_text('Key')
         a.locator('[data-round-player="Bob"]').click()
         expect(a.locator('#round-player-name')).to_have_text('Bob')
-        expect(a.locator('#round-player-analysis')).to_be_hidden()
+        expect(a.locator('#round-analysis-open')).to_be_hidden()
         assert a.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
         a.screenshot(path=str(artifact_dir/'players-and-items-light-en-390.png'),full_page=True)
 

@@ -92,6 +92,37 @@ class FinderTests(unittest.TestCase):
         copies = self.client.get(self.url+'/items?q=Sword').json['rows']
         self.assertEqual([(copy['check_status'], copy['receipt_status'], copy['receipt_at']) for copy in copies],
                          [('checked', 'received', 120), ('checked', 'unknown', None)])
+        self.assertEqual([copy['state'] for copy in copies], ['received', 'found'])
+        params = dict(q='Sword', category='progression', finder_player='Friend', recipient_player='Host',
+                      status='checked', limit=1)
+        for receipt, location in [('received', 'Cave'), ('unknown', 'Garden')]:
+            data = self.client.get(self.url+'/items', query_string=dict(params, receipt=receipt)).json
+            self.assertEqual((data['total'], data['pages'], data['rows'][0]['location']), (1, 1, location))
+        data = self.client.get(self.url+'/items', query_string=dict(params, receipt='not_received')).json
+        self.assertEqual(data['rows'], [])
+        self.assertEqual(self.client.get(self.url+'/items?finder_player=Missing').status_code, 400)
+        self.assertEqual(self.client.get(self.url+'/items?receipt=checked').status_code, 400)
+
+    def test_player_world_filters_combine_with_receipt_views(self):
+        from hub.services.console_journal import record
+
+        with self.app.app_context():
+            record(config.DB_PATH, self.bid, None, 'items', dict(
+                type='item', sender='Friend', recipient='Host', sender_game='Game B', recipient_game='Game A',
+                item_id=51, location_id=20, source='received_items'), hosted_id=self.hid, observed_at=120)
+        other = self.url+'/items?recipient=Host&world=other'
+        outgoing = self.url+'/items?recipient=Friend&world=outgoing'
+        for url in (other, outgoing):
+            self.assertEqual(self.client.get(url).status_code, 403)
+        self.grant()
+        for url in (other, outgoing):
+            received = self.client.get(url+'&focus=received').json
+            self.assertEqual(received['counts'], dict(open=0, received=1, unknown=1))
+            self.assertEqual([copy['location'] for copy in received['rows'][0]['copies']], ['Cave'])
+            self.assertEqual(self.client.get(url+'&focus=open').json['rows'], [])
+            unknown = self.client.get(url+'&focus=unknown').json
+            self.assertEqual([copy['location'] for copy in unknown['rows'][0]['copies']], ['Garden'])
+            self.assertEqual(self.client.get(url+'&focus=unknown&q=Missing').json['counts']['unknown'], 0)
 
     def test_player_sheet_groups_exact_copies_and_preserves_spoiler_permissions(self):
         with self.app.app_context():
@@ -180,13 +211,14 @@ class FinderTests(unittest.TestCase):
                        (self.bid, 'Friend', self.hid, 2, db.dumps(dict(checked=[20], missing=[], received=[])), time.time()))
         url = self.url + '/items?recipient=Host&focus='
         hidden = self.client.get(url + 'open').json
-        self.assertEqual(hidden['counts'], dict(open=1, received=0, unknown=1))
-        self.assertEqual(hidden['rows'][0]['states'], {'found': 1})
-        self.assertNotIn('copies', hidden['rows'][0])
-        self.assertEqual(self.client.get(url + 'unknown').json['rows'][0]['states'], {'unknown': 1})
+        self.assertEqual(hidden['counts'], dict(open=0, received=0, unknown=2))
+        self.assertEqual(hidden['rows'], [])
+        unknown = self.client.get(url + 'unknown').json['rows'][0]
+        self.assertEqual(unknown['states'], {'found': 1, 'unknown': 1})
+        self.assertNotIn('copies', unknown)
         self.grant()
-        self.assertEqual(self.client.get(url + 'open').json['rows'][0]['copies'][0]['finder'], 'Friend')
-        self.assertEqual(self.client.get(url + 'open').json['rows'][0]['copies'][0]['status'], 'unknown')
+        found = self.client.get(url + 'found').json['rows'][0]['copies'][0]
+        self.assertEqual((found['finder'], found['check_status'], found['status']), ('Friend', 'checked', 'unknown'))
         with self.app.app_context():
             db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)',
                        (self.bid, 'Host', self.hid, 1,
@@ -300,6 +332,68 @@ class FinderTests(unittest.TestCase):
             result=progression.run_worker(dict(yamls={},manifest={}))
         self.assertEqual(result,dict(state='unsupported',reason='timeout'))
 
+    def test_automatic_work_reuses_matching_jobs_and_respects_generation_lock(self):
+        self.grant()
+        second = self.app.test_client()
+        self.post('/login', {'username':'Host'}, client=second)
+        data = dict(manifest={'seed':1}, yamls={}, live={'checked':[]}, observed_at=time.time())
+        url = self.url+'/analysis'
+        pending = Future()
+        self.addCleanup(pending.cancel)
+        with (
+            patch.object(progression, 'prepare', side_effect=lambda *a:(dict(data), None)),
+            patch.object(progression, 'manifest', return_value=None),
+            patch.object(progression._pool, 'submit', return_value=pending) as submitted,
+        ):
+            self.assertEqual(self.post(url, {'automatic':'1'}, client=second).status_code, 403)
+            self.grant(second)
+            self.assertEqual(self.client.get(url+'?automatic=1').json['state'], 'idle')
+            with ap_bridge.ap_lock:
+                self.assertEqual(self.post(url, {'automatic':'1'}).json['state'], 'busy')
+            submitted.assert_not_called()
+            first = self.post(url, {'automatic':'1'}).json
+            self.assertEqual(first['state'], 'loading')
+            self.assertEqual(self.post(url, {'automatic':'1'}, client=second).json['signature'], first['signature'])
+            data['live'] = {'checked':[10]}
+            result = second.get(url+'?automatic=1').json
+            self.assertEqual(result['state'], 'waiting')
+            self.assertNotEqual(result['signature'], first['signature'])
+            self.assertEqual(self.post(url, {'automatic':'1'}).json['state'], 'waiting')
+            submitted.assert_called_once()
+            with self.app.app_context():
+                db.execute("UPDATE progression_jobs SET state='unsupported', result=?, finished_at=?",
+                           (db.dumps(dict(state='unsupported', reason='worker_failed')), time.time()-30))
+            data['live'] = {'checked':[]}
+            self.assertEqual(self.post(url, {'automatic':'1'}).json['reason'], 'worker_failed')
+            submitted.assert_called_once()
+            self.assertEqual(self.post(url, {}).json['state'], 'loading')
+            self.assertEqual(submitted.call_count, 2)
+
+    def test_theoretical_steps_report_known_checks_and_skip_unchanged_payload(self):
+        self.grant()
+        with self.app.app_context():
+            db.execute("INSERT INTO progression_live VALUES (?,?,?,?,?,?)",
+                       (self.bid, 'Host', self.hid, 1,
+                        db.dumps(dict(checked=[10], missing=[11], received=[])), time.time()))
+        evidence = dict(model=dict(players=self.players), static=dict(complete=True, spheres=[
+            dict(unreachable=False, locations=[dict(player=2, id=20, name='Cave')]),
+            dict(unreachable=False, locations=[dict(player=1, id=10, name='Tower'),
+                                               dict(player=1, id=11, name='Village'),
+                                               dict(player=1, id=[12,13], name='Compound')])
+        ]))
+        with (
+            patch.object(progression, 'job', side_effect=lambda *args, **kwargs: dict(state='idle')),
+            patch.object(progression, 'manifest', return_value=evidence),
+        ):
+            data = self.client.get(self.url+'/analysis').json
+            empty, step = data['static']['spheres']
+            self.assertEqual(empty['locations'], [])
+            self.assertEqual(step['number'], 2)
+            self.assertEqual([loc['check_status'] for loc in step['locations']], ['checked', 'unchecked', 'unknown'])
+            current = self.client.get(self.url+'/analysis', query_string={'known':data['revision']}).json
+            self.assertTrue(current['unchanged'])
+            self.assertNotIn('static', current)
+
     def test_goal_description_and_observed_completion_do_not_claim_theoretical_completion(self):
         self.grant()
         from hub import live_store
@@ -307,7 +401,7 @@ class FinderTests(unittest.TestCase):
             snapshot = db.loads(db.query('SELECT snapshot FROM seed_builds WHERE id=?', (self.bid,), one=True)['snapshot'])
             snapshot['slots'][0]['values'] = dict(goal='collect')
             db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(snapshot), self.bid))
-        with patch.object(progression, 'job', side_effect=lambda *a:dict(state='idle')), \
+        with patch.object(progression, 'job', return_value=dict(state='idle')), \
              patch.object(live_store, 'round_summary', return_value=dict(players=[dict(name='Host',goal=False,stale=False)])):
             data = self.client.get(self.url+'/analysis?mode=goal').json
             self.assertEqual(data['goal_name'], 'collect')
