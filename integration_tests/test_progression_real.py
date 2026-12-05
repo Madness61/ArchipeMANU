@@ -147,9 +147,12 @@ class RealProgressionTests(unittest.TestCase):
             # Login rotates CSRF/session credentials.
             with client.session_transaction() as cookie:csrf=cookie['_csrf']
             url=f'/sessions/{sid}/builds/{bid}/progression'
+            self.assertEqual(post(url+'/analysis',dict(automatic='1')).status_code,403)
             self.assertEqual(post(url+'/consent',dict(reveal='1')).status_code,200)
-            self.assertEqual(client.get(url+'/analysis').json['state'],'idle')
-            self.assertEqual(post(url+'/analysis',{}).json['state'],'loading')
+            self.assertEqual(client.get(url+'/analysis?automatic=1').json['state'],'idle')
+            queued = post(url+'/analysis',dict(automatic='1')).json
+            self.assertEqual(queued['state'],'loading')
+            self.assertEqual(post(url+'/analysis',dict(automatic='1')).json['signature'],queued['signature'])
             deadline=time.monotonic()+110
             while time.monotonic()<deadline:
                 value=client.get(url+'/analysis').json
@@ -159,6 +162,7 @@ class RealProgressionTests(unittest.TestCase):
             self.assertEqual(len(value['reachable']),5)
             self.assertTrue(value['singles'][0]['items'][0]['placements'])
             self.assertEqual(client.get(url+'/analysis').json['verified_model'],manifest['model_hash'])
+            self.assertTrue(client.get(url+'/analysis',query_string={'known':value['revision']}).json['unchanged'])
             # A genuinely received placed item changes the inventory cache key.
             loc=next(l for l in manifest['model']['locations'] if l['item'] and l['item']['flags']&1 and type(l['id']) is int)
             updated={**live,'received':live['received']+[dict(item=loc['item']['id'],location=loc['id'],player=1,flags=loc['item']['flags'])],
@@ -166,7 +170,7 @@ class RealProgressionTests(unittest.TestCase):
             with app.app_context():
                 db.execute('UPDATE progression_live SET payload=? WHERE build_id=?',(db.dumps(updated),bid))
             self.assertEqual(client.get(url+'/analysis').json['state'],'idle')
-            self.assertEqual(post(url+'/analysis',{}).json['state'],'loading')
+            self.assertEqual(post(url+'/analysis',dict(automatic='1')).json['state'],'loading')
             deadline=time.monotonic()+110
             while time.monotonic()<deadline:
                 fresh=client.get(url+'/analysis').json

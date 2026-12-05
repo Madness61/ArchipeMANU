@@ -1,21 +1,54 @@
 {% if progression_enabled|default(false) %}
+{% from "ui.html" import icon %}
 <link rel="stylesheet" href="{{ url_for('static',filename='progression.css') }}">
-<dialog id="progression-panel" class="progression-panel" aria-labelledby="progression-title" data-base="{{ url_for('progression.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-revealed="{{ '1' if build.id in session.get('progression_spoilers', []) else '0' }}" {% if progression_standalone %}data-standalone="1"{% endif %}>
-  <div class="row spread"><h2 id="progression-title">{{ _("Item-Finder") }}</h2><button type="button" id="progression-close">{{ _("Schließen") }}</button></div>
+<dialog id="progression-panel" class="progression-panel" aria-labelledby="progression-title" data-base="{{ url_for('progression.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-revealed="{{ '1' if build.id in session.get('progression_spoilers', []) else '0' }}" data-personal="{{ '1' if own and not build.completed_at and round_phase|default('running') == 'running' else '0' }}" {% if progression_standalone %}data-standalone="1"{% endif %}>
+  <div class="progression-header">
+    <h2 id="progression-title">{{ _("Item-Finder") }}</h2>
+    <div class="progression-header-actions">
+      <button type="button" id="progression-hide" aria-label="{{ _('Spoiler wieder sperren') }}" title="{{ _('Spoiler wieder sperren') }}" hidden>{{ icon('lock') }}</button>
+      <button type="button" id="progression-close" aria-label="{{ _('Schließen') }}" title="{{ _('Schließen') }}">{{ icon('close') }}</button>
+    </div>
+  </div>
   <p id="progression-error" class="err" role="alert" hidden></p>
   <div id="progression-consent"><p class="small muted">{{ _("Fundorte enthalten Spoiler für den gesamten Seed.") }}</p><button class="primary" id="progression-reveal" type="button">{{ _("Fundort-Spoiler bewusst freigeben") }}</button></div>
   <div id="progression-content" hidden>
-    <nav class="row" aria-label="{{ _("Progression-Bereiche") }}"><button type="button" data-progression-tab="finder">{{ _("Item-Finder") }}</button><button type="button" data-progression-tab="next">{{ _("Was bringt mich weiter?") }}</button><button type="button" data-progression-tab="goal">{{ _("Spielziel") }}</button><button type="button" id="progression-hide" class="small">{{ _("Spoiler wieder sperren") }}</button></nav>
+    <nav aria-label="{{ _("Progression-Bereiche") }}">
+      <button type="button" data-progression-tab="finder">{{ _("Item-Finder") }}</button>
+      <button type="button" data-progression-tab="next">{{ _("Progression-Hilfe") }}</button>
+      <button type="button" data-progression-tab="goal">{{ _("Spielziel") }}</button>
+    </nav>
     <section data-progression-section="finder">
-      <form id="progression-search" class="row">
-        <label>{{ _("Im gesamten Seed suchen") }}<input name="q" type="search" maxlength="100" placeholder="{{ _('Item, Spieler, Spiel oder Fundort') }}"></label>
-        <label>{{ _("Empfänger") }}<select name="owner" aria-label="{{ _('Empfänger') }}"><option value="all">{{ _("Alle Spieler") }}</option><option value="mine">{{ _("Meine Items") }}</option></select></label>
-        <label>{{ _("Itemklasse") }}<select name="category" aria-label="{{ _('Itemklasse') }}">{% for value,label in [('all',_('Alle Items')),('progression',_('Progression')),('useful',_('Useful')),('filler',_('Filler')),('trap',_('Trap'))] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
-        <label>{{ _("Fundort-Check") }}<select name="status" aria-label="{{ _('Fundort-Check') }}"><option value="all">{{ _("Alle Zustände") }}</option><option value="checked">{{ _("Bereits eingesammelt") }}</option><option value="unchecked">{{ _("Noch nicht eingesammelt") }}</option><option value="unknown">{{ _("Unbekannter Status") }}</option></select></label>
-        <button class="primary">{{ _("Suchen") }}</button>
+      <form id="progression-search" role="search">
+        <label class="progression-query">{{ icon('search') }}<span class="visually-hidden">{{ _("Im gesamten Seed suchen") }}</span><input name="q" type="search" maxlength="100" autocomplete="off" placeholder="{{ _('Item, Spieler, Spiel oder Fundort') }}"></label>
+        <div class="progression-quick" role="group" aria-label="{{ _('Schnellfilter') }}">
+          <button type="button" data-finder-filter="recipient" data-value="" aria-pressed="false">{{ _("Alle Spieler") }}</button>
+          {% if own %}<button type="button" data-finder-filter="recipient" data-value="mine" aria-pressed="false">{{ _("Meine Items") }}</button>{% endif %}
+          <button type="button" data-finder-filter="status" data-value="unchecked" aria-pressed="false">{{ _("Offene Items") }}</button>
+          <button type="button" data-finder-filter="category" data-value="progression" aria-pressed="false">{{ _("Progression") }}</button>
+        </div>
+        <details class="progression-filter-details">
+          <summary>{{ _("Weitere Filter") }}</summary>
+          <div class="progression-filters">
+            <label>{{ _("Empfänger") }}<select name="recipient" aria-label="{{ _('Empfänger') }}">
+              <option value="">{{ _("Alle Spieler") }}</option>
+              {% if own %}<option value="mine">{{ _("Meine Items") }}</option>{% endif %}
+              {% for slot in slots %}<option value="slot:{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}
+            </select></label>
+            <label>{{ _("Finder") }}<select name="finder_player" aria-label="{{ _('Finder') }}"><option value="">{{ _("Alle Spieler") }}</option>{% for slot in slots %}<option value="{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}</select></label>
+            <label>{{ _("Itemklasse") }}<select name="category" aria-label="{{ _('Itemklasse') }}">{% for value,label in [('all',_('Alle Items')),('progression',_('Progression')),('useful',_('Useful')),('filler',_('Filler')),('trap',_('Trap'))] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+            <label>{{ _("Fundstatus") }}<select name="status" aria-label="{{ _('Fundstatus') }}"><option value="all">{{ _("Alle Zustände") }}</option><option value="checked">{{ _("Bereits eingesammelt") }}</option><option value="unchecked">{{ _("Noch nicht eingesammelt") }}</option><option value="unknown">{{ _("Unbekannter Status") }}</option></select></label>
+            <label>{{ _("Empfangsstatus") }}<select name="receipt" aria-label="{{ _('Empfangsstatus') }}"><option value="all">{{ _("Alle Zustände") }}</option><option value="received">{{ _("Empfang bestätigt") }}</option><option value="not_received">{{ _("Noch nicht erhalten") }}</option><option value="unknown">{{ _("Empfang unbekannt") }}</option></select></label>
+          </div>
+        </details>
       </form>
-      <p id="progression-count" class="small muted" role="status"></p><div id="progression-results" class="progression-results"></div>
-      <div class="row"><button type="button" id="progression-previous">{{ _("Zurück") }}</button><span id="progression-page" class="small"></span><button type="button" id="progression-next">{{ _("Weiter") }}</button></div>
+      <p id="progression-count" class="small muted" role="status"></p>
+      <div id="progression-results" role="region" aria-label="{{ _('Passende Items') }}" tabindex="0" hidden>
+        <table class="progression-table" role="table">
+          <thead role="rowgroup"><tr role="row">{% for label in ['Item', 'Itemklasse', 'Finder', 'Empfänger', 'Fundort', 'Status'] %}<th scope="col" role="columnheader">{{ _(label) }}</th>{% endfor %}</tr></thead>
+          <tbody id="progression-rows" role="rowgroup"></tbody>
+        </table>
+      </div>
+      <div id="progression-pagination" class="row" hidden><button type="button" id="progression-previous">{{ _("Zurück") }}</button><span id="progression-page" class="small"></span><button type="button" id="progression-next">{{ _("Weiter") }}</button></div>
     </section>
     <section data-progression-section="next" hidden>
       {% if own %}
@@ -29,7 +62,7 @@
           {% endif %}
           <p id="progression-observed" class="small muted"></p>
         </div>
-        <button class="primary" id="progression-refresh">{{ _("Möglichkeiten berechnen") }}</button>
+        <button type="submit" class="small" id="progression-refresh" aria-label="{{ _('Aktualisieren') }}" title="{{ _('Aktualisieren') }}">{{ icon('refresh') }}</button>
       </form>
       {% else %}<p>{{ _("Für eine persönliche Analyse brauchst du einen eigenen Spielslot.") }}</p>{% endif %}
       <p id="progression-analysis-state" class="small" role="status" hidden></p>
@@ -39,18 +72,11 @@
       </section>
       <details id="progression-reachable-details" hidden><summary id="progression-reachable-count"></summary><ul id="progression-reachable"></ul></details>
       <div id="progression-helpful"></div>
-      <details id="progression-analysis-details" {% if not own %}hidden{% endif %}>
-        <summary>{{ _("Analyse-Details") }}</summary>
-        <p id="progression-support" class="small muted"></p>
-        <p id="progression-coverage" class="small muted progression-coverage"></p>
-        <p id="progression-analysis-reason" class="small muted" hidden></p>
-        {% if own %}<label>{{ _("Optional: bestimmter Check oder Bereich") }}<select id="progression-target" form="progression-analyze" disabled><option value="">{{ _("Allgemeine Hilfe") }}</option></select></label>{% endif %}
-        <details id="progression-sphere-details" hidden><summary>{{ _("Theoretische Seed-Reihenfolge") }}</summary><p class="small muted">{{ _("Diese Reihenfolge wurde bei der Generierung berechnet. Sie beschreibt nicht deinen aktuellen Spielstand.") }}</p><div id="progression-spheres"></div></details>
-        <details class="progression-zero" hidden><summary id="progression-zero-count"></summary><p class="small muted">{{ _("Diese Items können später oder zusammen mit anderen Items wichtig sein.") }}</p><div id="progression-zero-items"></div></details>
-        <details><summary>{{ _("Berechnungsmethode") }}</summary>
-          <p class="small muted">{{ _("Die Hilfe wertet die Spielregeln mit deinem gemeldeten Inventar aus. Sie liest keine lokalen Spielstände oder Story-Ereignisse. Erreichbar bedeutet in der APWorld-Logik möglich.") }}</p>
-          <p class="small muted">{{ _("Items, die das gewählte Ziel erreichbar machen, stehen zuerst. Danach zählen zusätzliche Checks, neue Bereiche und der Itemname.") }}</p>
-        </details>
+      <details id="progression-sphere-details" hidden>
+        <summary>{{ _("Theoretische Seed-Reihenfolge") }}</summary>
+        <p class="small muted">{{ _("Bei der Generierung berechnet. Dein aktueller Spielstand kann abweichen.") }}</p>
+        <p id="progression-sphere-partial" class="small warn" hidden>{{ _("Die Seed-Reihenfolge ist unvollständig.") }}</p>
+        <div id="progression-spheres"></div>
       </details>
     </section>
     <section data-progression-section="goal" hidden><p id="progression-goal-name"></p>{% if own %}<form id="progression-goal-analyze" class="row"><label>{{ _("Dein Slot") }}<select name="slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select></label><button class="primary">{{ _("Spielziel ausdrücklich prüfen") }}</button></form>{% endif %}<p id="progression-goal-status">{{ _('Zielstatus unbekannt') }}</p><div id="progression-goals"></div><p id="progression-goal-observed" class="small muted"></p><p class="small muted">{{ _("Erreicht bedeutet vom Server bestätigt. Die theoretische Erreichbarkeit wird nur auf Wunsch anhand der APWorld-Regeln geprüft und bestätigt keinen Spielabschluss.") }}</p></section>

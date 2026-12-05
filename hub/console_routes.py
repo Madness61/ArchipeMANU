@@ -99,6 +99,7 @@ def page(sid, build_id):
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,), one=True)
     html = render_template("console_popout.html" if popout else "console.html",
                            room=room, build=build, own=own, endpoint=endpoint, console_popout=popout,
+                           slots=db.loads(build['snapshot']).get('slots', []),
                            commands=ap_console.COMMANDS, archived=bool(build["completed_at"]))
     if not popout:
         return html

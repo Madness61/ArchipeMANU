@@ -1,17 +1,27 @@
-/* Optional spoiler-gated help. Opening a panel never starts a logic worker. */
+/* Spoiler-gated item search and personal progression help. */
 (() => {
   const root=document.getElementById('progression-panel');
   if(!root)return;
   const t=window.HUB_I18N.t, $=id=>document.getElementById(id);
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-  const labels={
-    checked:t('Bereits eingesammelt'),unchecked:t('Noch nicht eingesammelt'),unknown:t('Unbekannter Status'),
-    received:t('Empfang bestätigt'),not_received:t('Zu diesem Stand noch nicht empfangen'),unknownReceipt:t('Empfang unbekannt'),
+  const classes={
     progression:t('Progression'),useful:t('Useful'),filler:t('Filler'),trap:t('Trap')
   };
-  const inlineStatus={
-    checked:t('Gefunden'),unchecked:t('Offen'),unknown:t('Fundstatus unbekannt')
+  const checkLabels={
+    checked:t('Bereits eingesammelt'), unchecked:t('Noch nicht eingesammelt'), unknown:t('Fundstatus unbekannt')
   };
+  const checkBrief={checked:t('Gefunden'), unchecked:t('Offen'), unknown:checkLabels.unknown};
+  const receiptLabels={
+    received:t('Empfang bestätigt'), not_received:t('Zu diesem Stand noch nicht empfangen'), unknown:t('Empfang unbekannt')
+  };
+  const itemStates={
+    found:t('Gefunden · Empfang unbestätigt'), unchecked:t('Offen'), unreceived:t('Noch nicht erhalten'),
+    received:t('Erhalten'), unknown:t('Status unbekannt')
+  };
+  const foundPending = copy => copy.check_status==='checked' && copy.receipt_status!=='received';
+  const itemState = row => row.receipt_status === 'received' ? 'received'
+    : foundPending(row) ? 'found' : row.check_status === 'unchecked' ? 'unchecked'
+    : row.receipt_status === 'not_received' ? 'unreceived' : 'unknown';
   const reasons={
     busy:t('Archipelago wird gerade verwendet. Bitte die Analyse später erneut starten.'),
     historical_seed:t('Für diesen älteren Seed fehlen die Rekonstruktionsdaten. Die Itemsuche bleibt verfügbar.'),
@@ -28,92 +38,146 @@
     timeout:t('Die Berechnung hat ihr Zeitlimit erreicht. Konsole und Itemsuche bleiben verfügbar.'),
     worker_failed:t('Diese Spielwelt konnte nicht zuverlässig ausgewertet werden. Konsole und Itemsuche bleiben verfügbar.')
   };
-  let revealed=root.dataset.revealed==='1',view='finder',page=1,pages=1,sequence=0,analysisBusy=false,timer=null;
+  let revealed=root.dataset.revealed==='1', view='finder', openRequest=0;
+  const scrollPositions = new Map();
+  const finderForm = $('progression-search');
+  const nextForm = $('progression-analyze');
+  const goalForm = $('progression-goal-analyze');
+  const inlineForm=$('live-item-search');
   const fail=text=>{$('progression-error').textContent=text;$('progression-error').hidden=!text;};
-  async function api(path,body){
-    const response=await fetch(root.dataset.base+path,{cache:'no-store',...(body?{method:'POST',headers:{'X-CSRF-Token':root.dataset.csrf},body:new URLSearchParams(body)}:{})});
+  async function api(path,body,signal){
+    const response=await fetch(root.dataset.base+path,{cache:'no-store',signal,...(body?{method:'POST',headers:{'X-CSRF-Token':root.dataset.csrf},body:new URLSearchParams(body)}:{})});
     const data=await response.json();
     if(response.status===401)window.HUB_AUTH_REQUIRED?.(data.login_url);
     if(!response.ok){const error=Error(data.error||t('Die Anfrage konnte nicht abgeschlossen werden.'));error.status=response.status;throw error;}
     return data;
   }
-  function selectTab(value){
+  function showTab(value){
     view=value;
-    setTitle(value);
-    root.querySelectorAll('[data-progression-section]').forEach(n=>n.hidden=n.dataset.progressionSection!==view);
-    root.querySelectorAll('[data-progression-tab]').forEach(n=>{if(n.dataset.progressionTab===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
-    if(revealed){if(view==='finder')find();else analysis(false);}
-  }
-  function setTitle(value){
     root.dataset.view=value;
     $('progression-title').textContent={finder:t('Item-Finder'),next:t('Was bringt mich weiter?'),goal:t('Spielziel')}[value];
+    root.querySelectorAll('[data-progression-section]').forEach(n=>n.hidden=n.dataset.progressionSection!==view);
+    root.querySelectorAll('[data-progression-tab]').forEach(n=>{if(n.dataset.progressionTab===view)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
+  }
+  function selectTab(value){
+    if (value !== view) scrollPositions.set(view, root.scrollTop);
+    stopFinder();
+    stopAnalysis();
+    fail('');
+    showTab(value);
+    if (revealed && root.open) {
+      if (view === 'finder') find();
+      else activateAnalysis();
+      root.scrollTop = scrollPositions.get(view) || 0;
+    }
   }
   function consent(value){
     const changed=revealed!==value;
     revealed=value;$('progression-consent').hidden=value;$('progression-content').hidden=!value;
+    $('progression-hide').hidden = !value;
     if($('live-item-consent'))$('live-item-consent').hidden=value||!$('live-item-query').value.trim()||root.open;
     if(!value&&$('live-item-output')){$('live-item-output').hidden=true;$('live-item-results').replaceChildren();}
     if(!value){
-      clearTimeout(timer);
-      for (const id of ['progression-results','progression-goals','progression-pending-items','progression-helpful','progression-reachable',
-        'progression-reachable-count','progression-spheres','progression-zero-items','progression-coverage',
-        'progression-analysis-reason','progression-observed']) $(id)?.replaceChildren();
-      $('progression-reachable-details').hidden=true;
-      $('progression-pending').hidden=true;
-      resetTargets();
-      lastAnalysis=null;
+      stopFinder();
+      resetFinderResults();
+      stopAnalysis();
+      clearAnalysis();
+      clearGoal();
+      scrollPositions.clear();
     }
     if(changed)document.dispatchEvent(new Event('hub:progression-consent'));
   }
   async function open(value){
     if($('live-item-consent'))$('live-item-consent').hidden=true;
     fail('');
-    setTitle(value);
+    const current = ++openRequest;
+    showTab(value);
+    $('progression-content').hidden = true;
+    $('progression-consent').hidden = true;
+    $('progression-hide').hidden = true;
     if(!root.open)root.showModal();
-    try{const state=await api('/state');analysisSupport=state.support;consent(state.revealed);selectTab(value);}
-    catch(error){fail(error.message);}
+    try {
+      const state=await api('/state?consent_only=1');
+      if (current !== openRequest || !root.open) return;
+      consent(state.revealed);
+      selectTab(value);
+      if (!state.revealed) $('progression-reveal').focus();
+      else if (value === 'finder') finderForm.elements.q.focus({preventScroll:true});
+    } catch(error) {
+      if (current === openRequest && root.open) {
+        consent(false);
+        fail(error.message);
+      }
+    }
   }
   document.querySelectorAll('[data-progression-open]').forEach(button=>button.addEventListener('click',()=>{
     if(button.hasAttribute('data-round-analysis')){
-      for(const id of ['progression-analyze','progression-goal-analyze']){
-        const select=$(id)?.elements.slot;
+      for(const form of [nextForm, goalForm]){
+        const select=form?.elements.slot;
         const selected=$('round-player-detail').dataset.slot;
-        if(select?.options && [...select.options].some(option=>option.value===selected) && select.value!==selected){
-          select.value=selected;
-          if (id==='progression-analyze') {
-            resetTargets();
-            renderAnalysis({state:'loading'},'items');
-          }
-        }
+        if(select?.options && [...select.options].some(option=>option.value===selected)) select.value=selected;
       }
     }
-    if (button.dataset.progressionOpen === 'next') $('progression-reachable-details').open = button.hasAttribute('data-progression-reachable');
+    if (button.dataset.progressionOpen === 'finder') {
+      prefillFinder(button.dataset.itemSearch || $('live-item-query')?.value);
+    }
     open(button.dataset.progressionOpen);
   }));
   root.querySelectorAll('[data-progression-tab]').forEach(button=>button.addEventListener('click',()=>selectTab(button.dataset.progressionTab)));
   $('progression-close').addEventListener('click',()=>root.close());
   root.addEventListener('close',()=>{
-    clearTimeout(timer);sequence++;consent(revealed);
-    document.dispatchEvent(new Event('hub:progression-closed'));
+    if (root.open) return;
+    openRequest++;
+    stopFinder();
+    stopAnalysis();
+    consent(revealed);
   });
-  $('progression-reveal').addEventListener('click',async()=>{try{const state=await api('/consent',{reveal:'1'});consent(state.revealed);selectTab(view);}catch(error){fail(error.message);}});
-  $('progression-hide').addEventListener('click',async()=>{try{await api('/consent',{reveal:'0'});sequence++;consent(false);}catch(error){fail(error.message);}});
+  for (const [id, reveal] of [['progression-reveal', '1'], ['progression-hide', '0']]) {
+    const button = $(id);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      if (reveal === '0') stopAnalysis();
+      try {
+        const state = await api('/consent', {reveal});
+        consent(state.revealed);
+        if (root.open) {
+          selectTab(view);
+          const focus = state.revealed ? view === 'finder' ? finderForm.elements.q
+            : root.querySelector('[data-progression-tab][aria-current]') : $('progression-reveal');
+          focus.focus({preventScroll:true});
+        }
+      } catch(error) {
+        if (root.open && revealed) selectTab(view);
+        fail(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
   function observation(at){return at?new Date(at*1000).toLocaleString(window.HUB_I18N.locale):t('Unbekannter Status');}
-  function placement(row){
-    const card=node('article',null,'progression-item');
-    card.append(node('h4',row.item),node('span',labels[row.category]||row.category,'chip'));
-    const recipient=node('p',t('Empfänger')+': '+row.recipient_player.name+' · '+row.recipient_player.game);
-    recipient.dataset.playerName=row.recipient_player.name;recipient.style.setProperty('--player',window.HUB_UI.playerColor(row.recipient_player.name));
-    card.append(recipient,node('p',t('Finder / Welt')+': '+row.finder_player.name+' · '+row.finder_player.game),
-      node('p',t('Fundort')+': '+row.location),node('p',t('Fundort-Check')+': '+labels[row.check_status]),
-      node('p',t('Itemempfang')+': '+labels[row.receipt_status]));
-    if(row.check_at)card.append(node('p',t('Check-Stand')+': '+observation(row.check_at),'small muted'));
-    if(row.receipt_at)card.append(node('p',t('Empfangsstand')+': '+observation(row.receipt_at),'small muted'));
-    return card;
+  function playerLabel(name, text=name){
+    const label = node('span', text, 'progression-player');
+    label.dataset.playerName = name;
+    label.style.setProperty('--player', window.HUB_UI.playerColor(name));
+    return label;
+  }
+  function statusLabel(state){
+    const label = node('span', null, 'progression-item-status ' + state);
+    const symbol = node('span', {received:'✓', found:'◐', unchecked:'○', unreceived:'○', unknown:'?'}[state]);
+    symbol.setAttribute('aria-hidden', 'true');
+    label.append(symbol, itemStates[state]);
+    return label;
+  }
+  function copyDetails(row){
+    return [
+      [t('Fundstatus'), checkLabels[row.check_status]],
+      [t('Empfangsstatus'), receiptLabels[row.receipt_status]],
+      [t('Check-Stand'), observation(row.check_at)],
+      [t('Empfangsstand'), observation(row.receipt_at)]
+    ];
   }
   // Compact live search reuses the same evidence, consent and endpoint as the
   // detailed finder. No progression worker is created by searching.
-  const inlineForm=$('live-item-search');
   let inlinePage=1,inlineSequence=0,inlineTimer=null,inlineEvidence='',inlineBusy=false;
   const inlineFail=text=>{if($('live-item-error')){$('live-item-error').textContent=text;$('live-item-error').hidden=!text;}};
   async function inlineFind(){
@@ -130,12 +194,11 @@
       $('live-item-results').replaceChildren(...data.rows.map(row=>{
         const card=node('article',null,'live-item-result');
         const heading=node('div',null,'row spread');
-        heading.append(node('h4',row.item),node('span',inlineStatus[row.check_status],
-          'chip '+(row.check_status==='checked'?'ok':'')));
+        heading.append(node('h4',row.item),node('span',checkBrief[row.check_status], 'chip ' + (row.check_status === 'checked' ? 'ok' : '')));
         card.append(heading,
           node('p',t('Empfänger')+': '+row.recipient_player.name,'small'),
           node('p',row.location+' · '+row.finder_player.name+' ('+row.finder_player.game+')','small'));
-        if(row.receipt_status==='received')card.append(node('p',labels.received,'small muted'));
+        if (row.receipt_status === 'received') card.append(node('p', receiptLabels.received, 'small muted'));
         return card;
       }));
       $('live-item-output').hidden=false;
@@ -173,42 +236,27 @@
     const panel = $('round-player-items');
     const sheet = $('round-player-detail');
     const tools = $('round-item-tools');
-    const views = [...tools.querySelectorAll('[data-round-item-view]')];
+    const views = [...panel.querySelectorAll('[data-round-item-view]')];
+    const unknown = panel.querySelector('[data-round-item-view="unknown"]');
+    const worlds = [...tools.querySelectorAll('[data-round-item-world]')];
     const results = $('round-item-list');
     const message = $('round-item-result-status');
     const spoiler = $('round-item-spoilers');
     const pagination = $('round-item-pagination');
     const previous = $('round-item-previous');
     const next = $('round-item-next');
-    const suggestion = $('round-analysis-suggestion');
-    const context = $('round-analysis-context');
-    const analysisButton = $('round-analysis-open');
     const {locale} = window.HUB_I18N;
     const number = new Intl.NumberFormat(locale);
     const list = new Intl.ListFormat(locale);
-    const date = new Intl.DateTimeFormat(locale, {dateStyle: 'short', timeStyle: 'short'});
     const pageSize = 10;
     const players = new Map([...document.querySelectorAll('[data-round-player]')].map(choice => [choice.dataset.roundPlayer, choice.id]));
-    const states = {
-      found: t('Gefunden · Empfang offen'), unchecked: t('Noch nicht gefunden'),
-      unreceived: t('Noch nicht erhalten'), received: t('Erhalten'),
-      unknown: t('Fund und Empfang unbekannt')
-    };
-    const receiptLabels = {
-      received: t('Empfang bestätigt'), not_received: t('Zu diesem Stand noch nicht empfangen'),
-      unknown: t('Empfang unbekannt')
-    };
     const empty = {
       open: t('Keine offenen Progression-Items bestätigt.'),
       received: t('Noch kein Empfang eines Progression-Items bestätigt.'),
-      unknown: t('Für alle Progression-Items liegt ein bestätigter Fund- oder Empfangsstand vor.'),
-      help: t('Keine offenen Progression-Items für andere Spieler in dieser Welt.'),
-      others: t('Keine offenen Progression-Items in anderen Welten bestätigt.')
+      unknown: t('Keine Progression-Items mit unbekanntem Status.')
     };
-    let focus = 'open', playerPage = 1, chooseInitialView = true, version = '', itemKey = '', queryTimer;
-    let itemRequest = 0, overviewRequest = 0, overviewTimer, expires = Infinity, moveToResults = false;
-    let overviewState;
-    let pendingQuestion = null;
+    let focus = 'open', world = 'all', playerPage = 1, chooseInitialView = true, version = '', itemKey = '', queryTimer;
+    let itemRequest = 0, moveToResults = false;
     const visible = () => !panel.closest('[data-round-panel]').hidden && !document.hidden;
 
     function formatFinders(finders) {
@@ -223,13 +271,13 @@
       const heading = node('div', null, 'round-item-main');
       heading.append(node('strong', group.name + (group.total > 1 ? ' × ' + number.format(group.total) : '')));
       const counts = node('div', null, 'row round-item-counts');
-      for (const [state, label] of Object.entries(states)) {
+      for (const [state, label] of Object.entries(itemStates)) {
         const count = group.states[state];
         if (count) counts.append(node('span', group.total > 1 ? number.format(count) + ' · ' + label : label, state));
       }
       heading.append(counts);
       row.append(heading);
-      if (focus === 'help') {
+      if (world === 'outgoing') {
         const label = t('Für {v0}', {v0: group.recipient});
         const recipient = node('p', null, 'muted round-item-source');
         if (players.has(group.recipient)) {
@@ -241,10 +289,8 @@
         }
         row.append(recipient);
       }
-      if (group.effect) row.append(node('p', t('Ein Exemplar könnte +{v0} Checks und +{v1} Bereiche öffnen.',
-        {v0: number.format(group.effect.checks), v1: number.format(group.effect.regions)}), 'muted round-item-source'));
       if (group.copies?.length) {
-        if (focus !== 'help') {
+        if (world !== 'outgoing') {
           const finders = [...new Set(group.copies.map(copy => copy.finder))];
           row.append(node('p', t('In der Welt von {v0}', {v0: formatFinders(finders)}), 'muted round-item-source'));
         }
@@ -256,15 +302,16 @@
           const copies = node('ul');
           for (const copy of group.copies) {
             const item = node('li');
-            const status = [inlineStatus[copy.check_status], receiptLabels[copy.status]];
+            const status = [checkLabels[copy.check_status], receiptLabels[copy.status]];
             const detail = node('small');
-            if (focus !== 'help' && players.has(copy.finder)) {
+            if (world !== 'outgoing' && players.has(copy.finder)) {
               const link = node('a', copy.finder);
               link.href = '#' + players.get(copy.finder);
               detail.append(link, ' · ');
             }
             detail.append(status.join(' · '));
-            if (copy.at) detail.title = t('Datenstand {v0}', {v0: date.format(copy.at * 1000)});
+            detail.title = copyDetails({...copy, receipt_status:copy.status}).slice(2)
+              .map(([label, value]) => label + ' · ' + value).join('\n');
             item.append(node('strong', copy.location), detail);
             copies.append(item);
           }
@@ -283,29 +330,23 @@
       views.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.roundItemView === value)));
     }
 
+    function setWorld(value) {
+      world = value;
+      playerPage = 1;
+      worlds.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.roundItemWorld === value)));
+    }
+
     function clearItems() {
       moveToResults = false;
       results.replaceChildren();
+      unknown.hidden = true;
       pagination.hidden = true;
       message.textContent = t('Progression-Items werden geladen …');
     }
-    document.querySelectorAll('[data-round-item-question]').forEach(button => button.addEventListener('click', () => {
-      pendingQuestion = button.dataset.roundItemQuestion;
-      if (!revealed) {
-        message.textContent = t('Bitte die Fundort-Spoiler zuerst bewusst freigeben.');
-        spoiler.focus();
-        return;
-      }
-      chooseInitialView = false;
-      setFocus(pendingQuestion); pendingQuestion = null;
-      moveToResults = true;
-      loadPlayerItems();
-    }));
-
     async function loadPlayerItems() {
       if (!visible() || !sheet.dataset.slot) return;
       const query = playerForm.elements.q.value.trim();
-      const params = new URLSearchParams({recipient: sheet.dataset.slot, focus, q: query, page: playerPage, limit: pageSize});
+      const params = new URLSearchParams({recipient: sheet.dataset.slot, focus, world, q: query, page: playerPage, limit: pageSize});
       const key = JSON.stringify([params.toString(), revealed, version]);
       if (key === itemKey) return;
       itemKey = key;
@@ -319,7 +360,7 @@
         }
         if (chooseInitialView) {
           chooseInitialView = false;
-          const initial = ['open', 'unknown', 'received', 'help'].find(value => data.counts[value] > 0);
+          const initial = ['open', 'unknown', 'received'].find(value => data.counts[value] > 0);
           if (initial && initial !== focus) {
             setFocus(initial);
             loadPlayerItems();
@@ -331,21 +372,17 @@
         results.replaceChildren(...data.rows.map(group => itemRow(group, expanded.has(JSON.stringify([group.recipient, group.name])))));
         if (focused) [...results.children].find(row => row.dataset.item === focused)?.querySelector('summary')?.focus({preventScroll:true});
         for (const button of views) {
-          const view = button.dataset.roundItemView;
-          const count = view === 'useful' ? data.helpful : view === 'others' ? null : data.counts[view];
-          button.firstElementChild.textContent = count == null || (view === 'useful' && focus !== view) ? '' : number.format(count);
-          if (view === 'help') button.hidden = !revealed || (!count && focus !== view);
-          if (view === 'others') button.hidden = !revealed || !sheet.dataset.own;
-          if (view === 'useful') button.hidden = !revealed || !sheet.dataset.own;
+          const count = data.counts[button.dataset.roundItemView];
+          button.firstElementChild.textContent = count ? number.format(count) : '';
+          if (button === unknown) button.hidden = !count && focus !== 'unknown';
         }
         playerPage = data.page;
         const hasItems = Object.values(data.counts).some(Boolean);
-        message.textContent = !data.available ? reasons.placements_missing : !hasItems ? t('Keine Progression-Items für diesen Slot gespeichert.')
-          : data.total ? '' : query ? t('Keine passenden Progression-Items.')
-          : focus !== 'useful' ? empty[focus]
-          : data.analysis_state === 'ready' ? t('Die geprüften Einzelitems ermöglichen aktuell keine zusätzlichen Checks oder Regionen.')
-          : t('Noch keine aktuelle Analyse vorhanden. Über „Was bringt mich weiter?“ lässt sie sich für deinen Slot berechnen.');
-        tools.hidden = !data.available || !hasItems;
+        message.textContent = !data.available ? reasons.placements_missing : data.total ? ''
+          : query || world !== 'all' ? t('Keine passenden Progression-Items.')
+          : !hasItems ? t('Keine Progression-Items für diesen Slot gespeichert.') : empty[focus];
+        tools.hidden = !data.available || (!revealed && !hasItems && !query);
+        $('round-item-worlds').hidden = !revealed;
         playerForm.hidden = !query && data.total <= pageSize;
         spoiler.hidden = !data.available;
         spoiler.textContent = revealed ? t('Fundorte ausblenden') : t('Fundorte zeigen (Spoiler)');
@@ -369,68 +406,6 @@
       }
     }
 
-    function renderOverview(data) {
-      if (!suggestion) return;
-      expires = Infinity;
-      analysisButton.textContent = t('Was bringt mich weiter?');
-      context.textContent = '';
-      if (data.state === 'ready') {
-        const item = data.next_item;
-        if (data.next_check) {
-          suggestion.textContent = t('Prüfe {v0}.', {v0: data.next_check});
-        } else if (item) {
-          suggestion.textContent = t('{v0} könnte dir weiterhelfen.', {v0: item.name});
-        } else {
-          suggestion.textContent = t('Die Analyse hat keinen unmittelbar hilfreichen Einzelitem-Effekt gefunden.');
-        }
-        const notes = [];
-        if (data.next_check) notes.push(data.reachable_count === 1 ? t('Laut Spiellogik erreichbar')
-          : t('{v0} offene Checks laut Spiellogik', {v0: number.format(data.reachable_count)}));
-        if (item) {
-          notes.push(t('Ein Exemplar könnte +{v0} Checks und +{v1} Bereiche öffnen.', {v0: number.format(item.checks), v1: number.format(item.regions)}));
-          if (item.finders.length) notes.push(t('In der Welt von {v0}', {v0: formatFinders(item.finders)}));
-        }
-        if (!data.singles_complete && !data.next_check) notes.push(t('Teilweise analysiert'));
-        if (data.observed_at) {
-          notes.push(t('Inventarstand {v0}', {v0: date.format(data.observed_at * 1000)}));
-          expires = data.observed_at * 1000 + 300000;
-        }
-        context.textContent = notes.join(' · ');
-        analysisButton.textContent = t('Was bringt mich weiter?');
-      } else if (data.state === 'loading') {
-        suggestion.textContent = t('Die Spielregeln werden im Hintergrund geprüft …');
-      } else if (data.state === 'unsupported') {
-        suggestion.textContent = data.reason === 'inventory_missing'
-          ? t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
-          : t('Für diesen Stand ist keine Logikhilfe verfügbar.');
-      } else if (data.state === 'idle') {
-        suggestion.textContent = t('Prüfe, welche Checks oder Items dich weiterbringen könnten.');
-      } else {
-        suggestion.textContent = t('Logikhilfe für dein gemeldetes Inventar.');
-      }
-    }
-
-    async function loadOverview(reset = false) {
-      clearTimeout(overviewTimer);
-      const request = ++overviewRequest;
-      if (reset) renderOverview({state: 'hidden'});
-      if (!suggestion || !visible() || !sheet.dataset.own || !revealed || root.open) return;
-      const params = new URLSearchParams({slot: sheet.dataset.slot, overview: '1'});
-      try {
-        const data = await api('/analysis?' + params);
-        if (request !== overviewRequest || !revealed) return;
-        renderOverview(data);
-        if (focus === 'useful' && data.state !== overviewState) {
-          itemKey = '';
-          loadPlayerItems();
-        }
-        overviewState = data.state;
-        if (data.state === 'loading') overviewTimer = setTimeout(loadOverview, 1500);
-      } catch (error) {
-        if (request === overviewRequest) renderOverview({state: 'unsupported'});
-      }
-    }
-
     function search() {
       clearTimeout(queryTimer);
       playerPage = 1;
@@ -450,6 +425,12 @@
       clearItems();
       loadPlayerItems();
     });
+    for (const button of worlds) button.addEventListener('click', () => {
+      chooseInitialView = false;
+      setWorld(world === button.dataset.roundItemWorld ? 'all' : button.dataset.roundItemWorld);
+      clearItems();
+      loadPlayerItems();
+    });
     spoiler.addEventListener('click', async () => {
       spoiler.disabled = true;
       try {
@@ -466,86 +447,203 @@
     previous.addEventListener('click', () => turnPage(-1));
     next.addEventListener('click', () => turnPage(1));
     document.addEventListener('hub:round-player', () => {
-      pendingQuestion = null;
       clearTimeout(queryTimer);
       playerForm.reset();
       chooseInitialView = true;
       setFocus('open');
+      setWorld('all');
       itemKey = '';
       itemRequest++;
       clearItems();
       tools.hidden = spoiler.hidden = true;
       loadPlayerItems();
-      loadOverview(true);
     });
-    document.addEventListener('hub:round-players-visible', () => {
-      loadPlayerItems();
-      loadOverview(true);
-    });
+    document.addEventListener('hub:round-players-visible', loadPlayerItems);
     document.addEventListener('hub:progression-consent', () => {
       if (!revealed) {
-        if (['help', 'useful', 'others'].includes(focus)) {
-          setFocus('open');
-          chooseInitialView = true;
-          clearItems();
-        } else {
-          results.querySelectorAll('details, .round-item-source').forEach(details => details.remove());
-        }
-        views.filter(button => ['help', 'useful', 'others'].includes(button.dataset.roundItemView)).forEach(button => { button.hidden = true; });
+        setWorld('all');
+        clearItems();
+        $('round-item-worlds').hidden = true;
         spoiler.textContent = t('Fundorte zeigen (Spoiler)');
-      }
-      if (revealed && pendingQuestion) {
-        chooseInitialView = false;
-        setFocus(pendingQuestion); pendingQuestion = null;
       }
       itemKey = '';
       itemRequest++;
       loadPlayerItems();
-      loadOverview(true);
-    });
-    document.addEventListener('hub:progression-closed', () => {
-      loadOverview();
-      if (focus === 'useful') {
-        itemKey = '';
-        loadPlayerItems();
-      }
     });
     document.addEventListener('hub:round-data', event => {
       const updated = JSON.stringify(event.detail);
       if (updated !== version) {
         version = updated;
         loadPlayerItems();
-        loadOverview(Date.now() >= expires);
-      } else if (Date.now() >= expires) {
-        loadOverview(true);
       }
     });
     document.addEventListener('visibilitychange', () => {
       if (!visible()) return;
       loadPlayerItems();
-      loadOverview(Date.now() >= expires);
     });
     loadPlayerItems();
-    loadOverview(true);
   }
 
-  async function find(){
-    const current=++sequence,params=new URLSearchParams(new FormData($('progression-search')));params.set('page',page);
-    try{
-      const data=await api('/items?'+params);
-      if(current!==sequence||!revealed)return;
-      pages=data.pages||1;page=data.page;
-      $('progression-results').replaceChildren(...data.rows.map(placement));
-      $('progression-count').textContent=data.available?t('Gefundene Items')+': '+data.total:reasons.placements_missing;
-      $('progression-page').textContent=page+' / '+pages;
-      $('progression-previous').disabled=page<=1;$('progression-next').disabled=page>=pages;
-    }catch(error){if(current===sequence)fail(error.message);}
+  const finderResults = $('progression-results');
+  const finderRows = $('progression-rows');
+  const quickFilters = [...finderForm.querySelectorAll('[data-finder-filter]')];
+  const finderIsActive = () => revealed && root.open && view === 'finder';
+  let finderPage = 1, finderTimer, finderRequest, finderKey, finderRowsKey;
+
+  function syncQuickFilters() {
+    for (const button of quickFilters) {
+      button.setAttribute('aria-pressed', String(finderForm.elements[button.dataset.finderFilter].value === button.dataset.value));
+    }
   }
-  $('progression-search').addEventListener('submit',event=>{event.preventDefault();page=1;find();});
-  $('progression-search').querySelectorAll('select').forEach(n=>n.addEventListener('change',()=>{page=1;find();}));
-  $('progression-previous').addEventListener('click',()=>{page--;find();});
-  $('progression-next').addEventListener('click',()=>{page++;find();});
-  const foundPending = copy => copy.check_status==='checked' && copy.receipt_status!=='received';
+
+  function stopFinder() {
+    clearTimeout(finderTimer);
+    finderRequest?.abort();
+    finderRequest = null;
+    finderResults.removeAttribute('aria-busy');
+  }
+
+  function resetFinderResults() {
+    finderKey = finderRowsKey = null;
+    finderRows.replaceChildren();
+    finderResults.hidden = $('progression-pagination').hidden = true;
+    $('progression-count').textContent = '';
+  }
+
+  function prefillFinder(query) {
+    if (!query?.trim() || finderForm.elements.q.value === query.trim().slice(0, 100)) return;
+    finderForm.reset();
+    finderForm.elements.q.value = query.trim().slice(0, 100);
+    finderPage = 1;
+    syncQuickFilters();
+  }
+
+  function finderPlacement(row, expanded) {
+    const placement = node('tr', null, 'progression-placement');
+    const details = node('tr', null, 'progression-placement-details');
+    const detailCell = details.insertCell();
+    placement.setAttribute('role', 'row');
+    details.setAttribute('role', 'row');
+    detailCell.setAttribute('role', 'cell');
+    detailCell.colSpan = 6;
+    details.id = 'finder-placement-' + row.id;
+    const button = node('button', null, 'progression-item-toggle');
+    button.append(node('span', row.item));
+    button.type = 'button';
+    button.dataset.placement = row.id;
+    button.setAttribute('aria-controls', details.id);
+    function toggle(open) {
+      details.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+      if (!open || detailCell.firstChild) return;
+      const values = node('dl');
+      for (const [label, value] of [
+        [t('Finder / Welt'), row.finder_player.name + ' · ' + row.finder_player.game],
+        [t('Empfänger'), row.recipient_player.name + ' · ' + row.recipient_player.game],
+        ...copyDetails(row)
+      ]) {
+        const field = node('div');
+        field.append(node('dt', label), node('dd', value));
+        values.append(field);
+      }
+      detailCell.append(values);
+    }
+    toggle(expanded);
+    button.addEventListener('click', () => toggle(details.hidden));
+    for (const [key, value] of [
+      ['item', button], ['class', node('span', classes[row.category] || row.category, 'progression-class ' + row.category)],
+      ['finder', playerLabel(row.finder_player.name)], ['recipient', playerLabel(row.recipient_player.name)],
+      ['location', row.location], ['status', statusLabel(itemState(row))]
+    ]) {
+      const cell = placement.insertCell();
+      cell.setAttribute('role', 'cell');
+      cell.dataset.field = key;
+      cell.append(value);
+    }
+    return [placement, details];
+  }
+
+  async function find(moveToResults = false) {
+    if (!finderIsActive()) return;
+    stopFinder();
+    fail('');
+    const {q, recipient, finder_player, category, status, receipt} = finderForm.elements;
+    const params = new URLSearchParams({
+      q: q.value.trim(), owner: recipient.value === 'mine' ? 'mine' : 'all', finder_player: finder_player.value,
+      recipient_player: recipient.value.startsWith('slot:') ? recipient.value.slice(5) : '',
+      category: category.value, status: status.value, receipt: receipt.value, page: finderPage
+    });
+    const key = params.toString();
+    const request = new AbortController();
+    finderRequest = request;
+    finderResults.setAttribute('aria-busy', 'true');
+    if (key !== finderKey) $('progression-count').textContent = t('Items werden gesucht …');
+    try {
+      const data = await api('/items?' + params, null, request.signal);
+      if (finderRequest !== request || !finderIsActive()) return;
+      finderPage = data.page;
+      const rowsKey = JSON.stringify(data.rows);
+      if (rowsKey !== finderRowsKey) {
+        const expanded = new Set([...finderRows.querySelectorAll('button[aria-expanded="true"]')].map(button => button.dataset.placement));
+        const focused = document.activeElement.dataset.placement;
+        const scroll = finderResults.scrollTop;
+        finderRows.replaceChildren(...data.rows.flatMap(row => finderPlacement(row, expanded.has(String(row.id)))));
+        finderResults.scrollTop = key === finderKey ? scroll : 0;
+        if (focused != null) finderRows.querySelector(`[data-placement="${focused}"]`)?.focus({preventScroll: true});
+        finderRowsKey = rowsKey;
+      }
+      params.set('page', finderPage);
+      finderKey = params.toString();
+      finderResults.hidden = !data.rows.length;
+      $('progression-count').textContent = !data.available ? reasons.placements_missing : data.total
+        ? t('{v0} passende Items', {v0:number(data.total)}) : t('Keine passenden Items.');
+      $('progression-pagination').hidden = data.pages <= 1;
+      $('progression-page').textContent = t('Seite {v0} von {v1}', {v0:number(finderPage), v1:number(data.pages)});
+      $('progression-previous').disabled = finderPage <= 1;
+      $('progression-next').disabled = finderPage >= data.pages;
+      if (moveToResults && !finderResults.hidden) finderResults.focus({preventScroll: true});
+    } catch (error) {
+      if (finderRequest !== request) return;
+      if (error.status === 401 || error.status === 403) consent(false);
+      else if (key !== finderKey) resetFinderResults();
+      fail(error.message);
+    } finally {
+      if (finderRequest === request) {
+        finderRequest = null;
+        finderResults.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  function searchFinder(delay = 0) {
+    stopFinder();
+    syncQuickFilters();
+    finderPage = 1;
+    if (delay) finderTimer = setTimeout(find, delay);
+    else find();
+  }
+
+  finderForm.addEventListener('submit', event => { event.preventDefault(); searchFinder(); });
+  finderForm.addEventListener('change', event => { if (event.target.matches('select')) searchFinder(); });
+  finderForm.elements.q.addEventListener('input', () => searchFinder(220));
+  for (const button of quickFilters) button.addEventListener('click', () => {
+    const filter = finderForm.elements[button.dataset.finderFilter];
+    filter.value = filter.value === button.dataset.value ? filter.options[0].value : button.dataset.value;
+    searchFinder();
+  });
+  $('progression-previous').addEventListener('click', () => { finderPage--; find(true); });
+  $('progression-next').addEventListener('click', () => { finderPage++; find(true); });
+
+  const entry = new URLSearchParams(location.search);
+  const entryQuery = entry.get('item_search') || entry.get('q');
+  if (entryQuery) prefillFinder(entryQuery);
+  else if (root.dataset.personal === '1') finderForm.elements.recipient.value = 'mine';
+  for (const [parameter, field, prefix] of [['recipient_player', 'recipient', 'slot:'], ['finder_player', 'finder_player', ''], ['category', 'category', '']]) {
+    const value = prefix + entry.get(parameter);
+    const select = finderForm.elements[field];
+    if (entry.has(parameter) && [...select.options].some(option => option.value === value)) select.value = value;
+  }
+  syncQuickFilters();
   const placementRank = copy => {
     if (copy.receipt_status==='received') return 4;
     if (copy.check_status==='unchecked') return 0;
@@ -553,13 +651,11 @@
     return 3;
   };
   const number = value => value.toLocaleString(window.HUB_I18N.locale);
-  function finderName(copy){
-    const name=copy.finder_player.name;
-    const finder=node('span',t('In der Welt von {v0}',{v0:name}),'progression-finder');
-    finder.style.setProperty('--player',window.HUB_UI.playerColor(name));
-    return finder;
+  function finderName(copy) {
+    const name = copy.finder_player.name;
+    return playerLabel(name, t('In der Welt von {v0}', {v0:name}));
   }
-  function recommendation(row, targets, selectedTarget, expanded, pending=false){
+  function recommendation(row, targets, expanded, pending=false){
     const item=row.items[0];
     const box=node('details',null,'progression-recommendation');
     box.dataset.item=item.name;
@@ -574,12 +670,9 @@
     title.append(node('strong',item.name));
     if(gain)title.append(node('span',gain,'progression-gain'));
     summary.append(title);
-    if(row.target_gain) summary.append(node('span',t('Macht {v0} erreichbar',{v0:selectedTarget}),'ok'));
     if(main){
       summary.append(finderName(main),node('span',main.location,'progression-location'));
-      if(foundPending(main)) summary.append(node('span',t('Gefunden · Empfang unbestätigt'),'warn'));
-      if(main.receipt_status==='received') summary.append(node('span',labels.received,'muted'));
-      else if(main.check_status==='unknown') summary.append(node('span',inlineStatus.unknown,'muted'));
+      if (main.check_status !== 'unchecked') summary.append(statusLabel(itemState(main)));
     }else{
       summary.append(node('span',t('Kein verifizierter Fundort verfügbar.'),'muted'));
     }
@@ -598,10 +691,9 @@
       copies.forEach(copy=>{
         const detail=node('li');
         if(copy!==main)detail.append(finderName(copy),node('span',copy.location,'progression-location'));
-        const receipt=copy.receipt_status==='unknown'?labels.unknownReceipt:labels[copy.receipt_status];
-        detail.append(node('span',labels[copy.check_status]+' · '+receipt,foundPending(copy)?'warn':''));
-        if(copy.check_at)detail.append(node('span',t('Check-Stand')+' · '+observation(copy.check_at),'muted'));
-        if(copy.receipt_at)detail.append(node('span',t('Empfangsstand')+' · '+observation(copy.receipt_at),'muted'));
+        const fields = copyDetails(copy);
+        detail.append(node('span', fields.slice(0, 2).map(([,value]) => value).join(' · '), foundPending(copy) ? 'warn' : ''));
+        for (const [label, value] of fields.slice(2)) detail.append(node('span', label + ' · ' + value, 'muted'));
         list.append(detail);
       });
       details.append(list);
@@ -609,155 +701,301 @@
     box.append(details);
     return box;
   }
-  function normalize(data, selectedTarget){
-    // Ignore legacy cached pair results. Only one additional copy per type is
-    // eligible, regardless of older backend or cache response shapes.
-    const seen=new Set();
-    data.singles=(data.singles||[]).filter(row=>{
-      if(row.items?.length!==1||row.items[0].count!==1||seen.has(row.items[0].name))return false;
-      seen.add(row.items[0].name);
-      row.target_gain=Boolean(selectedTarget&&row.target_reached===true&&data.target_reachable===false);
-      row.helpful=Boolean(row.target_gain||row.new_checks.length||row.new_regions.length);
-      return true;
+  let analyzedSlot, analysisRevision, resultsKey, spheresKey, shownInventory;
+
+  function clearRecommendations() {
+    resultsKey = shownInventory = null;
+    for (const id of ['progression-pending-items', 'progression-helpful', 'progression-reachable', 'progression-reachable-count']) $(id).replaceChildren();
+    $('progression-pending').hidden = $('progression-reachable-details').hidden = true;
+  }
+
+  function clearAnalysis() {
+    analyzedSlot = analysisRevision = spheresKey = null;
+    clearRecommendations();
+    $('progression-sphere-details').hidden = true;
+    $('progression-sphere-details').open = $('progression-reachable-details').open = false;
+    $('progression-spheres').replaceChildren();
+    $('progression-observed')?.replaceChildren();
+    setAnalysisMessage('');
+  }
+
+  function clearGoal() {
+    for (const id of ['progression-goal-name','progression-goals','progression-goal-observed']) $(id).replaceChildren();
+    $('progression-goal-status').textContent = t('Zielstatus unbekannt');
+  }
+
+  function renderGoal(data) {
+    $('progression-goal-name').textContent = data.goal_name ? t('Konfiguriertes Spielziel: {v0}', {v0:data.goal_name})
+      : t('Die genaue Zielbeschreibung ist für diesen Seed nicht zuverlässig verfügbar.');
+    $('progression-goal-status').textContent = data.goal_reached === true ? t('Ziel erreicht')
+      : data.goal_reached === false ? t('Ziel offen') : t('Zielstatus unbekannt');
+    $('progression-goal-observed').textContent = data.observed_at ? t('Inventarstand {v0}', {v0:observation(data.observed_at)}) : t('Inventarstand unbekannt');
+    const theoretical = data.state === 'ready' && typeof data.goal_reachable === 'boolean'
+      ? data.goal_reachable ? t('Theoretisch mit dem gemeldeten Inventar erreichbar') : t('Theoretisch mit dem gemeldeten Inventar noch nicht erreichbar')
+      : data.state === 'idle' ? t('Theoretische Erreichbarkeit noch nicht geprüft')
+      : data.state === 'loading' ? t('Die Spielregeln werden im Hintergrund geprüft …')
+      : reasons[data.reason] || t('Noch nicht zuverlässig bestimmbar');
+    const goals = $('progression-goals');
+    goals.replaceChildren();
+    if (data.goal_stale) goals.append(node('p', t('Dieser Fortschrittsstand ist veraltet.'), 'small muted'));
+    goals.append(node('p', theoretical));
+  }
+
+  function renderSpheres(data) {
+    const key = JSON.stringify(data || null);
+    if (key === spheresKey) return;
+    spheresKey = key;
+    const container = $('progression-spheres');
+    const stepStates = new Map([...container.querySelectorAll('details')].map(step => [step.dataset.step, step]));
+    const spheres = (data?.spheres || []).filter(step => step.locations.length);
+    const scroll = container.scrollTop;
+    $('progression-sphere-details').hidden = !spheres.length;
+    $('progression-sphere-partial').hidden = Boolean(data?.complete);
+    const steps = spheres.map(sphere => {
+      const step = node('details', null, 'progression-sphere');
+      step.dataset.step = sphere.number;
+      const old = stepStates.get(step.dataset.step);
+      const previousScroll = old?.querySelector('ul')?.scrollTop || 0;
+      step.open = Boolean(old?.open);
+      const completed = sphere.locations.filter(location => location.check_status === 'checked').length;
+      const title = sphere.unreachable ? t('Theoretisch nicht erreichbar') : t('Schritt {v0}', {v0:number(sphere.number)});
+      step.append(node('summary', title + ' · ' + t('{v0} Checks', {v0:number(sphere.locations.length)})
+        + (completed ? ' · ' + t('{v0} erledigt', {v0:number(completed)}) : '')));
+      step.addEventListener('toggle', () => {
+        if (!step.open || step.querySelector('ul')) return;
+        const list = node('ul');
+        if (sphere.locations.length > 10) list.tabIndex = 0;
+        list.append(...sphere.locations.map(location => {
+          const item = node('li');
+          const status = location.check_status === 'checked' ? t('Erledigt')
+            : location.check_status === 'unchecked' ? t('Offen') : t('Status unbekannt');
+          item.append(node('span', location.name), node('small', status, location.check_status === 'checked' ? 'ok' : 'muted'));
+          return item;
+        }));
+        step.append(list);
+        list.scrollTop = previousScroll;
+      });
+      return step;
     });
-    data.singles.sort((a,b)=>Number(b.target_gain)-Number(a.target_gain)||b.new_checks.length-a.new_checks.length||b.new_regions.length-a.new_regions.length||
-      a.items[0].name.toLowerCase().localeCompare(b.items[0].name.toLowerCase(),'en')||a.items[0].name.localeCompare(b.items[0].name,'en'));
-    return data;
+    const focused = document.activeElement.closest('.progression-sphere')?.dataset.step;
+    container.replaceChildren(...steps);
+    container.scrollTop = scroll;
+    if (focused) steps.find(step => step.dataset.step === focused)?.firstElementChild.focus({preventScroll:true});
   }
-  let analysisSupport, lastAnalysis;
-  function resetTargets(){
-    const target=$('progression-target');
-    if(target){target.replaceChildren(new Option(t('Allgemeine Hilfe'),''));target.disabled=true;}
+
+  function renderRecommendations(data) {
+    const openChecks = data.reachable || [];
+    const targets = new Map((data.targets || []).map(location => [location.id, location.name]));
+    const rows = [], pending = [], seen = new Set();
+    for (const row of data.singles || []) {
+      const item = row.items[0];
+      if (row.items.length !== 1 || item.count !== 1 || seen.has(item.name)) continue;
+      seen.add(item.name);
+      if (!row.new_checks.length && !row.new_regions.length) continue;
+      const copies = item.placements || [];
+      if (copies.length && copies.every(copy => copy.receipt_status === 'received')) continue;
+      (copies.some(foundPending) ? pending : rows).push(row);
+    }
+    const key = JSON.stringify([openChecks, [...targets], rows, pending]);
+    if (key === resultsKey) return;
+    resultsKey = key;
+    const expanded = new Set([...root.querySelectorAll('.progression-recommendation[open]')].map(detail => detail.dataset.item));
+    const helpful = $('progression-helpful');
+    const focused = document.activeElement.closest('.progression-recommendation')?.dataset.item;
+    $('progression-reachable-details').hidden = false;
+    $('progression-reachable-count').textContent = openChecks.length === 1 ? t('1 erreichbarer Check')
+      : t('{v0} erreichbare Checks', {v0:number(openChecks.length)});
+    $('progression-reachable').replaceChildren(...(openChecks.length ? openChecks.map(location => node('li', location.name + ' · ' + location.region))
+      : [node('li', t('Keine offenen Checks erreichbar.'))]));
+    $('progression-pending').hidden = !pending.length;
+    $('progression-pending-items').replaceChildren(...recommendationList(pending, targets, expanded, $('progression-pending-items'), true));
+    const section = node('section', null, 'progression-recommendations');
+    section.dataset.recommendationKind = 'singles';
+    section.append(node('h3', t('Hilfreiche Items')), ...recommendationList(rows, targets, expanded, helpful));
+    if (!rows.length && !pending.length) section.append(node('p', t('Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.'), 'muted small'));
+    helpful.replaceChildren(...(rows.length || !pending.length ? [section] : []));
+    if (focused) [...root.querySelectorAll('.progression-recommendation')].find(detail => detail.dataset.item === focused)?.firstElementChild.focus({preventScroll:true});
   }
-  function renderAnalysis(data,mode,targetKey=''){
-    const isGoal=mode==='goal',state=$(isGoal?'progression-goal-status':'progression-analysis-state');
-    if(isGoal){
-      $('progression-goal-name').textContent=data.goal_name?t('Konfiguriertes Spielziel: {v0}',{v0:data.goal_name}):t('Die genaue Zielbeschreibung ist für diesen Seed nicht zuverlässig verfügbar.');
-      state.textContent=data.goal_reached===true?t('Ziel erreicht'):data.goal_reached===false?t('Ziel offen'):t('Zielstatus unbekannt');
-      $('progression-goals').replaceChildren();
-      $('progression-goal-observed').textContent=data.observed_at?t('Inventarstand')+': '+observation(data.observed_at):t('Inventarstand unbekannt');
-      if(data.goal_stale)$('progression-goals').append(node('p',t('Dieser Fortschrittsstand ist veraltet.'),'small muted'));
-      const theoretical=data.state==='ready'&&typeof data.goal_reachable==='boolean'
-        ?data.goal_reachable?t('Theoretisch mit dem gemeldeten Inventar erreichbar'):t('Theoretisch mit dem gemeldeten Inventar noch nicht erreichbar')
-        :data.state==='idle'?t('Theoretische Erreichbarkeit noch nicht geprüft'):data.state==='loading'?t('Die Spielregeln werden im Hintergrund geprüft …'):reasons[data.reason]||t('Noch nicht zuverlässig bestimmbar');
-      $('progression-goals').append(node('p',theoretical));
+
+  function recommendationList(rows, targets, expanded, container, pending = false) {
+    const limit = 5;
+    const items = rows.slice(0, limit).map(row => recommendation(row, targets, expanded, pending));
+    if (rows.length > limit) {
+      const more = node('details', null, 'progression-more');
+      more.open = Boolean(container.querySelector('.progression-more[open]'));
+      more.append(node('summary', t('Mehr anzeigen') + ' (' + number(rows.length - limit) + ')'),
+        ...rows.slice(limit).map(row => recommendation(row, targets, expanded, pending)));
+      items.push(more);
+    }
+    return items;
+  }
+
+  function setAnalysisMessage(text, warn = false) {
+    const status = $('progression-analysis-state');
+    if (status.textContent !== text) status.textContent = text;
+    status.hidden = !text;
+    status.classList.toggle('warn', warn);
+  }
+
+  function renderItems(data, busyExhausted = false) {
+    const updating = ['idle', 'loading', 'waiting'].includes(data.state);
+    const busy = data.state === 'busy' || data.reason === 'busy' || busyExhausted;
+    const ready = data.state === 'ready';
+    const scroll = root.scrollTop;
+    if (!data.unchanged) {
+      renderSpheres(data.static);
+      if (ready) renderRecommendations(data);
+    }
+    if (ready) shownInventory = data.observed_at;
+    else if (!updating && !busy && !['inventory_missing', 'worker_failed', 'timeout'].includes(data.reason)) clearRecommendations();
+    const observed = ready || !resultsKey ? data.observed_at : shownInventory;
+    const stale = Boolean(data.inventory_stale || (resultsKey && !ready));
+    const inventory = observed ? t('Inventarstand {v0}', {v0:observation(observed)}) : t('Inventarstand unbekannt');
+    const text = stale ? t('Älterer Stand · {v0}', {v0:inventory}) : inventory;
+    if ($('progression-observed').textContent !== text) $('progression-observed').textContent = text;
+    const warning = updating && !busy ? t('Berechnung läuft …')
+      : busy ? busyExhausted ? t('Analyse ausgelastet. Bitte erneut versuchen.') : t('Die Analyse ist ausgelastet. Bitte kurz warten.')
+      : data.inventory_stale ? t('Der Inventarstand ist veraltet.')
+      : ready ? data.singles_complete ? '' : t('Die Analyse ist unvollständig.')
+      : data.reason === 'inventory_missing' ? t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
+      : data.reason === 'historical_seed' ? t('Für diesen älteren Seed ist keine Analyse verfügbar.')
+      : ['timeout', 'worker_failed'].includes(data.reason) ? t('Die Berechnung ist fehlgeschlagen.')
+      : t('Die Analyse wird für diesen Seed oder Spielstand nicht unterstützt.');
+    setAnalysisMessage(warning, !updating || busy);
+    root.scrollTop = scroll;
+  }
+
+  const watchInterval = 15000;
+  const busyBackoffs = [4000, 9000, 18000];
+  let activeAnalysis;
+
+  function stopAnalysis() {
+    if (!activeAnalysis) return;
+    clearTimeout(activeAnalysis.timer);
+    activeAnalysis.controller?.abort();
+    activeAnalysis.button.disabled = false;
+    activeAnalysis = null;
+  }
+
+  function activateAnalysis() {
+    const mode = view === 'goal' ? 'goal' : 'items';
+    const form = mode === 'goal' ? goalForm : nextForm;
+    if (!form) return;
+    const slot = form.elements.slot.value;
+    if (mode === 'goal') clearGoal();
+    else if (analyzedSlot !== slot) {
+      clearAnalysis();
+      analyzedSlot = slot;
+    }
+    if (mode === 'items' && !resultsKey) setAnalysisMessage(t('Inventarstand wird geprüft …'));
+    activeAnalysis = {mode, slot, button:form.querySelector('button'), busyTries:0};
+    updateAnalysis(activeAnalysis);
+  }
+
+  function analysisIsActive(context) {
+    return activeAnalysis === context && root.open && revealed;
+  }
+
+  function scheduleAnalysis(context, delay, action = 'read', watching = false) {
+    clearTimeout(context.timer);
+    context.watching = watching;
+    context.timer = setTimeout(() => updateAnalysis(context, action), delay);
+  }
+
+  async function updateAnalysis(context, action = 'read') {
+    if (!analysisIsActive(context) || context.controller) return;
+    if (document.hidden && action !== 'manual') {
+      scheduleAnalysis(context, watchInterval, action, context.watching);
       return;
     }
-    $('progression-observed').textContent=data.observed_at?t('Inventarstand {v0}',{v0:observation(data.observed_at)}):t('Inventarstand unbekannt');
-    const ready=data.state==='ready';
-    const stale=data.inventory_stale;
-    const reason=reasons[data.reason]||reasons.worker_failed;
-    const warning=stale?t('Der Inventarstand ist veraltet.')
-      :data.state==='loading'?t('Berechnung läuft …')
-      :data.state==='busy'?t('Die Analyse ist ausgelastet. Bitte kurz warten.')
-      :data.state==='unsupported'?(data.reason==='inventory_missing'?t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
-        :['historical_seed','placements_missing'].includes(data.reason)?reason:t('Für diesen Stand ist keine verlässliche Analyse verfügbar.'))
-      :ready&&!data.singles_complete?t('Die Analyse ist unvollständig.') : '';
-    state.hidden=!warning;state.textContent=warning;
-    state.classList.toggle('warn',Boolean(warning)&&data.state!=='loading');
-    $('progression-refresh').textContent=ready?t('Aktualisieren'):t('Möglichkeiten berechnen');
-    const technical=$('progression-analysis-reason');
-    technical.hidden=data.state!=='unsupported'||reason===warning;
-    technical.textContent=technical.hidden?'':reason;
-    $('progression-support').textContent=ready?t('Spielregeln und Seed stimmen überein')
-      :analysisSupport==='partial'?t('Teilweise Unterstützung'):t('Basisunterstützung');
-    $('progression-coverage').textContent=ready?t('{v0} von {v1} Itemarten untersucht',{
-      v0:number(data.singles_tested),v1:number(data.candidates_total)}):'';
-    const {observed_at, ...results}=data;
-    const signature=JSON.stringify([targetKey,results]);
-    if(signature===lastAnalysis)return;
-    lastAnalysis=signature;
-    const spheres=data.static?.spheres||[];
-    $('progression-sphere-details').hidden=!spheres.length;
-    $('progression-spheres').replaceChildren(...spheres.map(s=>node('p',
-      (s.unreachable?t('Nicht erreichbar'):t('Schritt')+' '+s.number)+' · '+s.locations.map(l=>l.name).join(', '),'small')));
-    const pending=$('progression-pending'), pendingItems=$('progression-pending-items');
-    const helpful=$('progression-helpful'), zeroItems=$('progression-zero-items');
-    const expanded=new Set([...root.querySelectorAll('.progression-recommendation[open]')].map(detail=>detail.dataset.item));
-    const moreOpen=Boolean(helpful.querySelector('.progression-more[open]'));
-    const reachable=$('progression-reachable'), zeroDetails=zeroItems.parentElement;
-    $('progression-reachable-details').hidden=!ready;
-    pending.hidden=true;pendingItems.replaceChildren();
-    helpful.replaceChildren();reachable.replaceChildren();zeroItems.replaceChildren();zeroDetails.hidden=true;
-    if(!ready)return;
-    const targets=data.targets||[];
-    const target=$('progression-target');
-    if(target){
-      const choices=[new Option(t('Allgemeine Hilfe'),'')];
-      targets.forEach(loc=>choices.push(new Option(loc.name,'location:'+loc.id)));
-      [...new Set(targets.map(loc=>loc.region))].forEach(name=>choices.push(new Option(name,'region:'+name)));
-      if(targetKey&&!choices.some(choice=>choice.value===targetKey))choices.push(new Option(target.selectedOptions[0].text,targetKey));
-      target.replaceChildren(...choices);target.value=targetKey;target.disabled=choices.length===1;
-    }
-    const selectedTarget=targetKey?target.selectedOptions[0].text:'';
-    data=normalize(data,selectedTarget);
-    const openChecks=data.reachable||[];
-    $('progression-reachable-count').textContent=openChecks.length===1?t('1 erreichbarer Check'):
-      t('{v0} erreichbare Checks',{v0:number(openChecks.length)});
-    reachable.append(...openChecks.map(loc=>node('li',loc.name+' · '+loc.region)));
-    if(!openChecks.length)reachable.append(node('li',t('Keine offenen Checks erreichbar.')));
-    const targetNames=new Map(targets.map(loc=>[loc.id,loc.name]));
-    const candidates=data.singles.filter(row=>{
-      const copies=row.items[0].placements||[];
-      return !copies.length||copies.some(copy=>copy.receipt_status!=='received');
-    });
-    const rows=[], pendingRows=[];
-    for (const row of candidates.filter(row=>row.helpful)){
-      ((row.items[0].placements||[]).some(foundPending)?pendingRows:rows).push(row);
-    }
-    pending.hidden=!pendingRows.length;
-    pendingItems.append(...pendingRows.map(row=>recommendation(row,targetNames,selectedTarget,expanded,true)));
-    const section=node('section',null,'progression-recommendations');
-    section.dataset.recommendationKind='singles';section.append(node('h3',t('Hilfreiche Items')));
-    section.append(...rows.slice(0,5).map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
-    if(!rows.length&&!pendingRows.length)section.append(node('p',t('Unter den geprüften Items öffnet keines sofort neue Checks oder Bereiche.'),'muted small'));
-    if(rows.length>5){
-      const more=node('details',null,'progression-more');more.open=moreOpen;
-      more.append(node('summary',t('Mehr anzeigen')+' ('+number(rows.length-5)+')'),
-        ...rows.slice(5).map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
-      section.append(more);
-    }
-    if(rows.length||!pendingRows.length)helpful.append(section);
-    const zero=candidates.filter(row=>!row.helpful);
-    zeroDetails.hidden=!zero.length;
-    $('progression-zero-count').textContent=t('Weitere untersuchte Items ohne unmittelbaren Einzeleffekt')+' ('+number(zero.length)+')';
-    zeroItems.append(...zero.map(row=>recommendation(row,targetNames,selectedTarget,expanded)));
-  }
-  let pendingAnalysis=null;
-  async function analysis(start){
-    if(!revealed||!root.open||view==='finder')return;
-    if(analysisBusy){pendingAnalysis={start:start||Boolean(pendingAnalysis?.start),view};return;}
-    const mode=view==='goal'?'goal':'items',form=$(mode==='goal'?'progression-goal-analyze':'progression-analyze');
-    if(!form)return;
-    analysisBusy=true;clearTimeout(timer);fail('');
-    const buttons=[...form.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);
-    const settings=Object.fromEntries(new FormData(form));settings.mode=mode;
-    const target=mode==='items'?$('progression-target')?.value||'':'';
-    if(target.startsWith('location:')){settings.target_kind='location';settings.target_id=target.slice(9);}
-    if(target.startsWith('region:')){settings.target_kind='region';settings.target_name=target.slice(7);}
-    const selectedSlot=settings.slot;
-    try{
-      const data=await api('/analysis'+(start?'':'?'+new URLSearchParams(settings)),start?settings:null);
-      if(!revealed||!root.open||view==='finder'||form.elements.slot.value!==selectedSlot||(view==='goal'?'goal':'items')!==mode||
-         (mode==='items'&&target!==($('progression-target')?.value||'')))return;
-      renderAnalysis(data,mode,target);
-      if(data.state==='loading'&&root.open)timer=setTimeout(()=>analysis(false),1200);
-    }catch(error){fail(error.message);}finally{buttons.forEach(button=>button.disabled=false);analysisBusy=false;if(pendingAnalysis){const pending=pendingAnalysis;pendingAnalysis=null;analysis(pending.view===view&&pending.start);}}
-  }
-  ['progression-analyze','progression-goal-analyze'].forEach(id=>{
-    $(id)?.addEventListener('submit',event=>{event.preventDefault();analysis(true);});
-    $(id)?.elements.slot.addEventListener('change',()=>{
-      if(id==='progression-analyze'){
-        resetTargets();
-        renderAnalysis({state:'loading'},'items');
+    clearTimeout(context.timer);
+    context.watching = false;
+    const {mode, slot, button} = context;
+    const settings = {slot, mode};
+    const items = mode === 'items';
+    if (items && action !== 'manual') settings.automatic = '1';
+    if (items && analysisRevision) settings.known = analysisRevision;
+    const request = new AbortController();
+    context.controller = request;
+    button.disabled = true;
+    fail('');
+    try {
+      const data = await api('/analysis?' + new URLSearchParams(settings),
+        action === 'read' ? null : {slot, mode, ...(action === 'auto' ? {automatic:'1'} : {})}, request.signal);
+      if (!analysisIsActive(context) || (data.slot && data.slot !== slot)) return;
+      if (!items) {
+        renderGoal(data);
+        if (data.state === 'loading') scheduleAnalysis(context, 2500);
+        return;
       }
-      analysis(false);
+      analysisRevision = data.revision;
+      if (data.signature !== context.signature || action === 'manual') {
+        context.signature = data.signature;
+        context.busyTries = 0;
+      }
+      const busy = data.state === 'busy' || data.reason === 'busy';
+      if (busy && action !== 'read') context.busyTries++;
+      const exhausted = context.busyTries > busyBackoffs.length;
+      renderItems(data, exhausted && (busy || data.state === 'idle'));
+      if (data.state === 'loading' || data.state === 'waiting') scheduleAnalysis(context, 2500);
+      else if (busy && !exhausted) {
+        const delay = busyBackoffs[Math.max(0, context.busyTries - 1)];
+        scheduleAnalysis(context, data.reason === 'busy' ? Math.max(16000, delay) : delay, 'auto');
+      } else if (data.state === 'idle' && !exhausted) scheduleAnalysis(context, 350, 'auto');
+      else if (data.state !== 'unsupported' || data.reason === 'inventory_missing' || busy) {
+        scheduleAnalysis(context, watchInterval, 'read', true);
+      } else {
+        // A failed job stays cached. Only a new observation can make other input available.
+        context.watching = ['worker_failed', 'timeout', 'incomplete_checks', 'incomplete_start_inventory',
+          'unmatched_synthetic_item', 'unmatched_receipt'].includes(data.reason);
+      }
+    } catch (error) {
+      if (!analysisIsActive(context)) return;
+      if (error.status === 401 || error.status === 403) consent(false);
+      else if (items) {
+        renderItems({state:'unsupported', reason:'worker_failed', unchanged:true});
+        if (error.status === 429) fail(error.message);
+      } else fail(error.message);
+    } finally {
+      context.controller = null;
+      if (analysisIsActive(context)) button.disabled = false;
+    }
+  }
+
+  for (const form of [nextForm, goalForm]) {
+    if (!form) continue;
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (activeAnalysis && form.elements.slot.value === activeAnalysis.slot) updateAnalysis(activeAnalysis, 'manual');
     });
+    form.elements.slot.addEventListener('change', () => {
+      stopAnalysis();
+      activateAnalysis();
+      root.scrollTop = 0;
+    });
+  }
+
+  let lastRoundEvidence;
+  function checkForAnalysisChanges() {
+    if (activeAnalysis?.mode === 'items' && activeAnalysis.watching && !document.hidden) {
+      scheduleAnalysis(activeAnalysis, 650, 'read', true);
+    }
+  }
+  document.addEventListener('hub:round-data', event => {
+    const evidence = JSON.stringify(event.detail);
+    if (evidence === lastRoundEvidence) return;
+    lastRoundEvidence = evidence;
+    checkForAnalysisChanges();
   });
-  $('progression-target')?.addEventListener('change',()=>{
-    renderAnalysis({state:'loading'},'items');
-    analysis(false);
+  let lastConsoleEvidence;
+  document.addEventListener('hub:console-state', event => {
+    if ($('round-center')) return;
+    const evidence = JSON.stringify([event.detail.recording?.last_event, event.detail.webhost?.last_success]);
+    if (evidence === lastConsoleEvidence) return;
+    lastConsoleEvidence = evidence;
+    checkForAnalysisChanges();
   });
+  document.addEventListener('visibilitychange', checkForAnalysisChanges);
   const ownPlayer=root.querySelector('.progression-own-player');
   if(ownPlayer)ownPlayer.style.setProperty('--player',window.HUB_UI.playerColor(ownPlayer.dataset.playerName));
   if(root.dataset.standalone)open('finder');

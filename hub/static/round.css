@@ -42,8 +42,8 @@
 .round-player-picker h2 { margin:0 0 10px; font-size:16px }
 .round-player-list { display:grid; gap:8px; max-height:clamp(220px, 60vh, 620px); overflow:auto; padding:4px }
 .round-player-choice {
-  display:grid; grid-template-columns:auto minmax(0, 1fr) auto; grid-template-areas:"avatar name ring" "avatar score ring";
-  align-items:center; gap:2px 12px; width:100%; text-align:left; color:var(--text); padding:12px 14px;
+  display:grid; grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"avatar name" "avatar score";
+  align-items:center; gap:2px 10px; width:100%; text-align:left; color:var(--text); padding:9px 12px;
   border-radius:var(--radius-sm); background:var(--panel); border:1px solid var(--line);
 }
 .round-player-choice:hover { border-color:color-mix(in srgb, var(--player) 50%, var(--line)) }
@@ -64,17 +64,7 @@
   background:color-mix(in srgb, var(--player) 22%, var(--panel)); color:var(--player);
   font-weight:800; font-size:16px; border:2px solid color-mix(in srgb, var(--player) 60%, transparent);
 }
-.round-avatar-large { width:58px; height:58px; font-size:24px; flex-shrink:0 }
-.round-ring {
-  grid-area:ring; position:relative; display:grid; place-items:center; width:46px; height:46px; border-radius:50%;
-  background:conic-gradient(var(--player) calc(var(--progress, 0) * 1%), color-mix(in srgb, var(--text) 10%, transparent) 0);
-  font-size:11px; font-weight:750; font-variant-numeric:tabular-nums;
-}
-.round-ring::before { content:""; position:absolute; inset:5px; border-radius:50%; background:var(--panel) }
-.round-player-choice[aria-pressed="true"] .round-ring::before { background:color-mix(in srgb, var(--player) 10%, var(--panel)) }
-.round-ring > span { position:relative }
-.round-ring-large { grid-area:auto; width:104px; height:104px; font-size:22px; flex-shrink:0 }
-.round-ring-large::before { inset:10px }
+.round-avatar-large { width:44px; height:44px; font-size:18px; flex-shrink:0 }
 .round-player-sheet {
   grid-area:sheet; min-width:0; margin:0; padding:clamp(18px, 3vw, 30px);
   border-top:2px solid var(--player); scroll-margin-top:165px; overflow-wrap:anywhere;
@@ -87,22 +77,18 @@
 .round-player-heading h2 { margin:0 0 2px; font-size:clamp(23px, 3vw, 32px) }
 .round-player-sheet :is(h3, p) { margin:0 }
 .round-player-facts {
-  display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:10px 20px;
-  margin:20px 0; font-variant-numeric:tabular-nums;
+  margin:12px 0; font-variant-numeric:tabular-nums;
 }
-.round-player-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; margin:0 }
-#round-player-observed { grid-column:1/-1 }
+.round-player-facts dl, .round-player-facts dl div { display:flex; flex-wrap:wrap; align-items:baseline; margin:0 }
+.round-player-facts dl { gap:3px 18px }
+.round-player-facts dl div { gap:4px; font-size:.88rem }
+.round-player-facts dt { color:var(--muted) }
+.round-player-facts dd { margin:0; font-weight:700 }
+#round-player-percent { font-weight:400 }
+#round-player-percent:empty { display:none }
 #round-player-observed:empty { display:none }
 .round-player-sheet[data-goal="reached"] #round-player-goal { background:color-mix(in srgb, var(--ok) 15%, transparent) }
-#round-player-analysis {
-  display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:10px 16px;
-  border-inline-start:3px solid var(--accent); border-radius:0 8px 8px 0;
-  background:color-mix(in srgb, var(--accent) 8%, var(--panel)); padding:12px 14px; margin-bottom:20px;
-}
-
-#round-analysis-suggestion { font-size:15px }
-#round-analysis-context:not(:empty) { margin-top:4px }
-#round-analysis-open { min-height:42px }
+#round-analysis-open { min-height:38px; padding:6px 12px; white-space:normal }
 #round-player-items { border-top:1px solid var(--line) }
 .round-item-heading { padding:12px 0 8px }
 .round-spoiler-toggle { min-height:40px; max-width:100%; color:var(--accent-hover); background:transparent }
@@ -117,6 +103,10 @@
   color:var(--accent-hover); border-color:var(--line);
 }
 .round-item-views span { margin-inline-start:3px; font-size:12px; font-variant-numeric:tabular-nums }
+.round-item-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px }
+.round-item-feedback button { font-size:.78rem; min-height:32px; padding:3px 0 }
+.round-item-feedback button[aria-pressed=true] { text-decoration:underline; text-underline-offset:3px }
+.round-item-worlds button { border-color:var(--line); border-radius:999px; min-height:34px }
 #round-item-filters { flex:1 1 155px; max-width:260px; margin:0 }
 #round-item-filters input { width:100%; min-width:0; min-height:40px }
 #round-item-result-status:not(:empty) { padding:8px 0 }
@@ -163,10 +153,6 @@
   .round-team-stats { grid-template-columns:repeat(2, minmax(0, 1fr)) }
   .round-stat-main { grid-column:1/-1 }
   .round-stat dd { font-size:19px }
-  .round-player-facts { grid-template-columns:minmax(0, 1fr); justify-items:start }
-  .round-ring-large { width:88px; height:88px; font-size:19px }
-  #round-player-analysis { grid-template-columns:minmax(0, 1fr) }
-  #round-analysis-open { justify-self:start }
   #round-item-filters { flex-basis:100%; max-width:none }
   .round-spoiler-toggle { padding-inline:8px }
 }
@@ -204,11 +190,8 @@
 .lobby-invite { display:grid; gap:6px; max-width:min(100%,380px); }
 .lobby-invite input { min-width:0; width:100%; }
 
-.round-question-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.round-question-actions button{white-space:normal;min-width:0;text-align:start;justify-content:start}
 .recap-record-link{display:block;color:inherit;height:100%}
 .recap-record-link:hover h3{text-decoration:underline}
-@media(max-width:420px){.round-question-actions{grid-template-columns:1fr}}
 
 .recap-player{color:var(--player,var(--text))}
 .round-recap[data-completed="1"]{padding:clamp(20px,4vw,48px);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--accent) 14%,transparent),transparent 65%),var(--panel)}
