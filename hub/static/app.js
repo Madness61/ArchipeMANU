@@ -487,6 +487,7 @@
   const activeJob = status => ["queued", "running", "cancelling"].includes(status);
   const poll = (el, url, update) => {
     if (!el || !activeJob(el.dataset.status)) return;
+    const interval = update ? 2000 : 3000;
     const tick = () => fetch(url, {cache:'no-store'}).then(async r => {
       const data = await r.json();
       if (r.status === 401) { window.HUB_AUTH_REQUIRED?.(data.login_url); return null; }
@@ -499,10 +500,10 @@
         location.reload();
       } else {
         update?.(d);
-        setTimeout(tick, 2000);
+        setTimeout(tick, interval);
       }
     }).catch(() => setTimeout(tick, 5000));
-    setTimeout(tick, 2000);
+    setTimeout(tick, interval);
   };
   const gen = document.getElementById("gen");
   if (gen && activeJob(gen.dataset.status)) {

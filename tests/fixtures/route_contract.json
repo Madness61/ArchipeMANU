@@ -456,6 +456,27 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/cancel",
+    "endpoint": "mvp.cancel_generation",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/retry",
+    "endpoint": "mvp.retry_generation",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/edit",
+    "endpoint": "mvp.edit_generation_settings",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/download",
     "endpoint": "mvp.build_download",
     "methods": [

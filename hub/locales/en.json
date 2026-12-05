@@ -2597,6 +2597,7 @@
   "generation_cancelling": "Cancelling",
   "generation_cancelled": "Generation cancelled",
   "generation_cancel": "Cancel generation",
+  "generation_view": "View generation",
   "generation_cancel_confirm": "Cancel seed generation? All confirmed game settings will be kept.",
   "generation_cancelled_note": "Generation stopped. Your confirmed game settings have been kept.",
   "generation_elapsed": "Elapsed time",

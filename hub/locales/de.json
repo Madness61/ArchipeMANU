@@ -2597,6 +2597,7 @@
   "generation_cancelling": "Wird abgebrochen",
   "generation_cancelled": "Generierung abgebrochen",
   "generation_cancel": "Generierung abbrechen",
+  "generation_view": "Generierung ansehen",
   "generation_cancel_confirm": "Möchtest du die laufende Seed-Generierung abbrechen? Alle bestätigten Spieleinstellungen bleiben erhalten.",
   "generation_cancelled_note": "Die Generierung wurde beendet. Deine bestätigten Spieleinstellungen bleiben erhalten.",
   "generation_elapsed": "Verstrichene Zeit",
