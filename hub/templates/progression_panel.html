@@ -44,7 +44,11 @@
       <p id="progression-count" class="small muted" role="status"></p>
       <div id="progression-results" role="region" aria-label="{{ _('Passende Items') }}" tabindex="0" hidden>
         <table class="progression-table" role="table">
-          <thead role="rowgroup"><tr role="row">{% for label in ['Item', 'Itemklasse', 'Finder', 'Empfänger', 'Fundort', 'Status'] %}<th scope="col" role="columnheader">{{ _(label) }}</th>{% endfor %}</tr></thead>
+          <thead role="rowgroup"><tr role="row">
+            {% for label in [_('Item'), _('Itemklasse'), _('Finder'), _('Empfänger'), _('Fundort'), _('Status')] %}
+            <th scope="col" role="columnheader">{{ label }}</th>
+            {% endfor %}
+          </tr></thead>
           <tbody id="progression-rows" role="rowgroup"></tbody>
         </table>
       </div>
@@ -70,7 +74,10 @@
         <h3>{{ _("Empfang noch offen") }}</h3>
         <div id="progression-pending-items"></div>
       </section>
-      <details id="progression-reachable-details" hidden><summary id="progression-reachable-count"></summary><ul id="progression-reachable"></ul></details>
+      <details id="progression-reachable-details" hidden>
+        <summary id="progression-reachable-count" title="{{ _('Laut Spiellogik erreichbar') }}"></summary>
+        <ul id="progression-reachable" tabindex="0"></ul>
+      </details>
       <div id="progression-helpful"></div>
       <details id="progression-sphere-details" hidden>
         <summary>{{ _("Theoretische Seed-Reihenfolge") }}</summary>
