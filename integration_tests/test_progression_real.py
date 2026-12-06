@@ -296,8 +296,13 @@ class RealProgressionTests(unittest.TestCase):
                 if tracker['state']!='loading':break
                 time.sleep(.1)
             self.assertEqual(tracker['state'],'ready',tracker)
-            for key in ('reachable', 'singles', 'verified_model'):
+            for key in ('reachable', 'verified_model', 'singles_tested'):
                 self.assertEqual(tracker[key], fresh[key])
+            for tracker_item, console_item in zip(tracker['singles'], fresh['singles'], strict=True):
+                for key in ('new_checks', 'new_regions'):
+                    self.assertEqual(tracker_item[key], console_item[key])
+                for key in ('name', 'count', 'locations'):
+                    self.assertEqual(tracker_item['items'][0][key], console_item['items'][0][key])
 
     def test_01_checks_finder(self):
         self.run_game('ChecksFinder','checksFinder','{start_inventory: {Map Width: 1}}')
