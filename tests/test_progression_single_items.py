@@ -63,6 +63,27 @@ class SingleItemTests(unittest.TestCase):
         self.assertEqual(hammer['new_checks'], [3])
         self.assertEqual(len([r for r in result['singles'] if r['items'][0]['name'] == 'Hammer']), 1)
 
+    def test_tracker_receipts_use_the_seed_start_inventory_once(self):
+        mw, live = fixture(starts=[item('Hammer', 13), item('A', 10)])
+        received = dict(item=11, location=11, player=2, flags=1)
+        tracker = dict(live, received=[received], receipts_include_start_inventory=False)
+        console = dict(live, received=[dict(item=13, location=-2, player=0),
+                                       dict(item=10, location=-2, player=0), received])
+        for mode in ('items', 'goal'):
+            with self.subTest(mode=mode):
+                result = self.evaluate(mw, tracker, mode=mode)
+                self.assertEqual(result, self.evaluate(mw, console, mode=mode))
+                self.assertEqual([row['id'] for row in result['reachable']], [1, 2])
+
+    def test_synthetic_receipts_cannot_substitute_for_start_items(self):
+        mw, live = fixture(starts=[item('A', 10)])
+        for marker, finder, includes_start in [(-1, 0, True), (-2, 1, True), (-2, 0, False)]:
+            with self.subTest(marker=marker, finder=finder, includes_start=includes_start):
+                snapshot = dict(live, received=[dict(item=10, location=marker, player=finder)],
+                                receipts_include_start_inventory=includes_start)
+                with self.assertRaisesRegex(Unsupported, 'unmatched_synthetic_item'):
+                    self.evaluate(mw, snapshot)
+
     def test_explicit_goal_mode_preserves_necessity_and_alternative_paths(self):
         for gate, expected in ((None, {'A', 'B'}), (lambda s: s.has('A', 1) or s.has('C', 1), set())):
             mw, live = fixture(gate=gate)

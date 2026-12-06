@@ -128,10 +128,10 @@ class RealProgressionTests(unittest.TestCase):
                     if bid is not None:
                         mvp.request_generation_cancel(sid, bid)
 
-    def run_game(self,game,slug):
+    def run_game(self,game,slug,options='{}'):
         root=self.root/slug;root.mkdir()
         players=root/'players';players.mkdir()
-        (players/'probe.yaml').write_text('name: Probe\ngame: '+game+'\n'+game+': {}\n',encoding='utf-8')
+        (players/'probe.yaml').write_text(f'name: Probe\ngame: {game}\n{game}: {options}\n',encoding='utf-8')
         output=root/'output';output.mkdir()
         env={k:v for k,v in os.environ.items() if not k.startswith(('HUB_','AP_'))}
         env.update(PYTHONUTF8='1',PYTHONIOENCODING='utf-8')
@@ -256,7 +256,7 @@ class RealProgressionTests(unittest.TestCase):
                 if value['state']!='loading':break
                 time.sleep(.1)
             self.assertEqual(value['state'],'ready',value)
-            self.assertEqual(len(value['reachable']),5)
+            self.assertEqual(len(value['reachable']),6)
             self.assertTrue(value['singles'][0]['items'][0]['placements'])
             self.assertEqual(client.get(url+'/analysis').json['verified_model'],manifest['model_hash'])
             self.assertTrue(client.get(url+'/analysis',query_string={'known':value['revision']}).json['unchanged'])
@@ -276,8 +276,31 @@ class RealProgressionTests(unittest.TestCase):
             self.assertEqual(fresh['state'],'ready',fresh)
             self.assertEqual(len(fresh['reachable']),len(value['reachable']))
 
+            # The WebHost tracker reports the same checks and deliveries without the start inventory.
+            with app.app_context():
+                observed_at = time.time()
+                db.execute("""INSERT INTO live_rooms(build_id,room_id,tracker_id,active,room_json,created_at)
+                              VALUES (?,'room','tracker',1,?,?)""",
+                           (bid, db.dumps(dict(players=[['Probe','ChecksFinder']])), observed_at))
+                static = dict(player_game=[dict(team=0,player=1,game='ChecksFinder')],
+                              player_locations_total=[dict(team=0,player=1,total_locations=len(live['missing']))])
+                dynamic = dict(player_checks_done=[dict(team=0,player=1,locations=updated['checked'])],
+                               player_items_received=[dict(team=0,player=1,items=[updated['received'][-1]])])
+                for endpoint, payload in [('static_tracker', static), ('tracker', dynamic)]:
+                    db.execute('INSERT INTO live_api_cache(endpoint,identifier,payload,fetched_at) VALUES (?,?,?,?)',
+                               (endpoint, 'tracker', db.dumps(payload), observed_at))
+            self.assertEqual(post(url+'/analysis',dict(automatic='1')).json['state'],'loading')
+            deadline=time.monotonic()+110
+            while time.monotonic()<deadline:
+                tracker=client.get(url+'/analysis').json
+                if tracker['state']!='loading':break
+                time.sleep(.1)
+            self.assertEqual(tracker['state'],'ready',tracker)
+            for key in ('reachable', 'singles', 'verified_model'):
+                self.assertEqual(tracker[key], fresh[key])
+
     def test_01_checks_finder(self):
-        self.run_game('ChecksFinder','checksFinder')
+        self.run_game('ChecksFinder','checksFinder','{start_inventory: {Map Width: 1}}')
 
     def test_02_meritous(self):
         self.run_game('Meritous','meritous')

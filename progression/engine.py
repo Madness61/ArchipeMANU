@@ -2,7 +2,7 @@
 import time
 from progression.inventory import prepare_inventory
 
-ANALYSIS_VERSION = 4
+ANALYSIS_VERSION = 5
 
 def analyze(mw, live, target=None, seconds=12, sphere_order=None, mode='items'):
     deadline = time.monotonic() + seconds
