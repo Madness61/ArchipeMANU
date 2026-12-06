@@ -139,7 +139,8 @@ def prepare(build, slot):
         if not live.get('received_complete'):
             return dict(observed_at=at),'inventory_missing'
         locations = {r['location_id'] for r in rows if r['finder']==player['id']}
-        live['missing'] = sorted(locations-set(live['checked']))
+        # The WebHost tracker exports saved deliveries only. Its start inventory comes from the seed.
+        live = dict(live, missing=sorted(locations-set(live['checked'])), receipts_include_start_inventory=False)
     folder = config.SESSIONS/'_seeds'/str(build['id'])/'players'
     yamls = {}
     for name, sha in evidence['yamls'].items():
