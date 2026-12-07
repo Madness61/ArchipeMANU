@@ -142,7 +142,13 @@ def session_view(sid, selection=None, build_id=None):
 @login_required
 def game_play(slug):
     """Open the lobby draft with this game/preset; only Apply creates a slot."""
-    get_schema(slug)
+    from hub.services.selection import capture_template
+    schema = get_schema(slug)
+    ref = request.form.get("ref") or group_default_ref(slug)
+    try:
+        capture_template(schema, ref)
+    except ValueError as exc:
+        abort(409, str(exc))
     target = request.form.get("session", "new")
     if target == "new":
         sid = db.execute("INSERT INTO sessions (name, created_by) VALUES (?, ?)", ("Spielabend", g.user["id"]))
@@ -159,7 +165,7 @@ def game_play(slug):
     db.execute("INSERT OR IGNORE INTO lobby_members(session_id,user_id) VALUES (?,?)",
                (sid, g.user["id"]))
     return redirect(url_for("session_view", sid=sid, game=slug,
-                            ref=request.form.get("ref") or group_default_ref(slug), _anchor="game-selection"))
+                            ref=ref, _anchor="game-selection"))
 
 
 @app.route("/sessions/<int:sid>/entries", methods=["POST"])

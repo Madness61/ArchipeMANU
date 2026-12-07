@@ -19,12 +19,15 @@ def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, a
         page.screenshot(path=str(artifact_dir / f"dashboard-full-width-{width}.png"), full_page=True)
 
     page.goto("/games/community/add")
+    page.get_by_text("Optionale Angaben", exact=True).click()
     page.get_by_label("Kurzbeschreibung", exact=True).fill("Ein Abenteuer in eurer gemeinsamen Runde.")
     page.get_by_label("Genres", exact=True).fill("Adventure, Puzzle")
     expect(page.get_by_label("Tags", exact=True)).to_have_count(0)
-    page.get_by_label("Custom APWorld *", exact=True).set_input_files({
+    page.get_by_label("APWorld-Datei auswählen oder hier ablegen", exact=True).set_input_files({
         "name": "test.apworld", "mimeType": "application/octet-stream", "buffer": world_bytes()})
-    page.get_by_role("button", name="Zur Spielebibliothek hinzufügen", exact=True).click()
+    page.get_by_role("button", name="Datei hochladen und prüfen", exact=True).click()
+    expect(page.get_by_text("Das Spiel kann ausgewählt werden.", exact=True)).to_be_visible(timeout=15000)
+    page.locator("[data-upload-status]").get_by_role("link", name="Spielebibliothek", exact=True).click()
     card = page.locator(".game-card").filter(has=page.get_by_role("heading", name=GAME, exact=True))
     expect(card).to_contain_text("Ein Abenteuer in eurer gemeinsamen Runde.")
     expect(card.locator(".catalog-tags")).to_have_count(0)
@@ -38,7 +41,7 @@ def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, a
     card.get_by_role("link", name="Spiel öffnen", exact=True).click()
     expect(page.get_by_role("heading", name=GAME, exact=True)).to_be_visible()
     expect(page.locator("#game-description")).to_contain_text("Ein Abenteuer in eurer gemeinsamen Runde.")
-    assert page.locator("#game-overview").bounding_box()["y"] < page.locator("#game-guide").bounding_box()["y"]
+    assert page.locator("#game-overview").bounding_box()["y"] < page.locator("#game-description").bounding_box()["y"]
     expect(page.locator("#game-tags")).to_have_count(0)
     expect(page.locator("#game-genres")).to_contain_text("Puzzle")
     page.get_by_label("Beschreibung bearbeiten", exact=True).click()
@@ -63,6 +66,7 @@ def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, a
     actors.bob.goto("/games/browser_test_world")
     expect(actors.bob.get_by_label("Beschreibung bearbeiten", exact=True)).to_have_count(0)
     expect(actors.bob.locator('#game-overview').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True)).to_be_visible()
+    actors.bob.get_by_role("link", name="Installation", exact=True).click()
     expect(actors.bob.locator('#game-guide').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True)).to_be_visible()
     response = actors.bob.goto("/games/browser_test_world/metadata/edit")
     assert response.status == 403
@@ -91,7 +95,7 @@ def test_unloaded_game_overview_contextual_edits_and_english_light_theme(actors,
     page.locator('#game-overview').get_by_role("link", name="Installationsanleitung bearbeiten", exact=True).click()
     page.get_by_label("Setup-Schritte (Text)", exact=True).fill("Mod installieren.")
     page.get_by_role("button", name="Guide speichern", exact=True).click()
-    assert page.url.endswith("/games/browser_test_world#game-guide")
+    assert page.url.endswith("/games/browser_test_world?tab=installation#game-guide")
     expect(page.locator(".guide-author")).to_contain_text("PendingOwner")
     page.set_viewport_size(dict(width=1440, height=1000))
     set_preference(page, "language", "en")

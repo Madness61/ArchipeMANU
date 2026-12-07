@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='round.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='themes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">
   {% include "ui_configuration.html" %}
 </head>
 <body class="{{ 'app-shell' if g.user else 'auth-shell' }}" data-page="{{ request.endpoint or '' }}">
@@ -39,7 +40,7 @@
   {% if not g.user %}{% include "preferences.html" %}<div class="auth-layout"><aside class="auth-intro"><p class="eyebrow">{{ _("Gemeinsam mehr erleben") }}</p><h2>{{ _("Viele Welten.") }}<br>{{ _("Ein Abenteuer.") }}</h2><p>{{ _("Plane euren Spieleabend, finde dein Spiel und verbinde eure Welten mit Archipelago.") }}</p><div class="auth-orbit" aria-hidden="true">{{ icon('worlds') }}</div><ol><li>{{ _("Lobby beitreten") }}</li><li>{{ _("Spiel auswählen") }}</li><li>{{ _("Gemeinsam losspielen") }}</li></ol></aside><div class="auth-content">{% endif %}
   {% if g.user and not ap_ready %}
     <div class="flash error" role="status">{{ _("Die Spiele sind noch nicht eingerichtet.") }} {% if g.user.is_admin %}{{ _("Führe einmal") }} <code>setup.ps1</code> {{ _("aus; die Anleitung steht in der README.") }}{% else %}{{ _("Bitte gib dem Administrator Bescheid.") }}{% endif %}</div>
-  {% elif g.user and extract.status in ('queued','running') %}
+  {% elif g.user and extract.status in ('queued','running') and request.endpoint != 'community.upload_status' %}
     <div class="flash info" id="world-extract-status" role="status" data-url="{{ url_for('world_status') }}" data-status="{{ extract.status }}">{{ _("Die Spiel-Optionen werden gerade eingelesen – das dauert meist unter einer Minute.") }}</div>
   {% endif %}
   {% if g.user %}<div class="auth-required" id="auth-required" role="alert" hidden><span>{{ _("Deine Anmeldung ist nicht mehr gültig. Melde dich erneut an, um fortzufahren.") }}</span><a class="btn small" id="auth-required-link" href="{{ url_for('login') }}">{{ _("Erneut anmelden") }}</a></div>{% endif %}
@@ -54,6 +55,7 @@
 </main>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 <script src="{{ url_for('static',filename='recap.js') }}" defer></script>
+<script src="{{ url_for('static', filename='settings.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

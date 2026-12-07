@@ -94,6 +94,21 @@ def can_edit_template(row) -> bool:
     return g.user["is_admin"] or row["created_by"] == g.user["id"]
 
 
+def option_groups(schema):
+    groups = {}
+    for option in schema["options"]:
+        groups.setdefault(option.get("group", "Optionen"), []).append(option)
+    return groups
+
+
+def game_standard_changes(schema, values):
+    return [
+        (opt["name"], yamlgen.display_value(opt, opt.get("default")), yamlgen.display_value(opt, values[opt["key"]]))
+        for opt in schema["options"]
+        if opt["key"] in values and not yamlgen._same(opt, opt.get("default"), values[opt["key"]])
+    ]
+
+
 def template_info(template):
     return {"ref": template["ref"], "name": i18n.t(template["name"]) if template['ref']=='default' else template["name"], "source": template["source"],
             "description": template["description"], "summary": template["summary"],
@@ -117,12 +132,14 @@ def templates_for(schema: dict) -> list[dict]:
                        "source": "Gruppe" if row["shared"] else "Persönlich", "owner": row["username"],
                        "description": row["description"], "values": db.loads(row["vals"]),
                        "editable": can_edit_template(row), "updated_at": row["updated_at"],
+                       "mine": row["created_by"] == g.user["id"], "shared": bool(row["shared"]),
+                       "can_share": can_edit_template(row) and not row["shared"],
                        "deletable": can_edit_template(row),
                        "has_source":bool(row["source_yaml"]),"source_hash":row["source_sha256"],
                        "requires":db.loads(row["requirements"]),
                        "unavailable":bool(row["immutable"] and not resolve_template(schema,f"t:{row['id']}")[2])})
         result[-1]["editable"] = bool(result[-1]["editable"] and not row["immutable"])
-    for row in db.query("SELECT sha256,display_name FROM community_games WHERE module=? AND yaml_file=sha256",(slug,)):
+    for row in db.query("SELECT c.sha256,c.display_name,u.username FROM community_games c LEFT JOIN users u ON u.id=c.created_by WHERE c.module=? AND c.yaml_file=c.sha256",(slug,)):
         preset = uploaded_preset(schema,row["sha256"])
         if preset:
             result.append({"ref":"c:"+row["sha256"],"name":preset["name"],"source":"Upload",
@@ -130,6 +147,7 @@ def templates_for(schema: dict) -> list[dict]:
         else:
             result.append({"ref":"c:"+row["sha256"],"name":"Upload · "+row["display_name"],"source":"Upload",
                            "description":"Original-YAML bleibt in der Spielebibliothek herunterladbar.","values":{},"unavailable":True})
+        result[-1].update(owner=row["username"], archived_source=row["sha256"], shared=True)
     for t in result:
         generated_description = not t['ref'].startswith('t:')
         t["summary"] = yamlgen.summarize(schema, t["values"])
@@ -139,6 +157,7 @@ def templates_for(schema: dict) -> list[dict]:
                                 if t["summary"] else "Diese Vorlage entspricht dem Spiel-Standard.")
         if generated_description:
             t['description']=i18n.t(t['description'])
+        t["scope"] = "private" if t["ref"].startswith("t:") and not t["shared"] else "group"
         t['source']=i18n.t(t['source'])
         t["is_default"] = t["ref"] == default_ref
         t["errors"] = yamlgen.validate_values(schema,t["values"])

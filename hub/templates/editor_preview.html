@@ -1,0 +1,10 @@
+<details class="technical-options editor-preview" id="{{ preview_id }}" data-editor-preview {% if show_preview %}open{% endif %}>
+  <summary>{{ _('YAML-Vorschau') }}</summary>
+  <p class="small muted">{{ _('Vorschau der aktuellen Eingaben') }}</p>
+  <p data-preview-status class="small" role="status"></p>
+  <ul class="err" data-preview-errors hidden></ul>
+  <pre class="log"{% if not yaml_preview %} hidden{% endif %}>{{ yaml_preview or '' }}</pre>
+  <div class="row"><button name="_action" value="download" data-preview-download formnovalidate>{{ _('YAML herunterladen') }}</button>
+    <noscript><button name="_action" value="preview" formnovalidate>{{ _('Vorschau aktualisieren') }}</button></noscript>
+  </div>
+</details>

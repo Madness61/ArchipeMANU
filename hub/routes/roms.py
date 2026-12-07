@@ -17,7 +17,7 @@ def upload_rom(slug):
     file = request.files.get("rom")
     destination = (url_for("admin", rom_game=slug, _anchor="rom-library")
                    if g.user["is_admin"] and request.form.get("origin") == "admin"
-                   else url_for("game", slug=slug, session=request.form.get("session", type=int), _anchor="base-rom"))
+                   else url_for("game", slug=slug, tab="installation", session=request.form.get("session", type=int), _anchor="base-rom"))
     error, status = "", 200
     try:
         if not file or request.form.get("lawful") != "1":

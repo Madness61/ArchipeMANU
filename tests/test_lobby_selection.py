@@ -282,7 +282,8 @@ class LobbySelectionTests(unittest.TestCase):
             tid = db.execute("""INSERT INTO templates(game,name,vals,created_by) VALUES
                 ('test_world','Weighted',?,1)""", (db.dumps({"goal": {"boss": 20, "collect": 80}}),))
         token, page = self.draft(f"t:{tid}")
-        before = self.preview(page)
+        self.assertNotIn(b'<pre class="log">', page.data)
+        before = self.preview(self.post(self.url + "/selection", {"_draft": token, "_action": "preview"}))
         with self.app.app_context():
             db.execute("UPDATE templates SET vals=? WHERE id=?", (db.dumps({"goal": "boss"}), tid))
         response = self.post(self.url + "/selection", {"_draft": token, "_action": "apply"})
@@ -333,7 +334,8 @@ class LobbySelectionTests(unittest.TestCase):
         token, _ = self.draft(f"t:{tid}")
         self.post(self.url + "/selection", {"_draft": token, "_action": "apply"})
         response = self.client.get(self.url, query_string={"game": "test_world", "ref": ""})
-        self.assertEqual(yaml.safe_load(self.preview(response))["Test World"]["goal"], "boss")
+        preview = self.post(self.url + "/selection", {"_draft": self.token(response), "_action": "preview"})
+        self.assertEqual(yaml.safe_load(self.preview(preview))["Test World"]["goal"], "boss")
 
     def test_changed_profile_or_schema_requires_reopening_draft(self):
         token, _ = self.draft()

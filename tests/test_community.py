@@ -262,9 +262,43 @@ class CommunityTests(unittest.TestCase):
                        ("Install the test client and connect.",))
         page = self.host.get("/games/test_world")
         self.assertEqual(page.status_code,200)
-        self.assertIn(b"Install the test client and connect.",page.data)
-        self.assertIn(b"Vorlagen f",page.data)
-        self.assertIn(b"Standard",page.data)
+        self.assertIn(b"tab=installation", page.data)
+        self.assertIn(b"tab=templates", page.data)
+        self.assertIn(b"Install the test client and connect.", self.host.get("/games/test_world?tab=installation").data)
+        page = self.host.get("/games/test_world?tab=templates")
+        self.assertIn(b"Empfohlene Vorlage", page.data)
+        self.assertIn(b"Spiel-Standard", page.data)
+
+    def test_lobby_upload_waits_for_matching_extracted_version(self):
+        self.login(self.host, "Host")
+        self.login(self.friend, "Friend")
+        sid = self.post(self.friend, "/sessions", {"name": "Upload lobby"}).location.rsplit("/", 1)[1]
+        bad = self.post(self.friend, f"/games/community/add?session={sid}", {
+            "apworld": (io.BytesIO(b"invalid archive"), "invalid.apworld"),
+        }, headers={"Accept": "application/json"})
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("error", bad.json)
+        upload = self.post(self.friend, f"/games/community/add?session={sid}", {
+            "apworld": (io.BytesIO(world_bytes()), "test_world.apworld"),
+        }, headers={"Accept": "application/json"})
+        self.assertEqual(upload.status_code, 201)
+        status_url = upload.json["url"]
+        self.assertIn(f"session={sid}", status_url)
+        sha = status_url.split("?")[0].rsplit("/", 1)[1]
+        headers = {"Accept": "application/json"}
+        self.assertEqual(self.friend.get(status_url, headers=headers).json, {"state": "review"})
+        self.assertIn(f"/sessions/{sid}#game-selection".encode(), self.friend.get(status_url).data)
+        self.assertEqual(self.post(self.friend, f"/games/community/{sha}/approve").status_code, 403)
+
+        with patch.dict(os.environ, {"HUB_TRUSTED_APWORLDS": "1"}):
+            self.assertEqual(self.post(self.host, f"/games/community/{sha}/approve").status_code, 302)
+        for status, phase, expected in (("queued", "", "queued"), ("running", "sync", "activating"),
+                                         ("running", "options", "reading"), ("ok", "", "failed")):
+            with patch.object(ap_bridge, "extract_status", return_value={"status": status, "phase": phase}):
+                self.assertEqual(self.friend.get(status_url, headers=headers).json, {"state": expected})
+        with patch.object(ap_bridge, "schema", return_value={**SCHEMA, "world_sha256": sha}):
+            self.assertEqual(self.friend.get(status_url, headers=headers).json, {"state": "ready"})
+            self.assertIn(f"/games/test_world?session={sid}".encode(), self.friend.get(status_url).data)
 
     def test_trusted_member_upload_activates_and_loads(self):
         self.login(self.host,"Host")

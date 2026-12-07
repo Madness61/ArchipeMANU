@@ -186,12 +186,14 @@ def _write_status(**status) -> None:
 
 def extract() -> bool:
     with ap_lock:
-        _write_status(status="running", started=time.time())
+        started = time.time()
+        _write_status(status="running", phase="sync", started=started)
         try:
             _sync_custom_worlds()
         except ValueError as exc:
             _write_status(status="error", finished=time.time(), log=str(exc))
             return False
+        _write_status(status="running", phase="options", started=started)
         tmp = config.DATA / "schemas.new"
         shutil.rmtree(tmp, ignore_errors=True)
         ok, log = _run(["extract", "--out", str(tmp)], config.EXTRACT_TIMEOUT)

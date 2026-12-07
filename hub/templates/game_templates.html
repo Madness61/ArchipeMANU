@@ -1,0 +1,74 @@
+{% macro play_form(t, sessions=[]) %}
+<form class="row template-select" method="post" action="{{ url_for('game_play', slug=schema.slug) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <input type="hidden" name="ref" value="{{ t.ref }}">
+  {% if lobby %}<input type="hidden" name="session" value="{{ lobby }}">
+  {% else %}<label>{{ _('Lobby') }}<select name="session">
+    {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }} (#{{ s.id }})</option>{% endfor %}
+    <option value="new">{{ _('Neue Lobby anlegen') }}</option>
+  </select></label>{% endif %}
+  <button class="primary">{{ _('Einstellungen öffnen') if not lobby else _('Auswählen') }}</button>
+</form>
+{% endmacro %}
+{% macro template_row(t) %}
+{% set title = _(t.name) if t.ref == 'default' else t.name %}
+<article class="template-row" id="{{ 't-%s'|format(t.id) if t.id else t.ref }}" data-template-row data-template-search="{{ title }} {{ t.owner or 'Archipelago' }}" data-template-mine="{{ '1' if t.mine else '0' }}" data-template-shared="{{ '1' if t.scope == 'group' else '0' }}">
+  <div class="template-row-title"><strong>{{ title }}</strong>
+    {% if t.is_default and t.ref != 'default' %}<span class="small muted">{{ _('Gruppen-Standard') }}</span>{% endif %}
+    {% if t.errors %}<details class="template-error"><summary class="warn">{{ _('Inkompatibel') }}</summary><ul>{% for key,message in t.errors.items() %}<li>{{ key }} · {{ _(message) }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+  <div class="small">{{ t.owner or 'Archipelago' }}<span class="muted template-source">{{ _('Persönlich') if t.scope == 'private' else _('Für die Gruppe') if t.id or t.archived_source else _(t.source) }}</span></div>
+  <details class="template-changes"><summary>{{ _('{v0} Abweichungen', v0=t.changes|length|localnumber) }}</summary>
+    {% if t.description and t.id %}<p class="small">{{ _(t.description) }}</p>{% endif %}
+    {% if t.changes %}<dl>{% for name, old, new in t.changes %}<dt>{{ name }}</dt><dd>{{ _(old) }} → {{ _(new) }}</dd>{% endfor %}</dl>
+    {% else %}<p class="small muted">{{ _('Keine Abweichungen vom Standard.') }}</p>{% endif %}
+  </details>
+  <div class="row template-actions">
+    {% if not t.errors %}
+      {% if lobby %}{{ play_form(t) }}
+      {% else %}<a class="btn primary" href="{{ url_for('game', slug=schema.slug, tab='templates', select=t.ref, _anchor='choose-lobby') }}">{{ _('Auswählen') }}</a>{% endif %}
+    {% endif %}
+    <details class="template-menu">
+      <summary>{{ _('Weitere Aktionen') }}</summary>
+      <div class="template-menu-items">
+        {% if not t.errors %}
+        <a href="{{ url_for('template_new', slug=schema.slug, session=lobby, **{'from': t.ref, 'view': 1}) }}">{{ _('Einstellungen ansehen') }}</a>
+        <a href="{{ url_for('template_new', slug=schema.slug, session=lobby, **{'from': t.ref}) }}">{{ _('Anpassen (Kopie)') }}</a>
+        <a href="{{ url_for('game_yaml', slug=schema.slug, ref=t.ref) }}">{{ _('YAML herunterladen') }}</a>
+        {% endif %}
+        {% if t.editable %}<a href="{{ url_for('template_edit', tid=t.id, session=lobby) }}">{{ _('Bearbeiten') }}</a>{% endif %}
+        {% if t.has_source %}<a href="{{ url_for('template_source', tid=t.id) }}">{{ _('Original-YAML herunterladen') }}</a>{% endif %}
+        {% if t.archived_source %}<a href="{{ url_for('community.download_yaml', sha256=t.archived_source) }}">{{ _('Original-YAML herunterladen') }}</a>{% endif %}
+        {% if t.can_share %}<form method="post" action="{{ url_for('template_share', tid=t.id, session=lobby) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="linkish">{{ _('Für die Gruppe freigeben') }}</button></form>{% endif %}
+        {% if g.user.is_admin and not t.is_default and not t.errors and t.scope != 'private' %}
+        <form method="post" action="{{ url_for('set_game_default', slug=schema.slug, session=lobby) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="ref" value="{{ t.ref }}"><button class="linkish">{{ _('Als Gruppen-Standard') }}</button></form>
+        {% endif %}
+        {% if t.deletable %}<form method="post" action="{{ url_for('template_delete', tid=t.id, session=lobby) }}" data-confirm="{{ _('Vorlage „{v0}“ löschen?', v0=t.name) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="linkish danger">{{ _('Vorlage löschen') }}</button></form>{% endif %}
+      </div>
+    </details>
+  </div>
+</article>
+{% endmacro %}
+<section class="panel template-library" id="game-templates" data-template-library>
+  <div class="row spread"><h2>{{ _('YAMLs & Vorlagen') }}</h2><div class="row"><a class="btn" href="{{ url_for('template_new', slug=schema.slug, session=lobby) }}">{{ _('Neue Vorlage') }}</a><a href="{{ url_for('import_view', game=schema.slug, session=lobby) }}">{{ _('YAML importieren') }}</a></div></div>
+  {% if chosen %}
+  <section class="status-note stack" id="choose-lobby">
+    <strong>{{ _(chosen.name) if chosen.ref == 'default' else chosen.name }}</strong>
+    {{ play_form(chosen, sessions) }}
+    <a class="small" href="{{ url_for('game', slug=schema.slug, tab='templates') }}">{{ _('Abbrechen') }}</a>
+  </section>
+  {% endif %}
+  {% if templates|length > 3 %}
+  <div class="row template-filter"><label>{{ _('Vorlagen suchen') }}<input type="search" data-template-query placeholder="{{ _('Name oder Ersteller') }}"></label>
+    <label>{{ _('Anzeigen') }}<select data-template-scope><option value="all">{{ _('Alle Vorlagen') }}</option><option value="mine">{{ _('Meine Vorlagen') }}</option><option value="shared">{{ _('Gruppen-Vorlagen') }}</option></select></label>
+  </div>
+  {% endif %}
+  <div class="small muted template-column-labels" aria-hidden="true"><span>{{ _('Vorlage') }}</span><span>{{ _('Erstellt von') }}</span><span>{{ _('Vom Spiel-Standard') }}</span><span>{{ _('Aktionen') }}</span></div>
+  <section data-template-group><h3>{{ _('Empfohlene Vorlage') }}</h3>{{ template_row(recommended) }}</section>
+  {% for title, items in [
+    (_('Meine Vorlagen'), templates|selectattr('mine', 'defined')|selectattr('mine')|rejectattr('ref', 'equalto', recommended.ref)|list),
+    (_('Gruppen-Vorlagen'), templates|rejectattr('mine')|rejectattr('ref', 'equalto', recommended.ref)|rejectattr('ref', 'equalto', 'default')|list),
+    (_('Spiel-Standard'), templates|selectattr('ref', 'equalto', 'default')|rejectattr('ref', 'equalto', recommended.ref)|list)
+  ] %}{% if items %}<section data-template-group><h3>{{ title }}</h3>{% for t in items %}{{ template_row(t) }}{% endfor %}</section>{% endif %}{% endfor %}
+  <p data-template-empty hidden>{{ _('Keine passenden Vorlagen gefunden.') }}</p>
+</section>

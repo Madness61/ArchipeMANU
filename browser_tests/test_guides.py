@@ -6,12 +6,12 @@ from .test_players import register,upload_world
 def test_players_edit_shared_installation_guide_and_see_last_author(actors,artifact_dir):
     a,b=actors.alice,actors.bob
     register(a,'Alice');register(b,'Bob');upload_world(a)
-    a.goto('/games/browser_test_world')
+    a.goto('/games/browser_test_world?tab=installation')
     a.locator('#game-overview').get_by_role('link',name='Installationsanleitung bearbeiten',exact=True).click()
     a.get_by_label('Setup-Schritte (Text)',exact=True).fill('Client installieren und mit dem Raum verbinden.')
     a.get_by_role('button',name='Guide speichern',exact=True).click()
     expect(a.locator('.guide-author')).to_contain_text('Alice')
-    b.goto('/games/browser_test_world')
+    b.goto('/games/browser_test_world?tab=installation')
     expect(b.locator('.guide-author')).to_contain_text('Alice')
     b.locator('#game-guide').get_by_role('link',name='Installationsanleitung bearbeiten',exact=True).click()
     expect(b.get_by_label('Setup-Schritte (Text)',exact=True)).to_have_value('Client installieren und mit dem Raum verbinden.')

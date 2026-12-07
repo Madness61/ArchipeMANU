@@ -86,7 +86,7 @@ class ConfigurationTests(unittest.TestCase):
             return next(e for e in session_entries(self.sid) if e["id"]==self.eid)
 
     def preview(self):
-        response = self.client.get(f"/entries/{self.eid}/options?expert=1")
+        response = self.post(f"/entries/{self.eid}/options?expert=1", {"_action": "preview"})
         self.assertEqual(response.status_code,200)
         match = re.search(r'<pre class="log">(.*?)</pre>',response.get_data(as_text=True),re.S)
         self.assertIsNotNone(match,response.data)

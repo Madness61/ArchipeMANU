@@ -30,7 +30,7 @@ class TemplateDeletionTests(unittest.TestCase):
     def test_import_has_delete_actions_but_remains_immutable(self):
         row = self.imported()
         tid = row['id']
-        page = self.friend.get('/games/test_world').get_data(as_text=True)
+        page = self.friend.get('/games/test_world?tab=templates').get_data(as_text=True)
         self.assertIn(f'action="/templates/{tid}/delete"', page)
         self.assertNotIn(f'href="/templates/{tid}/edit"', page)
         self.assertIn(f'/templates/{tid}/source', page)
@@ -49,15 +49,15 @@ class TemplateDeletionTests(unittest.TestCase):
         self.post('/games/test_world/templates/new', {'name': 'My saved settings'}, client=self.friend)
         with self.app.app_context():
             tid = db.query('SELECT id FROM templates', one=True)['id']
-        page = self.friend.get('/games/test_world').get_data(as_text=True)
+        page = self.friend.get('/games/test_world?tab=templates').get_data(as_text=True)
         self.assertIn(f'action="/templates/{tid}/delete"', page)
         self.assertIn(f'href="/templates/{tid}/edit"', page)
-        self.assertEqual(self.post(f'/templates/{tid}/delete', {}, client=self.friend).location, '/games/test_world')
+        self.assertEqual(self.post(f'/templates/{tid}/delete', {}, client=self.friend).location, '/games/test_world?tab=templates')
 
     def test_delete_is_owner_or_admin_only_authenticated_post_and_csrf_protected(self):
         row = self.imported()
         url = f"/templates/{row['id']}/delete"
-        self.assertNotIn(f'action="{url}"', self.other.get('/games/test_world').get_data(as_text=True))
+        self.assertNotIn(f'action="{url}"', self.other.get('/games/test_world?tab=templates').get_data(as_text=True))
         self.assertNotIn('Saved YAML', self.other.get('/profile').get_data(as_text=True))
         self.assertEqual(self.post(url, {}, client=self.other).status_code, 403)
         self.assertEqual(self.friend.post(url, data={}).status_code, 403)
@@ -99,4 +99,4 @@ class TemplateDeletionTests(unittest.TestCase):
             self.assertIn('Vorlage gelöscht.', response.get_data(as_text=True))
         row = self.imported()
         response = self.post(f"/templates/{row['id']}/delete", {'return_to': 'https://example.org/'}, client=self.friend)
-        self.assertEqual(response.location, '/games/test_world')
+        self.assertEqual(response.location, '/games/test_world?tab=templates')

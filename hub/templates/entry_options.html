@@ -1,36 +1,18 @@
 {% extends "base.html" %}
-{% from "option_fields.html" import field with context %}
-{% from "ui.html" import option_tools with context %}
 {% block title %}{{ _("Slotoptionen ·") }} {{ schema.game }}{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('session_view', sid=room.id) }}">{{ _("← Zur Lobby") }}</a></p>
-<h1>{{ _("Deine Optionen ·") }} {{ schema.game }}</h1>
-<p class="muted">{{ _("Priorität: APWorld-Standard → gewählte Vorlage → dein Spielerprofil → diese Lobby-Einstellungen. Deine Lobby-Änderungen haben immer Vorrang.") }}</p>
-<p class="muted small">{{ _("Die gewählte Vorlage wird für diesen Slot als Kopie fixiert. Für eine neue Vorlagenfassung die Vorlage in der Lobby erneut auswählen.") }}</p>
-<p class="small">
-{% if expert %}<a href="{{ url_for('mvp.entry_options', eid=entry.id) }}">{{ _("Einfacher Modus") }}</a>
-{% else %}<a href="{{ url_for('mvp.entry_options', eid=entry.id, expert=1) }}">{{ _("Alle Optionen anzeigen") }}</a>{% endif %}
-</p>
-<form method="post" class="panel" data-option-editor>
+{% set back = url_for('session_view', sid=room.id) %}
+{% set baseline_label = _('{v0} und Spielerprofil', v0=_(template_label)) %}
+<p><a href="{{ back }}">{{ _("← Zur Lobby") }}</a></p>
+{% with editor_title=_('Deine Einstellungen') %}{% include 'editor_head.html' %}{% endwith %}
+<form method="post" class="panel settings-editor" data-option-editor {% if request.method == 'POST' %}data-server-draft="1"{% endif %} data-names-url="{{ url_for('api_names', slug=schema.slug) }}" data-draft-key="{{ g.user.id }}:slot:{{ entry.id }}">
+  {% if not readonly %}<button hidden name="_action" value="save" aria-hidden="true" tabindex="-1"></button>{% endif %}
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-  {% for key,message in errors.items() %}<p class="err">{{ key }}: {{ _(message) }}</p>{% endfor %}
-  {{ option_tools() }}
-  {% for group, opts in groups.items() %}
-    <details class="group">
-      <summary>{{ group }} ({{ opts|length }})</summary>
-      {% for opt in opts %}{{ field(opt) }}{% endfor %}
-    </details>
-  {% endfor %}
-  <p class="row"><button class="primary" name="_action" value="save">{{ _("Einstellungen speichern") }}</button>
-    <button name="_action" value="preview">{{ _("Vorschau aktualisieren") }}</button><a href="{{ url_for('session_view', sid=room.id) }}">{{ _("Zurück") }}</a></p>
-  <p><button name="_action" value="reset">{{ _("Alle Lobby-Änderungen auf Vorlage/Profil zurücksetzen") }}</button></p>
+  {% include 'editor_options.html' %}
+  {% with preview_id='yaml-preview', show_preview=request.form.get('_action') == 'preview' %}{% include 'editor_preview.html' %}{% endwith %}
+  <div class="row sticky-save">
+    <button class="primary" name="_action" value="save">{{ _("Einstellungen speichern") }}</button>
+    <a href="{{ back }}">{{ _("Abbrechen") }}</a>
+  </div>
 </form>
-<details class="panel" id="yaml-preview" style="margin-top:16px" {% if pending %}open{% endif %}>
-  <summary>{{ _("YAML-Vorschau ·") }} {{ _('noch nicht gespeichert') if pending else 'gespeicherte Konfiguration' }}</summary>
-  {% if pending %}<p class="muted small">{{ _("Diese Vorschau wird erst nach „Einstellungen speichern“ für die Generierung verwendet.") }}</p>{% endif %}
-  {% if yaml_preview %}<pre class="log">{{ yaml_preview }}</pre>{% else %}<p class="err">{{ _("Keine gültige YAML: Bitte die markierten Fehler korrigieren.") }}</p>{% endif %}
-</details>
-{% endblock %}
-{% block scripts %}
-<script>window.HUB_NAMES_URL = {{ url_for('api_names', slug=schema.slug)|tojson }};</script>
 {% endblock %}

@@ -17,7 +17,7 @@ def test_saved_yamls_can_be_deleted_from_game_and_profile(actors, live_server, a
     register(bob, 'Bob')
     alice.goto('/games/browser_test_world/templates/new')
     alice.get_by_label('Name der Vorlage', exact=True).fill('My saved settings')
-    alice.get_by_role('button', name='Speichern', exact=True).click()
+    alice.get_by_role('button', name='Vorlage speichern', exact=True).click()
     for name, shared in (('Shared import', True), ('Private import', False)):
         alice.goto('/import')
         alice.get_by_label('… oder Inhalt einfügen', exact=True).fill(
@@ -26,9 +26,9 @@ def test_saved_yamls_can_be_deleted_from_game_and_profile(actors, live_server, a
         alice.get_by_role('button', name='Importieren', exact=True).click()
         expect(alice.get_by_role('link', name=f'{GAME} – {name}', exact=True)).to_be_visible()
 
-    bob.goto('/games/browser_test_world')
+    bob.goto('/games/browser_test_world?tab=templates')
     expect(bob.get_by_role('button', name='Vorlage löschen', exact=True)).to_have_count(0)
-    expect(bob.get_by_role('heading', name='Private import', exact=False)).to_have_count(0)
+    expect(bob.locator('[data-template-row]').filter(has_text='Private import')).to_have_count(0)
     bob.goto('/profile')
     expect(bob.locator('.saved-template')).to_have_count(0)
 
@@ -38,9 +38,9 @@ def test_saved_yamls_can_be_deleted_from_game_and_profile(actors, live_server, a
     delete_label = 'Vorlage löschen' if language == 'de' else 'Delete template'
     for width in (1365, 390):
         alice.set_viewport_size(dict(width=width, height=950))
-        for path, name in (('/profile', 'profile'), ('/games/browser_test_world', 'game')):
+        for path, name in (('/profile', 'profile'), ('/games/browser_test_world?tab=templates', 'game')):
             alice.goto(path)
-            expect(alice.get_by_role('button', name=delete_label, exact=True)).to_have_count(3)
+            expect(alice.get_by_role('button', name=delete_label, exact=True, include_hidden=True)).to_have_count(3)
             assert alice.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             alice.screenshot(path=str(artifact_dir/f'yaml-delete-{name}-{language}-{theme}-{width}.png'), full_page=True)
 
@@ -60,14 +60,15 @@ def test_saved_yamls_can_be_deleted_from_game_and_profile(actors, live_server, a
     expect(alice).to_have_url(live_server.url+'/profile#my-templates')
     expect(alice.locator('.saved-template')).to_have_count(2)
 
-    alice.goto('/games/browser_test_world')
-    card = alice.locator('.preset-grid > .card').filter(has_text='Shared import')
+    alice.goto('/games/browser_test_world?tab=templates')
+    card = alice.locator('[data-template-row]').filter(has_text='Shared import')
     source_url = card.locator('a[href$="/source"]').get_attribute('href')
+    card.locator('.template-menu > summary').click()
     card.get_by_role('button', name=delete_label, exact=True).click()
-    expect(alice.locator('.preset-grid > .card').filter(has_text='Shared import')).to_have_count(0)
+    expect(alice.locator('[data-template-row]').filter(has_text='Shared import')).to_have_count(0)
     assert alice.context.request.get(source_url).status == 404
-    bob.goto('/games/browser_test_world')
-    expect(bob.get_by_role('heading', name='Shared import', exact=False)).to_have_count(0)
+    bob.goto('/games/browser_test_world?tab=templates')
+    expect(bob.locator('[data-template-row]').filter(has_text='Shared import')).to_have_count(0)
 
     # Removing loaded options must not prevent cleaning up a private saved YAML.
     index_path = live_server.root/'schemas'/'index.json'
@@ -80,3 +81,68 @@ def test_saved_yamls_can_be_deleted_from_game_and_profile(actors, live_server, a
     expect(alice.locator('.saved-template')).to_have_count(0)
     assert alice.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     alice.screenshot(path=str(artifact_dir/f'yaml-delete-empty-{language}-{width}.png'), full_page=True)
+
+
+def test_editor_modes_structured_items_and_preview_preserve_saved_values(actors, live_server, artifact_dir):
+    import yaml
+    from .fixtures import SLUG
+
+    page = actors.alice
+    register(page, "Alice")
+    upload_world(page)
+    path = live_server.root / "schemas" / f"{SLUG}.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    schema["options"] += [
+        {"key": "start_inventory", "name": "Start Inventory", "kind": "counter", "default": {},
+         "min": 0, "max": 10, "items": True, "locations": False, "valid_keys": [],
+         "group": "Items", "simple": True, "doc": "Begin with selected items."},
+        {"key": "complex", "name": "Complex", "kind": "raw", "container": "dict", "default": {},
+         "group": "Advanced", "simple": False, "doc": "Advanced configuration."},
+    ]
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    page.goto(f"/import?game={SLUG}")
+    page.locator("textarea[name=text]").fill(
+        f"name: Alice\ndescription: Weighted source\ngame: {GAME}\n{GAME}:\n"
+        "  death_link: false\n  goal: {finish: 1, collect: 2}\n"
+        "  start_inventory: {Potion: 2}\n  complex: {nested: [1, {key: value}]}\n"
+    )
+    page.get_by_role("button", name="Importieren", exact=True).click()
+    page.get_by_role("link", name=f"{GAME} – Weighted source", exact=True).click()
+    row = page.locator("[data-template-row]").filter(has_text="Weighted source")
+    row.locator(".template-menu > summary").click()
+    row.get_by_role("link", name="Anpassen (Kopie)", exact=True).click()
+    option_search = page.locator("[data-option-search]")
+    option_search.fill("Begin with")
+    page.get_by_role("textbox", name="Anzahl für Potion", exact=True).fill("4")
+    page.get_by_role("combobox", name="Name suchen …", exact=True).fill("Key")
+    page.get_by_role("button", name="Hinzufügen", exact=True).click()
+    option_search.fill("goal")
+    mode = page.get_by_role("checkbox", name="Experten-Modus", exact=True)
+    expect(page.locator("#f-goal")).to_be_hidden()
+    mode.check()
+    expect(page.locator("#f-goal")).to_contain_text("collect: 2")
+    mode.uncheck()
+    page.locator("[data-option-changed]").check()
+    option_search.fill("")
+    expect(page.locator(".opt:visible")).to_have_count(1)
+    page.locator("[data-editor-preview] > summary").click()
+    preview = page.locator("[data-editor-preview] pre")
+    expect(preview).to_contain_text("Potion: 4")
+    page.get_by_role("textbox", name="Anzahl für Potion", exact=True).fill("bad")
+    expect(page.locator("[data-preview-errors]")).to_contain_text("Anzahl muss eine Zahl sein")
+    expect(page.get_by_role("button", name="YAML herunterladen", exact=True)).to_be_disabled()
+    page.get_by_role("textbox", name="Anzahl für Potion", exact=True).fill("4")
+    expect(preview).to_contain_text("Potion: 4")
+    values = yaml.safe_load(preview.inner_text())[GAME]
+    assert values["death_link"] is False
+    assert values["goal"] == {"finish": 1, "collect": 2}
+    assert values["start_inventory"] == {"Potion": 4, "Key": 1}
+    assert values["complex"] == {"nested": [1, {"key": "value"}]}
+    page.reload()
+    option_search.fill("start_inventory")
+    expect(page.get_by_role("textbox", name="Anzahl für Potion", exact=True)).to_have_value("4")
+    page.set_viewport_size({"width": 390, "height": 950})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.screenshot(path=str(artifact_dir / "structured-editor-mobile.png"), full_page=True)
+    page.get_by_role("button", name="Vorlage speichern", exact=True).click()
+    expect(page.locator("[data-template-row]").filter(has_text="Weighted source (angepasst)")).to_be_visible()

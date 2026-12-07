@@ -1,0 +1,14 @@
+{% from "option_fields.html" import field with context %}
+{% from "ui.html" import option_tools with context %}
+{% for key,message in errors.items() if not key.startswith('_name') and key not in (schema.options|map(attribute='key')|list) %}
+<p class="err">{{ key }} · {{ _(message) }}</p>
+{% endfor %}
+{{ option_tools(groups, baseline_label, request.form.get('_expert') == '1' if request.method == 'POST' else expert, readonly) }}
+<div class="option-groups">
+{% for group, opts in groups.items() %}
+  <details class="group" data-option-group="{{ loop.index }}" {% if opts|selectattr('key', 'in', errors)|list %}open{% endif %}>
+    <summary>{{ _(group) }} <span class="muted small">({{ opts|length }})</span></summary>
+    {% for opt in opts %}{{ field(opt) }}{% endfor %}
+  </details>
+{% endfor %}
+</div>

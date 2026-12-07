@@ -4,13 +4,14 @@
 {% block content %}
 <div class="page-head">
   <div><p class="eyebrow">{{ _("Ein Spiel für jeden") }}</p><h1>{{ _("Spielebibliothek") }}</h1><p class="muted">{{ _("Finde dein Spiel und erfahre, was du zum Mitspielen brauchst: Originalspiel, ROM, Emulator, Mod oder Spielclient.") }}</p></div>
-  <div class="row"><a href="{{ url_for('import_view') }}" class="btn">{{ _("Vorlage importieren") }}</a>
-  <a href="#library-management" class="btn">{{ _("APWorlds & Versionen") }}</a>
+  <div class="row library-head-actions"><a href="{{ url_for('community.game_add', session=lobby) }}" class="btn primary">{{ _("+ Spiel hinzufügen") }}</a>
+  <a href="{{ url_for('import_view', session=lobby) }}" class="btn">{{ _("YAML importieren") }}</a>
+  <a href="#library-management" class="btn">{{ _("APWorlds verwalten") }}</a>
   </div>
 </div>
 <form method="get" class="panel filter-bar library-filters" role="search" aria-label="{{ _("Spiele filtern") }}" id="library-filters">
   <input type="hidden" name="collection" value="{{ collection }}">
-  <div class="row library-collections" role="group" aria-label="{{ _('Spiele entdecken') }}">{% for value,label in [('all',_('Alle Spiele')),('recent',_('Zuletzt gespielt')),('played',_('Von der Gruppe gespielt')),('favorites',_('Favoriten'))] %}<a class="btn small" data-library-collection="{{ value }}" href="{{ url_for('games',collection=value) }}" {% if collection == value %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
+  <div class="row library-collections" role="group" aria-label="{{ _('Spiele entdecken') }}">{% for value,label in [('all',_('Alle Spiele')),('recent',_('Zuletzt gespielt')),('played',_('Von der Gruppe gespielt')),('favorites',_('Favoriten'))] %}<a class="btn small" data-library-collection="{{ value }}" href="{{ url_for('games',collection=value,session=lobby) }}" {% if collection == value %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
   <label class="search-field">{{ _("Spiel suchen") }} <input name="q" value="{{ q }}" placeholder="{{ _("Name oder hinzugefügt von …") }}" type="search"></label>
   <label>{{ _("Genre") }}<select name="genre" aria-label="{{ _("Genre") }}"><option value="all">{{ _("Alle Genres") }}</option>{% for value in genres %}<option value="{{ value }}" {% if genre == value %}selected{% endif %}>{{ value|catalog_label }}</option>{% endfor %}</select></label>
   <details id="library-more" {% if state != 'all' or kind != 'all' or setup != 'all' %}open{% endif %}><summary>{{ _('Weitere Filter') }}</summary><div class="row">
@@ -19,7 +20,7 @@
   <label>{{ _("Benötigte Einrichtung") }}<select name="setup" aria-label="{{ _("Benötigte Einrichtung") }}"><option value="all">{{ _("Alle Einrichtungsarten") }}</option>{% for value,label in setup_types.items() %}<option value="{{ value }}" {% if setup == value %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
   </div></details>
   <button data-filter-submit>{{ _("Filtern") }}</button>
-  <a class="small" href="{{ url_for('games') }}" data-filter-reset>{{ _("Zurücksetzen") }}</a>
+  <a class="small" href="{{ url_for('games', session=lobby) }}" data-filter-reset>{{ _("Zurücksetzen") }}</a>
   <span class="muted small live-filter-hint" hidden>{{ _("Suche und Filter wirken sofort.") }}</span>
 </form>
 <details class="library-help"><summary>{{ _('Hinweise zur Spielauswahl') }}</summary><p class="status-note">{{ _("„Für Lobby auswählbar“ bedeutet, dass du das Spiel in einer Lobby auswählen und einstellen kannst. Fürs Spielen können noch Originalspiel, ROM, Emulator oder Mods nötig sein. Benötigt die Generierung eine ROM, muss der Host sie vorher auf dem Rechner einrichten, auf dem dieser Hub die Runde generiert.") }}</p>
@@ -47,7 +48,7 @@
     </p>
     <div class="row library-actions">
       <form method="post" action="{{ url_for('profile') }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="_action" value="favorite"><input type="hidden" name="game" value="{{ item.slug }}"><input type="hidden" name="favorite" value="{{ '0' if item.favorite else '1' }}"><button class="small" aria-label="{{ _('Favorit entfernen') if item.favorite else _('Als Favorit merken') }}" title="{{ _('Favorit entfernen') if item.favorite else _('Als Favorit merken') }}">{{ '★' if item.favorite else '☆' }}</button></form>
-      <a class="btn primary" href="{{ url_for('game', slug=item.slug) }}">{{ _("Spiel öffnen") }}</a>
+      <a class="btn primary" href="{{ url_for('game', slug=item.slug, session=lobby) }}">{{ _("Spiel öffnen") }}</a>
       {% if not item.installed %}
         <span class="muted small">{% if item.active %}{{ _("Die APWorld ist aktiviert. Das Einlesen läuft automatisch; bei Fehlern das Admin-Protokoll prüfen.") }}{% else %}{{ _("Eine gespeicherte Version aktivieren, um die Spieloptionen automatisch einzulesen.") }}{% endif %}</span>
       {% endif %}
@@ -57,10 +58,9 @@
   </article>
   {% endfor %}
 </div>
-<div class="panel empty-state" id="library-empty" {% if rows %}hidden{% endif %}><h3>{{ _("Keine passenden Spiele gefunden") }}</h3><p>{{ _("Versuche einen anderen Suchbegriff oder setze die Filter zurück. Du kannst auch ein weiteres Spiel hinzufügen.") }}</p><a class="btn" href="{{ url_for('games') }}" data-filter-reset>{{ _("Alle Spiele anzeigen") }}</a></div>
+<div class="panel empty-state" id="library-empty" {% if rows %}hidden{% endif %}><h3>{{ _("Keine passenden Spiele gefunden") }}</h3><p>{{ _("Versuche einen anderen Suchbegriff oder setze die Filter zurück. Du kannst auch ein weiteres Spiel hinzufügen.") }}</p><a class="btn" href="{{ url_for('games', session=lobby) }}" data-filter-reset>{{ _("Alle Spiele anzeigen") }}</a> <a class="btn primary" href="{{ url_for('community.game_add', session=lobby) }}">{{ _("+ Spiel hinzufügen") }}</a></div>
 <details class="panel" id="library-management"><summary>{{ _("APWorlds & Versionen") }}</summary>
   <p class="small muted">{{ _('Technische Verwaltung: APWorlds hinzufügen, aktivieren oder archivierte Versionen herunterladen. Die Spielauswahl erfolgt oben oder in deiner Lobby.') }}</p>
-  <p><a href="{{ url_for('community.game_add') }}" class="btn primary">{{ _("+ Spiel hinzufügen") }}</a></p>
   {% for item in library %}    {% if item.versions %}
     <details data-world-module="{{ item.slug }}" style="margin-top:12px"><summary class="small">{{ item.name }} · {{ _("Gespeicherte APWorld-Versionen (") }}{{ item.versions|length }})</summary>
       {% for version in item.versions %}

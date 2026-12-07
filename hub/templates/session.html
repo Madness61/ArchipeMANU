@@ -40,7 +40,8 @@
       <label>{{ _("Grundeinstellungen") }}<select name="ref" id="add-ref" aria-label="{{ _("Grundeinstellungen") }}"><option value="">{{ _("Standardauswahl der Gruppe") }}</option>{% for t in selection_templates %}<option value="{{ t.ref }}" {% if t.ref == selected_ref %}selected{% endif %} {% if t.errors %}disabled{% endif %}>{{ _(t.name) if t.ref == 'default' else t.name }} · {{ _('Spielvorgaben') if t.ref == 'default' else t.source }}{{ ' · ' ~ t.summary|length ~ _(' Änderungen') if t.summary else '' }}{{ _(' (inkompatibel)') if t.errors else '' }}</option>{% endfor %}</select></label>
       <div class="row selection-actions"><button name="_action" value="edit">{{ _("Einstellungen anpassen") }}</button><button name="_action" value="base" class="primary" id="use-base-values">{{ _('Vorlage übernehmen') if selected_template and selected_template.ref != 'default' else _('Standardwerte übernehmen') }}</button></div>
     </form>
-    <details class="technical-options game-picker"><summary>{{ _("Spielkatalog öffnen") }}</summary><label>{{ _("Spiel im Katalog suchen") }}<input type="search" data-game-search placeholder="{{ _("Welches Spiel möchtest du spielen?") }}"></label><div class="selection-catalog">{% for slug,info in games %}<button type="button" data-choose-game="{{ slug }}">{{ game_art(info.game, slug, true) }}<span>{{ info.game }}</span></button>{% endfor %}</div><p class="small muted" data-game-empty hidden>{{ _("Kein passendes Spiel gefunden.") }}</p></details>
+    <details class="technical-options game-picker"><summary>{{ _("Spielkatalog öffnen") }}</summary><label>{{ _("Spiel im Katalog suchen") }}<input type="search" data-game-search placeholder="{{ _("Welches Spiel möchtest du spielen?") }}"></label><div class="selection-catalog">{% for slug,info in games %}<button type="button" data-choose-game="{{ slug }}">{{ game_art(info.game, slug, true) }}<span>{{ info.game }}</span></button>{% endfor %}</div><p class="small muted" data-game-empty hidden>{{ _("Kein passendes Spiel gefunden.") }} <a href="{{ url_for('community.game_add', session=s.id) }}">{{ _("+ Spiel hinzufügen") }}</a></p></details>
+    <div class="row small game-picker-links"><a href="{{ url_for('community.game_add', session=s.id) }}">{{ _("+ Spiel hinzufügen") }}</a><a href="{{ url_for('games', session=s.id) }}">{{ _("Spielebibliothek") }}</a></div>
     <div class="template-explanation" id="template-explanation" aria-live="polite">
       {% if selected_template %}<strong>{{ _(selected_template.name) if selected_template.ref == 'default' else selected_template.name }}</strong><p class="small">{{ _(selected_template.description) if selected_template.ref == 'default' else selected_template.description }}</p>{% if selected_template.summary %}<p class="small muted">{{ selected_template.summary|length }} {{ _("Abweichungen vom Spiel-Standard:") }}</p><ul class="summary">{% for name,value in selected_template.summary[:6] %}<li>{{ name }}: {{ value }}</li>{% endfor %}</ul>{% if selected_template.summary|length > 6 %}<p class="small muted">{{ _("Weitere Werte siehst du unter „Einstellungen anpassen“.") }}</p>{% endif %}{% endif %}{% else %}<p class="small muted">{{ _("Wähle ein Spiel, um die Grundwerte und verfügbaren Vorlagen zu sehen.") }}</p>{% endif %}
     </div>
@@ -57,7 +58,7 @@
 {% for e in entries %}
 <tr data-ready="{{ 'true' if e.ready_valid else 'false' }}">
   <td><span class="avatar" aria-hidden="true">{{ e.username[:1]|upper }}</span><div class="participant-name"><strong>{{ e.username }}</strong><div class="muted small">{{ _("Spielername:") }} {{ e.slot }}</div></div></td>
-  <td><div class="participant-game">{{ game_art(e.game_name, e.game, true) }}<div>{% if e.installed %}<a href="{{ url_for('game', slug=e.game) }}">{{ e.game_name }}</a>{% else %}<span class="err">{{ e.game }} {{ _("nicht installiert") }}</span>{% endif %}
+  <td><div class="participant-game">{{ game_art(e.game_name, e.game, true) }}<div>{% if e.installed %}<a href="{{ url_for('game', slug=e.game, session=s.id if not s.locked and is_member else none) }}">{{ e.game_name }}</a>{% else %}<span class="err">{{ e.game }} {{ _("nicht installiert") }}</span>{% endif %}
     <div class="muted small">{{ e.template_label }}</div>
     </div></div>
     {% if e.world_error %}<p class="err small">{{ _(e.world_error) }}</p>{% endif %}
@@ -175,5 +176,4 @@
 {% block scripts %}
 <script>window.HUB_TEMPLATES_URL = {{ url_for('api_templates', slug='__SLUG__')|tojson }};</script>
 <script>window.HUB_SELECTION_TEMPLATES = {{ selection_template_info|tojson }};</script>
-{% if selection %}<script>window.HUB_NAMES_URL = {{ url_for('api_names', slug=selection.schema.slug)|tojson }};</script>{% endif %}
 {% endblock %}

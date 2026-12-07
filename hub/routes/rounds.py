@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
-from hub import ap_bridge, config, db, stats, yamlgen
+from hub import ap_bridge, config, db, i18n, stats, yamlgen
 from hub.services import rounds as mvp
 from hub.routes.registry import rounds as bp
 
@@ -134,41 +134,50 @@ def entry_options(eid):
     issue = ap_bridge.world_error(entry['game'], entry['selected_apworld_sha'])
     if issue:
         abort(409, issue)
-    from hub.services.selection import entry_preset, user_values, session_entries, entry_yaml
-    _, template_values, found, requirements = entry_preset(schema, entry)
+    from hub.services.selection import entry_preset, user_values, session_entries, entry_yaml, option_groups
+    template_label, template_values, found, requirements = entry_preset(schema, entry)
     overrides = db.loads(entry['option_overrides'])
     owner = db.query('SELECT * FROM users WHERE id=?', (entry['user_id'],), one=True)
     baseline = user_values(schema, template_values, owner)
     effective = user_values(schema, template_values, owner, overrides)
+    saved = effective
     errors = yamlgen.validate_values(schema, effective)
     errors.update(yamlgen.validate_requirements(schema, requirements, ap_bridge.index().get('ap_version', '0.0.0')))
     if not found:
         errors['_template'] = 'Die gewählte Vorlage fehlt oder wurde verändert. Bitte eine gültige Vorlage wählen.'
     pending = False
+    action = request.form.get('_action', 'save')
     if request.method == 'POST':
-        if request.form.get('_action') == 'reset':
+        if action in ('reset', 'reset_draft'):
             updated, field_errors = ({}, yamlgen.validate_values(schema, baseline))
         else:
             updated, field_errors = yamlgen.parse_lobby_form(schema, request.form, overrides, baseline)
         errors = {k: v for k, v in errors.items() if k in ('_template', 'requires')}
         errors.update(field_errors)
         pending = True
-        if not errors and request.form.get('_action') != 'preview' and (not request.form.get('_reset_option')):
+        if not errors and action in ('save', 'reset') and not request.form.get('_reset_option'):
             mvp.update_open_entry(eid, "option_overrides=?, ready=0, ready_hash=''", (db.dumps(updated),))
             flash('Deine Einstellungen wurden gespeichert; bitte erneut als bereit markieren.', 'info')
             return redirect(url_for('session_view', sid=room['id']))
         effective = user_values(schema, template_values, owner, updated)
         if errors:
             flash('Bitte fehlerhafte Optionen korrigieren. Es wurde nichts gespeichert.', 'error')
-    groups = {}
-    expert = request.args.get('expert') == '1'
-    for option in schema['options']:
-        if expert or option['key'] in overrides or effective.get(option['key']) != option.get('default') or (option.get('simple') and option.get('group') != 'Item & Location Options' and (option.get('kind') != 'raw')):
-            groups.setdefault(option['group'], []).append(option)
-    selected = next((e for e in session_entries(room['id']) if e['id'] == eid))
-    selected['values'] = effective
-    yaml_preview = entry_yaml(selected, schema, ap_bridge.index().get('ap_version', '0.0.0')) if not errors else ''
-    return render_template('entry_options.html', entry=entry, room=room, schema=schema, baseline=baseline, groups=groups, values=effective, errors=errors, yg=yamlgen, expert=expert, yaml_preview=yaml_preview, pending=pending, lobby=True)
+    yaml_preview = ''
+    if request.method == 'POST' and action in ('preview', 'download') and not errors:
+        selected = next(e for e in session_entries(room['id']) if e['id'] == eid)
+        selected['values'] = effective
+        yaml_preview = entry_yaml(selected, schema, ap_bridge.index().get('ap_version', '0.0.0'))
+    if request.method == 'POST' and action == 'preview' and request.accept_mimetypes.best == 'application/json':
+        return jsonify(yaml=yaml_preview, errors=i18n.error_messages(errors)), 400 if errors else 200
+    if request.method == 'POST' and action == 'download' and not errors:
+        return send_file(io.BytesIO(yaml_preview.encode('utf-8')), as_attachment=True,
+                         download_name=selected['slot'] + '.yaml', mimetype='application/yaml')
+    return render_template('entry_options.html', entry=entry, room=room, schema=schema,
+                           baseline=baseline, saved=saved, template_label=template_label,
+                           groups=option_groups(schema), values=effective, errors=errors,
+                           yg=yamlgen, expert=request.args.get('expert') == '1', yaml_preview=yaml_preview,
+                           pending=pending, lobby=True)
+
 
 @bp.route('/entries/<int:eid>/ready', methods=['POST'])
 def entry_ready(eid):
@@ -525,11 +534,11 @@ def guide_edit(slug):
                              mod_url=mod,source_url=url,steps=field('steps',8000),trouble=field('trouble',4000),
                              setup_type=setup_type,requirements=field('requirements',4000) if 'requirements' in request.form else (old or {}).get('requirements','')),user,mvp.utc_now())
         flash('Guide gespeichert.', 'info')
-        return redirect(url_for('game', slug=slug, _anchor='game-guide'))
+        return redirect(url_for('game', slug=slug, tab='installation', _anchor='game-guide'))
     values = dict(old or {})
     values.update(setup_type=info['setup_type'],requirements=(old or {}).get('requirements') or '\n'.join(info['requirements']),
                   steps=(old or {}).get('steps') or '\n\n'.join(info['steps']))
     if not old:
         values['source_url'] = info['source_url']
     return render_template('guide_edit.html', schema=schema, guide=old, values=values, setup_types=game_catalog.SETUP_TYPES,
-                           back_url=url_for('game',slug=slug,_anchor='game-guide'))
+                           back_url=url_for('game',slug=slug,tab='installation',_anchor='game-guide'))

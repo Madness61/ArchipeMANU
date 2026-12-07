@@ -52,57 +52,30 @@
     if (event.target.closest("#sidebar-body a") && mobile.matches) setMenu(false);
   });
 
-  // Option search only hides controls; it never removes/disables submitted values.
-  $$("[data-option-editor]").forEach(editor => {
-    const search = editor.querySelector("[data-option-search]");
-    if (!search) return;
-    const options = $$(".opt", editor), groups = $$("details.group", editor);
-    const starts = new Map(options.map(option => [option, JSON.stringify($$("input,select,textarea", option).filter(n => n.name && n.name !== "_r").map(n => [n.name,n.value,n.checked]))]));
-    const openStates = new Map();
-    const updateChanges = () => {
-      const changed = options.filter(option => {
-        const edited = starts.get(option) !== JSON.stringify($$("input,select,textarea", option).filter(n => n.name && n.name !== "_r").map(n => [n.name,n.value,n.checked]));
-        option.classList.toggle("is-edited", edited);
-        let flag = option.querySelector(".edit-flag");
-        if (edited && !flag) { flag = document.createElement("span"); flag.className = "chip edit-flag"; flag.setAttribute("aria-hidden", "true"); flag.textContent = "Bearbeitet"; option.querySelector("label.name").append(flag); }
-        if (flag) flag.hidden = !edited;
-        return edited || option.classList.contains("changed");
-      });
-      const list = editor.querySelector("[data-option-changes]");
-      list.replaceChildren();
-      changed.forEach(option => {
-        const item = document.createElement("li"), name = document.createElement("strong");
-        name.textContent = option.dataset.optionName;
-        const field = option.querySelector("[id^='f-']");
-        const current = field?.type === "checkbox" ? (field.checked ? "An" : "Aus") : field?.value || window.HUB_I18N.t("Komplexer Wert");
-        item.append(name, document.createTextNode(" · " + current.slice(0,120)));
-        list.append(item);
-      });
-      editor.querySelector("[data-change-count]").textContent = String(changed.length);
-      if (!changed.length) { const item = document.createElement("li"); item.textContent = window.HUB_I18N.t("Keine angepassten Werte."); list.append(item); }
-    };
-    const filterOptions = () => {
-      const query = search.value.toLocaleLowerCase(window.HUB_I18N.locale).trim();
+  const templateLibrary = document.querySelector("[data-template-library]");
+  if (templateLibrary?.querySelector("[data-template-query]")) {
+    const query = templateLibrary.querySelector("[data-template-query]");
+    const scope = templateLibrary.querySelector("[data-template-scope]");
+    const filter = () => {
+      const term = query.value.trim().toLocaleLowerCase(window.HUB_I18N.locale);
       let count = 0;
-      options.forEach(option => {
-        const visible = !query || option.textContent.toLocaleLowerCase(window.HUB_I18N.locale).includes(query) || option.dataset.optionKey.includes(query);
-        option.hidden = !visible; if (visible) count++;
+      $$("[data-template-group]", templateLibrary).forEach(group => {
+        let visible = 0;
+        $$("[data-template-row]", group).forEach(row => {
+          const matchesScope = scope.value === "all" ||
+            (scope.value === "mine" ? row.dataset.templateMine : row.dataset.templateShared) === "1";
+          row.hidden = !matchesScope || !row.dataset.templateSearch.toLocaleLowerCase(window.HUB_I18N.locale).includes(term);
+          if (!row.hidden) visible++;
+        });
+        group.hidden = !visible;
+        count += visible;
       });
-      groups.forEach(group => {
-        if (query && !openStates.has(group)) openStates.set(group, group.open);
-        group.hidden = !$$(".opt",group).some(option => !option.hidden);
-        if (query && !group.hidden) group.open = true;
-        if (!query && openStates.has(group)) { group.open = openStates.get(group); openStates.delete(group); }
-      });
-      editor.querySelector("[data-option-count]").textContent = count + window.HUB_I18N.t(" von ") + options.length + window.HUB_I18N.t(" Optionen");
-      editor.querySelector("[data-options-empty]").hidden = count > 0;
+      templateLibrary.querySelector("[data-template-empty]").hidden = count > 0;
     };
-    search.addEventListener("input", filterOptions);
-    editor.querySelector("[data-option-search-clear]").addEventListener("click", () => { search.value = ""; filterOptions(); search.focus(); });
-    editor.addEventListener("input", updateChanges);
-    editor.addEventListener("change", updateChanges);
-    filterOptions(); updateChanges();
-  });
+    query.addEventListener("input", filter);
+    scope.addEventListener("change", filter);
+    filter();
+  }
 
   // All cards are present so filtering never reloads the page or loses input focus.
   const chooseGame = document.getElementById("add-game");
@@ -308,9 +281,6 @@
     }, 8000);
   }
 
-  // Option docs: click to expand.
-  $$(".opt .doc").forEach((el) => el.addEventListener("click", () => el.classList.toggle("open")));
-
   // Fetch a progression item's exact checks only after an explicit reveal.
   $$("details[data-progression-url]").forEach((details) => {
     let loaded = false;
@@ -354,33 +324,9 @@
     if (!sel.value) return;
     const field = document.getElementById(sel.dataset.set);
     field.value = sel.value;
-    field.dispatchEvent(new Event("input"));
+    field.dispatchEvent(new Event("input", {bubbles: true}));
     sel.value = "";
   }));
-
-  // Item/location name pickers for list-style options.
-  let namesPromise = null;
-  const loadNames = () => (namesPromise ??= fetch(window.HUB_NAMES_URL).then((r) => r.json()));
-  $$(".name-picker").forEach((input, i) => {
-    const list = document.createElement("datalist");
-    list.id = "names-" + i;
-    input.setAttribute("list", list.id);
-    input.after(list);
-    const fill = (names) => { list.replaceChildren(...names.map((n) => new Option(n))); };
-    if (input.dataset.keys) fill(input.dataset.keys.split("\n").filter(Boolean));
-    else if (input.dataset.source) input.addEventListener("focus", () => loadNames().then((d) => fill(d[input.dataset.source])), { once: true });
-
-    const add = () => {
-      const name = input.value.trim();
-      if (!name) return;
-      const target = document.getElementById(input.dataset.target);
-      const line = input.dataset.counter === "1" ? name + ": 1" : name;
-      target.value = (target.value.trim() ? target.value.trimEnd() + "\n" : "") + line;
-      input.value = "";
-    };
-    input.nextElementSibling.nextElementSibling?.addEventListener("click", add);
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
-  });
 
   // Session page: template dropdowns depend on the chosen game.
   const templatesFor = (slug) => fetch(window.HUB_TEMPLATES_URL.replace("__SLUG__", encodeURIComponent(slug))).then((r) => r.json());
@@ -457,14 +403,6 @@
       explainTemplate();
     });
   }
-
-  // Changing a field never requires opting in to inheritance; reset is optional.
-  const showOptionReset = event => {
-    const reset = event.target.closest(".opt")?.querySelector("[data-option-reset]");
-    if (reset) reset.hidden = false;
-  };
-  document.addEventListener("input", showOptionReset);
-  document.addEventListener("change", showOptionReset);
 
   document.addEventListener("focusin", event => {
     const sel = event.target.closest("select.entry-ref");
