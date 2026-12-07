@@ -31,7 +31,7 @@
       <ul class="stack">{% for row in required_roms %}<li>
         <div class="row"><strong>{{ row.game }}</strong><span class="chip {{ 'ok' if row.state == 'available' else 'warn' }}">{{ _(row.message) }}</span>
         {% if row.state != 'available' %}
-        <a href="{{ url_for('game', slug=row.slug, session=s.id, _anchor='base-rom') }}">{{ _("ROM bereitstellen") if (g.user.is_admin or g.user.is_trusted) and row.state != 'review' else _("ROM-Anforderungen ansehen") }}</a>
+        <a href="{{ url_for('game', slug=row.slug, tab='installation', session=s.id, _anchor='base-rom') }}">{{ _("ROM bereitstellen") if (g.user.is_admin or g.user.is_trusted) and row.state != 'review' else _("ROM-Anforderungen ansehen") }}</a>
         {% endif %}</div>
       </li>{% endfor %}</ul>
     </section>
@@ -82,7 +82,6 @@
 {% block scripts %}
 {% if console_primary %}<link rel="stylesheet" href="{{ url_for('static',filename='console.css') }}"><script src="{{ url_for('static',filename='console.js') }}" defer></script>{% endif %}
 <script>window.HUB_TEMPLATES_URL = {{ url_for('api_templates', slug='__SLUG__')|tojson }};window.HUB_SELECTION_TEMPLATES = {{ selection_template_info|tojson }};</script>
-{% if selection %}<script>window.HUB_NAMES_URL = {{ url_for('api_names',slug=selection.schema.slug)|tojson }};</script>{% endif %}
 <script src="{{ url_for('static',filename='round.js') }}" defer></script>
 {% if play and not race %}<script src="{{ url_for('static',filename='progression.js') }}" defer></script>{% endif %}
 {% endblock %}

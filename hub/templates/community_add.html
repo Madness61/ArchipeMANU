@@ -1,20 +1,49 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Spiel hinzufügen ·") }} {{ app_name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="{{ url_for('games') }}">{{ _("← Spielebibliothek") }}</a></p>
-<div class="row spread"><h1>{{ _("Neues Spiel hinzufügen") }}</h1><span class="chip">{{ _("Für alle Spieler") }}</span></div>
-<p class="muted">{{ _("Vertrauenswürdige Benutzer und Admins aktivieren APWorlds direkt. Andere Uploads werden zur Adminfreigabe archiviert.") }}</p>
-<form method="post" action="{{ url_for('community.game_add') }}" enctype="multipart/form-data" class="panel stack" style="margin-top:18px">
-  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-  <div class="grid">
-    <label>{{ _("Spielname (optional, sonst APWorld-Manifest)") }}<br><input name="name" value="{{ request.form.get('name', '') }}" maxlength="100" style="width:100%" placeholder="{{ _("z. B. Dark Souls III") }}"></label>
-    <label>{{ _("Custom APWorld *") }}<br><input type="file" name="apworld" accept=".apworld" required></label>
-    <label>{{ _("Passende YAML-Vorlage (optional)") }}<br><input type="file" name="yaml" accept=".yaml,.yml"></label>
-    <label>{{ _("Quellenlink (optional)") }}<br><input type="url" name="source_url" value="{{ request.form.get('source_url', '') }}" style="width:100%" placeholder="{{ _("https://github.com/...") }}"></label>
+{% set back = url_for('session_view', sid=lobby, _anchor='game-selection') if lobby else url_for('games') %}
+<a class="small" href="{{ back }}">{{ _("Zurück zur Lobby") if lobby else _("← Spielebibliothek") }}</a>
+<h1>{{ _("Neues Spiel hinzufügen") }}</h1>
+{% if upload %}
+<section class="panel stack upload-panel" data-upload-status="{{ state }}" data-status-url="{{ url_for('community.upload_status', sha256=upload.sha256, session=lobby) }}">
+  <div class="row spread"><h2>{{ upload.display_name }}</h2><span class="chip">{{ upload.version or _('Unbekannt') }}</span></div>
+  {% set messages = {
+    'review': _('Administrative Freigabe erforderlich. Bitte einen Admin, diese Version in der APWorld-Verwaltung zu prüfen.'),
+    'archived': _('Diese Version ist archiviert. Eine vertrauenswürdige Person kann sie in der APWorld-Verwaltung aktivieren.'),
+    'queued': _('Aktivierung wird vorbereitet …'),
+    'activating': _('APWorld wird aktiviert …'),
+    'reading': _('Spieloptionen werden eingelesen …'),
+    'failed': _('Spieloptionen konnten nicht geladen werden. Bitte einen Admin, das Einleseprotokoll zu prüfen und die Optionen erneut einzulesen.'),
+    'ready': _('Das Spiel kann ausgewählt werden.')
+  } %}
+  <p class="status-note {{ 'ok' if state == 'ready' else 'warn' }}" role="status">{{ messages[state] }}</p>
+  <div class="row">
+    {% if state == 'ready' %}<a class="btn primary" href="{{ url_for('game', slug=upload.module, session=lobby) }}">{{ _("Spiel öffnen") }}</a>{% endif %}
+    <a class="btn" href="{{ back }}">{{ _("Zurück zur Lobby") if lobby else _("Spielebibliothek") }}</a>
+    {% if state in ('review', 'archived', 'failed') %}<a href="{{ url_for('games', session=lobby, _anchor='library-management') }}">{{ _("APWorlds verwalten") }}</a>{% endif %}
   </div>
-  {% with values=request.form %}{% include "catalog_fields.html" %}{% endwith %}
-  <p class="small muted">{{ _("Max. 20 MiB pro APWorld und 512 KiB pro YAML. Die YAML bleibt als Originalvorlage erhalten. Nach dem Aktivieren liest Archipelago die tatsächlich unterstützten Spieloptionen ein.") }}</p>
+</section>
+{% else %}
+<form method="post" action="{{ url_for('community.game_add', session=lobby) }}" enctype="multipart/form-data" class="panel stack upload-panel" data-world-upload>
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <div class="upload-drop" data-drop-zone>
+    <label for="apworld-file">{{ _("APWorld-Datei auswählen oder hier ablegen") }}</label>
+    <input id="apworld-file" type="file" name="apworld" accept=".apworld" required aria-describedby="apworld-limit">
+    <span id="apworld-limit" class="small muted">{{ _("Maximal 20 MiB") }}</span>
+  </div>
   <p class="small muted">{{ _("APWorlds enthalten Python-Code, der beim Einlesen und Generieren mit den Rechten des Servers läuft.") }}</p>
-  <div class="row"><button class="primary">{{ _("Zur Spielebibliothek hinzufügen") }}</button><a class="btn" href="{{ url_for('games') }}">{{ _("Abbrechen") }}</a></div>
+  {% if not (g.user.is_admin or g.user.is_trusted) %}<p class="small muted">{{ _("Dein Upload wird zur administrativen Freigabe eingereicht.") }}</p>{% endif %}
+  <details class="technical-options" {% if request.method == 'POST' %}open{% endif %}><summary>{{ _("Optionale Angaben") }}</summary>
+    <div class="grid">
+      <label>{{ _("Spielname (optional, sonst APWorld-Manifest)") }}<input name="name" value="{{ request.form.get('name', '') }}" maxlength="100"></label>
+      <label>{{ _("Passende YAML-Vorlage (optional)") }}<input type="file" name="yaml" accept=".yaml,.yml"></label>
+      <label>{{ _("Quellenlink (optional)") }}<input type="url" name="source_url" value="{{ request.form.get('source_url', '') }}"></label>
+    </div>
+    {% with values=request.form %}{% include "catalog_fields.html" %}{% endwith %}
+  </details>
+  <p role="status" data-upload-message hidden></p>
+  <div class="row"><button class="primary">{{ _("Datei hochladen und prüfen") }}</button><a class="btn" href="{{ back }}">{{ _("Abbrechen") }}</a></div>
 </form>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='world_upload.js') }}" defer></script>{% endblock %}

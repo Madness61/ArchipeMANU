@@ -4,7 +4,7 @@ from flask import abort, flash, g, jsonify, redirect, render_template, request, 
 from hub import ap_bridge, db, yamlgen, community, auth
 from hub import game_catalog
 from hub.web import app
-from hub.services.selection import get_schema, capture_template, template_info, templates_for, open_sessions, user_values
+from hub.services.selection import get_schema, capture_template, template_info, templates_for, open_sessions, user_values, game_standard_changes
 from hub.routes.security import login_required, admin_required
 from hub.services import guides, rom_library
 
@@ -53,33 +53,43 @@ def games():
     return render_template("games.html", rows=rows, library=library, q=q, kind=kind,
                            state=state, genre=genre, setup=setup, genres=genres,
                            setup_types=setup_types, support_states=game_catalog.SUPPORT_STATES,
-                           total=len(library), collection=collection)
+                           total=len(library), collection=collection, lobby=community.lobby_context())
 
 
 @app.route("/games/<slug>/setup")
 @login_required
 def game_setup(slug):
-    # Keep old guide bookmarks working with the same overview as "Spiel öffnen".
-    return game(slug)
+    return game(slug, default_tab="installation")
 
 
 @app.route("/games/<slug>")
 @login_required
-def game(slug):
+def game(slug, default_tab="overview"):
     from hub import game_catalog
     schema = ap_bridge.schema(slug)
     item = next((row for row in game_catalog.enrich(community.all_games()) if row["slug"] == slug), None)
-    if schema is None:
+    lobby = community.lobby_context()
+    if schema is None or (item and not item["installed"]):
         if item is None:
             abort(404)
         return render_template("game_setup.html", item=item, game_info=item["catalog"],
                                support_label=game_catalog.SUPPORT_STATES[item["support_state"]],
-                               guide=guides.get(slug))
-    return render_template("game.html", schema=schema, item=item, templates=templates_for(schema), sessions=open_sessions(),
+                               guide=guides.get(slug), lobby=lobby)
+    templates = templates_for(schema)
+    recommended = next((t for t in templates if t["is_default"] and not t["errors"]),
+                       next(t for t in templates if t["ref"] == "default"))
+    for template in templates:
+        template["changes"] = game_standard_changes(schema, template["values"])
+    chosen = next((t for t in templates if t["ref"] == request.args.get("select") and not t["errors"]), None)
+    tab = request.args.get("tab", "templates" if chosen or (lobby and default_tab == "overview") else default_tab)
+    if tab not in ("overview", "templates", "installation"):
+        abort(404)
+    return render_template("game.html", schema=schema, item=item, templates=templates,
+                           recommended=recommended, chosen=chosen, tab=tab, lobby=lobby,
+                           sessions=open_sessions() if chosen and not lobby else [],
                            rom=rom_library.statuses([slug]).get(slug),
                            game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"], guide=guides.get(slug)),
-                           guide=guides.get(slug),
-                           preselect=request.args.get("session", type=int))
+                           guide=guides.get(slug))
 
 
 @app.route("/games/<slug>/yaml")
@@ -106,14 +116,14 @@ def game_yaml(slug):
 def set_game_default(slug):
     schema = get_schema(slug)
     ref = request.form.get("ref", "default")
-    allowed = {t["ref"] for t in templates_for(schema) if t["source"] != "Persönlich"}
+    allowed = {t["ref"] for t in templates_for(schema) if t["scope"] != "private" and not t["errors"]}
     if ref not in allowed:
         flash("Nur Gruppen-Vorlagen oder APWorld-Presets können Standard werden.", "error")
     else:
         db.execute("INSERT INTO game_defaults (game, template_ref) VALUES (?, ?) "
                    "ON CONFLICT(game) DO UPDATE SET template_ref = excluded.template_ref", (slug, ref))
         flash("Gruppen-Standard gesetzt.", "info")
-    return redirect(url_for("game", slug=slug))
+    return redirect(url_for("game", slug=slug, tab="templates", session=community.lobby_context()))
 
 
 @app.route("/api/games/<slug>/templates")

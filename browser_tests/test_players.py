@@ -64,17 +64,19 @@ def trust_uploader(page):
 def upload_world(page):
     trust_uploader(page)
     page.goto("/games")
-    page.get_by_role("link",name="APWorlds & Versionen",exact=True).click()
-    page.get_by_role("link",name="+ Spiel hinzufügen",exact=True).click()
-    page.get_by_label("Custom APWorld *",exact=True).set_input_files({
+    page.locator(".library-head-actions").get_by_role("link",name="+ Spiel hinzufügen",exact=True).click()
+    page.get_by_label("APWorld-Datei auswählen oder hier ablegen",exact=True).set_input_files({
         "name":"browser_test_world.apworld","mimeType":"application/octet-stream","buffer":world_bytes()})
+    page.get_by_text("Optionale Angaben", exact=True).click()
     page.get_by_label("Passende YAML-Vorlage (optional)",exact=True).set_input_files({
         "name":"browser-preset.yaml","mimeType":"text/yaml",
         "buffer":f"name: Fixture\ngame: {GAME}\n{GAME}:\n  goal: collect\n".encode()})
-    page.get_by_role("button",name="Zur Spielebibliothek hinzufügen",exact=True).click()
+    page.get_by_role("button",name="Datei hochladen und prüfen",exact=True).click()
     expect(page.get_by_role("heading",name=GAME,exact=True)).to_be_visible()
-    # The actual JS must refresh queued/running extraction, not a test-side reload.
-    expect(page.locator(".game-card").get_by_text("Für Lobby auswählbar",exact=True)).to_be_visible(timeout=15000)
+    # The actual JS must refresh queued/running extraction.
+    expect(page.get_by_text("Das Spiel kann ausgewählt werden.", exact=True)).to_be_visible(timeout=15000)
+    page.locator("[data-upload-status]").get_by_role("link", name="Spielebibliothek", exact=True).click()
+    expect(page.locator(".game-card").get_by_text("Für Lobby auswählbar",exact=True)).to_be_visible()
 
 
 def create_lobby(page,name):
@@ -110,9 +112,10 @@ def select_game(page,goal="finish",difficulty=3,death_link=False):
     editor.get_by_role("combobox",name="Goal",exact=True).select_option(goal)
     editor.get_by_role("spinbutton",name="Difficulty",exact=True).fill(str(difficulty))
     editor.get_by_role("checkbox",name=re.compile("Death Link")).set_checked(death_link)
-    editor.get_by_role("button",name="Vorschau aktualisieren",exact=True).click()
+    editor.locator("#selection-preview > summary").click()
+    expect(page.locator("#selection-preview pre")).to_contain_text(f"difficulty: {difficulty}")
     preview = page.locator("#selection-preview pre").text_content()
-    page.locator("#selection-editor").get_by_role("button",name="Auswahl übernehmen",exact=True).click()
+    page.locator("#selection-editor").get_by_role("button",name="Nur übernehmen",exact=True).click()
     return preview
 
 
@@ -325,16 +328,19 @@ def test_missing_readiness_and_invalid_yaml_do_not_start_generator(actors,live_s
     bob.get_by_role("button",name="Einstellungen anpassen",exact=True).click()
     bob.locator("#selection-editor details.group > summary").first.click()
     bob.get_by_role("spinbutton",name="Difficulty",exact=True).fill("999")
-    bob.get_by_role("button",name="Auswahl übernehmen",exact=True).click()
+    bob.get_by_role("button",name="Nur übernehmen",exact=True).click()
     expect(bob.get_by_text("Muss zwischen 1 und 10 liegen.",exact=False).first).to_be_visible()
-    expect(bob.get_by_text("Keine gültige YAML:",exact=False)).to_be_visible()
-    bob.locator("#selection-editor details.group > summary").first.click()
+    preview = bob.locator("#selection-preview")
+    preview.locator("summary").click()
+    expect(preview.get_by_text("Keine gültige YAML:", exact=False)).to_be_visible()
+    preview.locator("summary").click()
     bob.get_by_role("spinbutton",name="Difficulty",exact=True).fill("3")
+    bob.get_by_role("checkbox", name="Experten-Modus", exact=True).check()
     goal = bob.locator(".opt").filter(has=bob.locator("#f-goal"))
     goal.get_by_text("Gewichte oder komplexen YAML-Wert eingeben",exact=True).click()
     goal.get_by_role("checkbox",name="Diesen YAML-Wert verwenden (ersetzt das Feld oben)",exact=True).check()
     goal.get_by_role("textbox",name="YAML für Goal",exact=True).fill("finish: 0\ncollect: 0")
-    bob.get_by_role("button",name="Auswahl übernehmen",exact=True).click()
+    bob.get_by_role("button",name="Nur übernehmen",exact=True).click()
     expect(bob.get_by_text("Alle Gewichte sind 0.",exact=False).first).to_be_visible()
     bob.get_by_role("link",name="Abbrechen",exact=True).click()
     expect(slot_row(bob,"Bob").get_by_text("Nicht bereit",exact=True)).to_be_visible()
@@ -399,8 +405,10 @@ def test_mobile_library_filters_navigation_and_player_host_separation(actors,art
     assert alice.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     alice.screenshot(path=str(artifact_dir/"library-mobile.png"),full_page=True)
     alice.get_by_role("link",name="Spiel öffnen",exact=True).click()
+    alice.get_by_role("link", name="Installation", exact=True).click()
     expect(alice.get_by_role("heading",name="So spielst du mit")).to_be_visible()
-    expect(alice.get_by_role("heading",name="Vorlagen für deine Einstellungen")).to_be_visible()
+    alice.get_by_role("link", name="YAMLs & Vorlagen", exact=True).click()
+    expect(alice.get_by_role("heading",name="YAMLs & Vorlagen")).to_be_visible()
     assert alice.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     create_lobby(alice,"Mobile Runde")
     join_lobby(bob,"Mobile Runde")
@@ -435,7 +443,7 @@ def test_installation_guide_edit_from_overview_is_shared_and_responsive(actors, 
     expect(bob.locator('#game-guide')).to_contain_text('Install our mod')
     expect(bob.locator('#game-guide')).not_to_contain_text('Einrichtung noch ergänzen')
     expect(bob.get_by_text('Install our mod',exact=True)).to_have_count(1)
-    alice.goto('/games/browser_test_world')
+    alice.goto('/games/browser_test_world?tab=installation')
     expect(alice.locator('#game-guide')).to_contain_text('Bob')
     expect(alice.locator('#game-guide')).to_contain_text('Connect using your slot')
     for language in ('de','en'):
@@ -505,6 +513,7 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     search.fill("Super Mario World")
     expect(page.locator(".game-card:visible")).to_have_count(1)
     page.locator(".game-card:visible").get_by_role("link", name="Spiel öffnen", exact=True).click()
+    page.get_by_role("link", name="Installation", exact=True).click()
     expect(page.locator("#game-guide")).to_contain_text("Super Mario World (USA).sfc")
     expect(page.locator("#game-guide")).to_contain_text("Generator-Rechner")
     expect(page.get_by_label("Voraussetzung für den Host", exact=True)).to_contain_text("vor der Generierung")
@@ -518,15 +527,17 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     expect(page.locator(".game-card:visible h3")).to_have_text("Aquaria")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.get_by_role("link", name="Spiel öffnen", exact=True).click()
+    page.get_by_role("link", name="Installation", exact=True).click()
     expect(page.locator("#game-guide")).to_contain_text("Eine Kopie des Aquaria-Spielordners")
     expect(page.locator("#game-guide a[href*='Aquaria_Randomizer']")).to_have_count(1)
     for slug, requirement in (('mm_2ship', 'AP-Build'), ('nine_sols', 'r2modman')):
         for width in (1365, 390):
             page.set_viewport_size(dict(width=width, height=1000))
             page.goto('/games/'+slug)
+            expect(page.locator('#game-description')).not_to_contain_text('zusätzliche Archipelago-Integration')
+            page.get_by_role("link", name="Installation", exact=True).click()
             expect(page.locator('#game-guide')).to_contain_text(requirement)
             expect(page.locator('#game-guide')).not_to_contain_text('Einrichtung noch ergänzen')
-            expect(page.locator('#game-description')).not_to_contain_text('zusätzliche Archipelago-Integration')
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             page.screenshot(path=str(artifact_dir/f'{slug}-setup-{width}.png'),full_page=True)
     from .test_preferences import set_preference
@@ -535,6 +546,7 @@ def test_catalog_live_filters_and_game_setup(actors, live_server, artifact_dir):
     for slug, description in (('mm_2ship','Explore Termina'),('nine_sols','Explore New Kunlun')):
         page.goto('/games/'+slug)
         expect(page.locator('#game-description')).to_contain_text(description)
+        page.get_by_role("link", name="Installation", exact=True).click()
         expect(page.locator('#game-guide')).not_to_contain_text('Setup still needs documenting')
 
 
@@ -608,7 +620,7 @@ def test_refresh_preserves_draft_and_active_lobby_navigation(actors, live_server
     area(alice,"Spielen")
     expect(editor.get_by_role("spinbutton",name="Difficulty",exact=True)).to_have_value("9")
     assert editor.locator('input[name="_draft"]').input_value()==draft
-    editor.get_by_role("button",name="Auswahl übernehmen",exact=True).click()
+    editor.get_by_role("button",name="Nur übernehmen",exact=True).click()
     mark_ready(alice,"Alice")
     alice.get_by_role("button",name="Seed generieren",exact=True).click()
     host=generated(alice)
@@ -679,7 +691,7 @@ def test_direct_defaults_template_explanation_and_single_value_reset(actors, liv
     expect(slot_row(page, "Alice").get_by_text("Bereit", exact=True)).to_be_visible()
     area(page,"Spielen")
     page.screenshot(path=str(artifact_dir / "yaml-without-inheritance-checkboxes.png"))
-    editor.get_by_role("button", name="Auswahl übernehmen", exact=True).click()
+    editor.get_by_role("button", name="Nur übernehmen", exact=True).click()
     expect(slot_row(page, "Alice")).to_contain_text("Nicht bereit")
     with closing(sqlite3.connect((live_server.root / "hub.db").as_uri() + "?mode=ro", uri=True)) as conn:
         overrides = json.loads(conn.execute("SELECT option_overrides FROM entries").fetchone()[0])

@@ -35,8 +35,24 @@
   </div>
 </article>
 {% endmacro %}
-{% macro option_tools() %}
-<div class="options-toolbar"><label>{{ _("Optionen suchen") }}<input type="search" data-option-search placeholder="{{ _("Name, Beschreibung oder Schlüssel …") }}" autocomplete="off"></label><span class="small" data-option-count role="status" aria-live="polite"></span><button type="button" class="small" data-option-search-clear>{{ _("Suche leeren") }}</button></div>
+{% macro option_tools(groups, baseline_label, expert=false, readonly=false) %}
+<div class="options-toolbar">
+  <label>{{ _("Optionen suchen") }}<input type="search" data-option-search placeholder="{{ _("Name, Beschreibung oder Schlüssel …") }}" autocomplete="off"></label>
+  <button type="button" class="small" data-option-search-clear>{{ _("Suche leeren") }}</button>
+  <label><input type="checkbox" name="_expert" value="1" data-option-mode {% if expert %}checked{% endif %}> {{ _('Experten-Modus') }}</label>
+  <label><input type="checkbox" data-option-changed> {{ _('Nur geänderte Einstellungen') }}</label>
+  {% if groups|length > 1 %}<label>{{ _('Kategorie') }}<select data-option-category><option value="">{{ _('Alle Kategorien') }}</option>{% for group in groups %}<option value="{{ loop.index }}">{{ _(group) }}</option>{% endfor %}</select></label>{% endif %}
+  <span class="small muted" data-option-count role="status" aria-live="polite"></span>
+</div>
+<details class="technical-options option-changes">
+  <summary>{{ _("Angepasste Werte") }} (<span data-change-count>0</span>)</summary>
+  <p class="small muted">{{ _('Vergleichsgrundlage') }} · {{ _(baseline_label) }}</p>
+  <p class="small muted" data-option-change-empty>{{ _("Keine angepassten Werte.") }}</p>
+  <table class="option-change-table" data-option-change-table hidden>
+    <thead><tr><th>{{ _('Einstellung') }}</th><th>{{ _('Vorher') }}</th><th>{{ _('Jetzt') }}</th><th>{{ _('Status') }}</th></tr></thead>
+    <tbody data-option-changes></tbody>
+  </table>
+  {% if not readonly %}<button class="linkish small" name="_action" value="{{ 'reset_draft' if request.endpoint == 'mvp.entry_options' else 'reset' }}" formnovalidate data-confirm="{{ _('Alle Änderungen auf die gewählte Grundlage zurücksetzen?') }}">{{ _('Auf Grundlage zurücksetzen') }}</button>{% endif %}
+</details>
 <p class="options-empty" data-options-empty hidden>{{ _("Keine passende Option. Deine übrigen Werte bleiben erhalten.") }}</p>
-<details class="technical-options option-changes"><summary>{{ _("Angepasste Werte (") }}<span data-change-count>0</span>)</summary><p class="small muted">{{ _("Abweichungen vom Spiel-Standard und neue Eingaben. Erst mit Speichern werden neue Eingaben übernommen.") }}</p><ul data-option-changes></ul></details>
 {% endmacro %}

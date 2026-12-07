@@ -11,9 +11,9 @@ import re
 from urllib.parse import urlsplit
 
 import yaml
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from . import ap_bridge, apworld_library, auth, config, db, game_catalog
+from . import ap_bridge, apworld_library, auth, config, db, game_catalog, i18n
 
 bp = Blueprint("community", __name__)
 YAML_LIMIT = 512 * 1024
@@ -77,13 +77,11 @@ def all_games(search=""):
             library[key]["added_by"] = row["username"]
     # Include legacy Admin uploads and older versions in the same shared library.
     tracked = {v["sha256"] for info in library.values() for v in info["versions"]}
-    active_modules = set()
-    active_hashes = set()
+    active_worlds = {}
     for version in ap_bridge.list_apworld_versions():
         module = version["module"]
         if version["active"]:
-            active_modules.add(module)
-            active_hashes.add(version["sha256"])
+            active_worlds[module] = version["sha256"]
         if module not in library:
             library[module] = {"slug": module, "name": version["game"] or module,
                                "version": version["version"], "installed": False,
@@ -96,9 +94,11 @@ def all_games(search=""):
                 "yaml_file": "", "source_url": version.get("source_url", ""),
             })
     for module, item in library.items():
-        item["active"] = module in active_modules
+        item["active"] = module in active_worlds
+        if item["installed"] and (item["active"] or item["custom"]):
+            item["installed"] = not ap_bridge.world_error(module, active_worlds=active_worlds)
         for version in item["versions"]:
-            version["active"] = version["sha256"] in active_hashes
+            version["active"] = version["sha256"] == active_worlds.get(module)
     from hub.services import guides
     saved_guides = guides.all_by_slug()
     metadata = {row["module"]: dict(row) for row in db.query(
@@ -205,16 +205,62 @@ def valid_yaml(data: bytes, game_name: str):
     return text
 
 
+def lobby_context():
+    sid = request.args.get("session", type=int)
+    if sid and db.query(
+        "SELECT 1 FROM sessions s JOIN lobby_members m ON m.session_id=s.id "
+        "WHERE s.id=? AND s.locked=0 AND m.user_id=?", (sid, g.user["id"]), one=True
+    ):
+        return sid
+    return None
+
+
+def upload_state(row):
+    slug, sha = row["module"], row["sha256"]
+    active = any(v["active"] and v["sha256"] == sha for v in ap_bridge.list_apworld_versions())
+    if not active:
+        return "archived" if row["approved"] else "review"
+    if not ap_bridge.world_error(slug, sha):
+        return "ready"
+    progress = ap_bridge.extract_status()
+    if progress.get("status") == "queued":
+        return "queued"
+    if progress.get("status") == "running":
+        return "activating" if progress.get("phase") == "sync" else "reading"
+    return "failed"
+
+
+@bp.get("/games/community/uploads/<sha256>")
+def upload_status(sha256):
+    if not g.user:
+        abort(401)
+    row = db.query("SELECT * FROM community_games WHERE sha256=?", (sha256,), one=True)
+    if not row:
+        abort(404)
+    state = upload_state(row)
+    if request.accept_mimetypes.best == "application/json":
+        return jsonify(state=state)
+    return render_template("community_add.html", upload=row, state=state, lobby=lobby_context())
+
+
 @bp.route("/games/community/add", methods=["GET", "POST"])
 def game_add():
     if g.user is None:
         return auth.login_required_response()
+    lobby = lobby_context()
+    wants_json = request.accept_mimetypes.best == "application/json"
+
+    def upload_error(message):
+        if wants_json:
+            return jsonify(error=i18n.t(message)), 400
+        flash(message, "error")
+        return render_template("community_add.html", lobby=lobby), 400
+
     if request.method == "GET":
-        return render_template("community_add.html")
+        return render_template("community_add.html", lobby=lobby)
     archive = request.files.get("apworld")
     if not archive or not archive.filename.lower().endswith(".apworld"):
-        flash("Bitte eine .apworld-Datei auswählen.", "error")
-        return render_template("community_add.html"), 400
+        return upload_error("Bitte eine .apworld-Datei auswählen.")
     source = request.form.get("source_url", "").strip()
     label = request.form.get("name", "").strip()
     try:
@@ -263,14 +309,15 @@ def game_add():
             if has_metadata:
                 save_metadata(info["module"], metadata)
     except (ValueError, OSError) as exc:
-        flash(str(exc), "error")
-        return render_template("community_add.html"), 400
+        return upload_error(str(exc))
     if activate:
-        ap_bridge.start_extract()
-        flash(f"{label} aktiviert. Die Spieloptionen werden automatisch eingelesen.", "info")
-    else:
-        flash("APWorld zur Adminfreigabe eingereicht.", "info")
-    return redirect(url_for("games"))
+        try:
+            ap_bridge.start_extract()
+        except (OSError, RuntimeError):
+            from flask import current_app
+            current_app.logger.exception("Could not start APWorld option extraction")
+    status_url = url_for("community.upload_status", sha256=info["sha256"], session=lobby)
+    return (jsonify(url=status_url), 201) if wants_json else redirect(status_url)
 
 
 @bp.route("/games/community/<sha256>/yaml")

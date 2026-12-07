@@ -23,7 +23,7 @@ class SharedGuideTests(unittest.TestCase):
         with self.app.app_context():
             saved=guides.get('test_world')
             self.assertEqual((saved['author'],saved['author_display']),(2,'Friend'))
-        for path in ('/games/test_world','/games/test_world/setup',self.url):
+        for path in ('/games/test_world?tab=installation','/games/test_world/setup',self.url):
             page=self.client.get(path).get_data(as_text=True)
             self.assertIn('Zuletzt bearbeitet von',page)
             self.assertIn('<strong>Friend</strong>',page)
@@ -54,7 +54,7 @@ class SharedGuideTests(unittest.TestCase):
         with patch.object(ap_bridge,'schema',return_value=None):
             self.assertEqual(self.friend.get(self.url).status_code,200)
             self.assertEqual(self.post(self.url,dict(steps='<script>fake()</script>'),client=self.friend,follow_redirects=True).status_code,200)
-        page=self.client.get('/games/test_world').get_data(as_text=True)
+        page=self.client.get('/games/test_world?tab=installation').get_data(as_text=True)
         self.assertIn('&lt;script&gt;fake()&lt;/script&gt;',page)
         self.assertNotIn('<script>fake()</script>',page)
 
@@ -78,7 +78,7 @@ class SharedGuideTests(unittest.TestCase):
         self.assertEqual(response.status_code,302)
         for schema in (fixtures.SCHEMA,None):
             with self.subTest(loaded=bool(schema)),patch.object(ap_bridge,'schema',return_value=schema):
-                for path in ('/games/test_world','/games/test_world/setup'):
+                for path in ('/games/test_world?tab=installation','/games/test_world/setup'):
                     page=self.client.get(path).get_data(as_text=True)
                     self.assertIn('PC-Spiel + Mod / Randomizer',page)
                     self.assertIn('<li>Own game</li>',page)
@@ -115,6 +115,6 @@ class SharedGuideTests(unittest.TestCase):
             admin_deletion.delete_account(2,1)
             row=guides.get('test_world')
             self.assertEqual((row['author'],row['author_display']),(1,'Friend'))
-        self.assertIn('<strong>Friend</strong>',self.client.get('/games/test_world').get_data(as_text=True))
+        self.assertIn('<strong>Friend</strong>',self.client.get('/games/test_world?tab=installation').get_data(as_text=True))
         self.post(self.url,dict(steps='Revised by host'))
         with self.app.app_context():self.assertEqual(guides.get('test_world')['author_display'],'Host')

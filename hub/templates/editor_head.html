@@ -1,0 +1,7 @@
+{% from 'ui.html' import game_art with context %}
+<header class="editor-heading">
+  {{ game_art(schema.game, schema.slug, true) }}
+  <div><h{{ editor_level|default(1) }}>{{ editor_title }} · {{ schema.game }}</h{{ editor_level|default(1) }}>
+    <p class="small muted">{{ _('Grundlage') }} · {{ _(template_label|default(baseline_label)) }}</p>
+  </div>
+</header>

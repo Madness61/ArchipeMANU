@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ _("YAML importieren ·") }} {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ _("YAML importieren") }}</h1>
+{% if context_game %}<p class="small"><a href="{{ url_for('game', slug=context_game.slug, tab='templates', session=lobby) }}">← {{ context_game.game }}</a></p>{% endif %}
+<h1>{{ _("YAML importieren") }}{% if context_game %} · {{ context_game.game }}{% endif %}</h1>
 <p class="muted">{{ _("Hier speicherst du eine vorhandene Archipelago-YAML als wiederverwendbare Spielvorlage. Lade eine Datei hoch oder füge ihren vollständigen Inhalt ein. Anschließend findest du die Vorlage beim jeweiligen Spiel und kannst sie in einer Lobby unter „Grundeinstellungen“ auswählen.") }}</p>
 <p class="small muted">{{ _("Der Import speichert zunächst eine Vorlage. Beim späteren Generieren setzt der Hub den Slot-Namen des jeweiligen Spielers ein. So kann auch eine YAML mit") }} <code>name: Max Mustermann</code> {{ _("von dir oder anderen Gruppenmitgliedern verwendet werden. Dateien mit mehreren Spielen ergeben eine Vorlage pro Spiel.") }}</p>
 
@@ -11,7 +12,8 @@
   <b>{{ results|length }} {{ _("Vorlage") }}{{ '' if results|length == 1 else 'n' }} {{ _("angelegt:") }}</b>
   {% for r in results %}
     <div>
-      <a href="{{ url_for('game', slug=r.slug, _anchor='t-%s'|format(r.id)) }}">{{ r.game }} – {{ r.name }}</a>
+      <a href="{{ url_for('game', slug=r.slug, tab='templates', session=lobby, _anchor='t-%s'|format(r.id)) }}">{{ r.game }} – {{ r.name }}</a>
+      {% if r.other_game %}<p class="status-note warn">{{ _('Diese YAML gehört zu {v0} und wurde dort gespeichert.', v0=r.game) }}</p>{% endif %}
       <span class="muted small">({{ r['values']|length }} {{ _("geänderte Optionen)") }}</span>
       {% if r.warnings %}<ul class="summary">{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
     </div>

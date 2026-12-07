@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ item.name }} · {{ app_name }}{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('games') }}">{{ _("← Spielebibliothek") }}</a></p>
+<p><a href="{{ url_for('session_view', sid=lobby, _anchor='game-selection') if lobby else url_for('games') }}">{{ _("Zurück zur Lobby") if lobby else _("← Spielebibliothek") }}</a></p>
 {% include "game_overview.html" %}
+<section class="panel game-catalog-details">{% with game_slug=item.slug %}{% include "game_catalog_details.html" %}{% endwith %}</section>
 <p class="muted">{{ _(support_label) }} {{ _("· Du kannst die Voraussetzungen bereits prüfen, bevor die Spieloptionen verfügbar sind.") }}</p>
 <section class="panel"><h2>{{ _('Checks & Einstellungen') }}</h2><p>{{ _('Checks und Vorlagen sind verfügbar, sobald die APWorld erfolgreich eingelesen wurde.') }}</p></section>
 {% with show_overview=false, edit_guide_slug=item.slug %}{% include "game_setup_panel.html" %}{% endwith %}

@@ -102,15 +102,22 @@ class GameMetadataTests(unittest.TestCase):
         self.assertNotIn('>Spiel bearbeiten</a>', library)
         self.assertNotIn('>Anleitung &amp; Voraussetzungen</a>', library)
         self.assertIn('href="/games/test_world">Spiel öffnen', library)
-        for schema in (fixtures.SCHEMA, None):
+        sha = next(row["sha256"] for row in ap_bridge.list_apworld_versions() if row["active"])
+        for schema in ({**fixtures.SCHEMA, "world_sha256": sha}, None):
             with self.subTest(loaded=bool(schema)), patch.object(ap_bridge, "schema", return_value=schema):
                 for path in ("/games/test_world", "/games/test_world/setup"):
                     response = self.host.get(path)
                     self.assertEqual(response.status_code, 200)
                     page = response.get_data(as_text=True)
-                    self.assertLess(page.index('id="game-description"'), page.index('id="game-guide"'))
-                    self.assertEqual(page.count('class="game-description">Unsere Beschreibung'), 1)
-                    self.assertIn('aria-label="Genres bearbeiten"', page)
+                    if schema and path.endswith("/setup"):
+                        self.assertIn('id="game-guide"', page)
+                    else:
+                        self.assertEqual(page.count('class="game-description">Unsere Beschreibung'), 1)
+                        self.assertIn('aria-label="Genres bearbeiten"', page)
+                        if schema:
+                            self.assertIn("tab=installation", page)
+                        else:
+                            self.assertLess(page.index('id="game-description"'), page.index('id="game-guide"'))
                     self.assertIn('aria-label="Installationsanleitung bearbeiten"', page)
                     if schema is None:
                         self.assertIn("Checks und Vorlagen sind verfügbar", page)

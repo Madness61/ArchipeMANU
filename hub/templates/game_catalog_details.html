@@ -1,0 +1,14 @@
+    <div class="editable-field" id="game-description">
+      <h2>{{ _('Beschreibung') }}</h2><p class="game-description">{{ game_info.description }}</p>
+      {% with field='description', field_label=_('Kurzbeschreibung'), edit_label=_('Beschreibung bearbeiten') %}{% include 'catalog_inline_edit.html' %}{% endwith %}
+    </div>
+    <div class="editable-field" id="game-genres">
+      <h2>{{ _('Genres') }}</h2><div class="row genre-tags">{% for genre in game_info.genres %}<span class="chip">{{ genre|catalog_label }}</span>{% endfor %}</div>
+      {% with field='genres', field_label=_('Genres'), edit_label=_('Genres bearbeiten') %}{% include 'catalog_inline_edit.html' %}{% endwith %}
+    </div>
+    {% if item and item.can_edit_metadata and item.metadata %}
+    <details class="technical-options"><summary>{{ _('Eigene Angaben zurücksetzen') }}</summary><form method="post" action="{{ url_for('community.metadata_edit',slug=game_slug) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="_action" value="reset">
+      <p class="small muted">{{ _('Du kannst jederzeit zu den mitgelieferten Katalogangaben zurückkehren.') }}</p><button>{{ _('Eigene Angaben zurücksetzen') }}</button>
+    </form></details>
+    {% endif %}

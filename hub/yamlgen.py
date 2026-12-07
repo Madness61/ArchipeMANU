@@ -81,7 +81,11 @@ def raw_mode(opt,value):
             or (opt["kind"] == "range" and isinstance(value,str))
             or (opt["kind"] == "toggle" and not isinstance(value,bool))
             or (opt["kind"] == "choice" and (not isinstance(value,str) or value not in dict(opt.get("choices") or [])))
-            or (opt["kind"] == "list" and isinstance(value,list) and any(isinstance(v,(list,dict)) for v in value)))
+            or (opt["kind"] in ("list", "set") and
+                (not isinstance(value, list) or any(not isinstance(v, str) or v != v.strip() or "\n" in v for v in value)))
+            or (opt["kind"] == "counter" and
+                (not isinstance(value, dict) or any(not isinstance(v, int) or type(v) is bool
+                                                   or k != k.strip() or "\n" in k for k, v in value.items()))))
 
 
 # --- Layering ----------------------------------------------------------------------------------
@@ -184,7 +188,7 @@ def display_value(opt: dict, value) -> str:
     if kind == "range":
         names = {v: k for k, v in (opt.get("special") or {}).items()}
         return f"{value} ({names[value]})" if isinstance(value,(str,int)) and value in names else str(value)
-    if kind in ("set", "list"):
+    if kind in ("set", "list") and isinstance(value, list):
         return ", ".join(map(str, value)) if value else "–"
     if kind == "counter" and isinstance(value, dict):
         return ", ".join(f"{k} ×{v}" for k, v in value.items()) if value else "–"
@@ -200,7 +204,7 @@ def summarize(schema: dict, values: dict) -> list[tuple[str, str]]:
 # --- Form parsing ------------------------------------------------------------------------------
 
 def checkbox_mode(opt: dict) -> bool:
-    return opt["kind"] in ("set", "list") and 0 < len(opt.get("valid_keys") or []) <= 200
+    return opt["kind"] == "set" and 0 < len(opt.get("valid_keys") or []) <= 200 and not (opt.get("items") or opt.get("locations"))
 
 
 def form_text(opt: dict, value) -> str:
@@ -280,7 +284,7 @@ def parse_field(opt: dict, form, schema: dict):
         return form.get(field, ""), None
 
     if kind in ("set", "list"):
-        if checkbox_mode(opt):
+        if checkbox_mode(opt) or len(form.getlist(field)) > 1:
             values = form.getlist(field)
         else:
             values = [line.strip() for line in form.get(field, "").splitlines() if line.strip()]

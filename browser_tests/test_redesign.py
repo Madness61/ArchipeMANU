@@ -68,7 +68,8 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     capture(alice, artifact_dir, "library")
     alice.locator(".game-card").filter(has=alice.get_by_role("heading", name=GAME, exact=True)).get_by_role("link", name="Spiel öffnen", exact=True).click()
     capture(alice, artifact_dir, "game-detail")
-    alice.get_by_role("link", name="+ Neue Vorlage", exact=True).click()
+    alice.get_by_role("link", name="YAMLs & Vorlagen", exact=True).click()
+    alice.get_by_role("link", name="Neue Vorlage", exact=True).click()
     capture(alice, artifact_dir, "template-editor")
     alice.goto("/import")
     capture(alice, artifact_dir, "yaml-import")
@@ -103,7 +104,7 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     # Wait for the actual form redirect before opening the mobile menu. Otherwise
     # the next click can open the old document's menu just before it is replaced.
     with alice.expect_navigation(wait_until='domcontentloaded'):
-        editor.get_by_role("button", name="Auswahl übernehmen", exact=True).click()
+        editor.get_by_role("button", name="Nur übernehmen", exact=True).click()
     nav(alice, "Dashboard").click()
     expect(alice.locator("#featured-action")).to_have_text("Bereit melden")
     alice.locator("#featured-action").click()

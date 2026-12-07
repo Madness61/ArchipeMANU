@@ -16,6 +16,7 @@ def test_library_check_preview_is_explicit_cached_and_mobile(actors,live_server,
     page.reload()
     expect(widget).to_contain_text('2 Item-Checks mit Spiel-Standard')
     page.get_by_role('link',name='Spiel öffnen',exact=True).click()
+    page.get_by_text('Checks und APWorld', exact=True).click()
     page.locator('[data-check-preview]').scroll_into_view_if_needed()
     expect(page.locator('[data-check-preview]')).to_contain_text('2 Item-Checks mit Spiel-Standard')
     for width in (1440,390):

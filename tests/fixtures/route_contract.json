@@ -776,5 +776,19 @@
     "methods": [
       "POST"
     ]
+  },
+  {
+    "rule": "/games/community/uploads/<sha256>",
+    "endpoint": "community.upload_status",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
+    "rule": "/templates/<int:tid>/share",
+    "endpoint": "template_share",
+    "methods": [
+      "POST"
+    ]
   }
 ]

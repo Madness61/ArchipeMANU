@@ -219,7 +219,10 @@ class MVPTests(unittest.TestCase):
                   "min":0, "max":10, "group":"Game Options", "simple":True, "doc":"", "special":{}}
         schema = {**SCHEMA, "options": SCHEMA["options"] + [option]}
         with patch.object(ap_bridge, "schema", return_value=schema):
-            response = self.client.get(f"/entries/{eid}/options")
+            page = self.client.get(f"/entries/{eid}/options")
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn(b"name: Friend", page.data)
+            response = self.post(f"/entries/{eid}/options", {"_action": "preview"})
             self.assertEqual(response.status_code, 200)
             self.assertIn(b"name: Friend", response.data)
             self.assertIn(b"progression_balancing: 9", response.data)

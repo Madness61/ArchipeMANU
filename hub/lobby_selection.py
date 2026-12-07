@@ -2,10 +2,10 @@
 import hashlib
 import io
 
-from flask import abort, current_app, flash, g, redirect, request, send_file, url_for
+from flask import abort, current_app, flash, g, jsonify, redirect, request, send_file, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from . import ap_bridge, db, yamlgen
+from . import ap_bridge, db, i18n, yamlgen
 
 
 def _signer():
@@ -148,8 +148,8 @@ def start(room):
     return redirect(url_for("session_view", sid=room["id"], _anchor="own-readiness"))
 
 
-def _render(state, schema, errors=None):
-    from hub.services.selection import user_values, entry_yaml, templates_for
+def _render(state, schema, errors=None, *, include_preview=False):
+    from hub.services.selection import user_values, entry_yaml, templates_for, option_groups
 
     snapshot = db.loads(state["snapshot"])
     values = user_values(schema, snapshot["values"], g.user, state["overrides"])
@@ -160,14 +160,16 @@ def _render(state, schema, errors=None):
     if world_error:
         issues["_world"] = world_error
     issues.update(errors or {})
-    groups = {}
-    for option in schema["options"]:
-        groups.setdefault(option.get("group", "Optionen"), []).append(option)
     selected = {"slot": state["slot"], "values": values, "template_label": snapshot["label"],
                 "requirements": snapshot.get("requires", {})}
-    preview = entry_yaml(selected, schema, ap_bridge.index().get("ap_version", "0.0.0")) if not issues else ""
-    return {"schema": schema, "values": values, "errors": issues, "groups": groups,
+    preview = entry_yaml(selected, schema, ap_bridge.index().get("ap_version", "0.0.0")) if include_preview and not issues else ""
+    existing = _existing(state["sid"])
+    saved = None
+    if existing and existing["game"] == state["game"] and existing["template_ref"] == state["ref"]:
+        saved = user_values(schema, snapshot["values"], g.user, db.loads(existing["option_overrides"]))
+    return {"schema": schema, "values": values, "saved": saved, "errors": issues, "groups": option_groups(schema),
             "baseline": user_values(schema, snapshot["values"], g.user),
+            "template_label": snapshot["label"],
             "draft": _signer().dumps(state), "yaml_preview": preview, "ref": state["ref"],
             "templates": templates_for(schema)}
 
@@ -195,7 +197,9 @@ def submit(sid):
     else:
         updated, errors = yamlgen.parse_lobby_form(schema, request.form, state["overrides"], baseline)
     state["overrides"] = updated
-    result = _render(state, schema, errors)
+    result = _render(state, schema, errors, include_preview=action in ("preview", "download", "reset"))
+    if action == "preview" and request.accept_mimetypes.best == "application/json":
+        return jsonify(yaml=result["yaml_preview"], errors=i18n.error_messages(result["errors"])), 400 if result["errors"] else 200
     if not result["errors"] and action in ("apply", "apply_ready"):
         _save(state, updated, ready=action == 'apply_ready')
         flash("Du bist bereit. Warte auf den Start durch den Host." if action == 'apply_ready' else
