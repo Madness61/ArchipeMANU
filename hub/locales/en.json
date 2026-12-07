@@ -2690,5 +2690,6 @@
   "settings_ui_author": "Created by",
   "settings_ui_actions": "More actions",
   "settings_ui_setting": "Setting",
-  "settings_ui_category": "Category"
+  "settings_ui_category": "Category",
+  "settings_ui_choose_lobby": "Choose a lobby …"
 }

@@ -3,7 +3,8 @@
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   <input type="hidden" name="ref" value="{{ t.ref }}">
   {% if lobby %}<input type="hidden" name="session" value="{{ lobby }}">
-  {% else %}<label>{{ _('Lobby') }}<select name="session">
+  {% else %}<label>{{ _('Lobby') }}<select name="session" required>
+    {% if sessions %}<option value="" selected disabled>{{ _('Lobby wählen …') }}</option>{% endif %}
     {% for s in sessions %}<option value="{{ s.id }}">{{ s.name }} (#{{ s.id }})</option>{% endfor %}
     <option value="new">{{ _('Neue Lobby anlegen') }}</option>
   </select></label>{% endif %}
@@ -19,7 +20,7 @@
   </div>
   <div class="small">{{ t.owner or 'Archipelago' }}<span class="muted template-source">{{ _('Persönlich') if t.scope == 'private' else _('Für die Gruppe') if t.id or t.archived_source else _(t.source) }}</span></div>
   <details class="template-changes"><summary>{{ _('{v0} Abweichungen', v0=t.changes|length|localnumber) }}</summary>
-    {% if t.description and t.id %}<p class="small">{{ _(t.description) }}</p>{% endif %}
+    {% if t.description and t.id %}<p class="small">{{ _(t.description) if t.has_source else t.description }}</p>{% endif %}
     {% if t.changes %}<dl>{% for name, old, new in t.changes %}<dt>{{ name }}</dt><dd>{{ _(old) }} → {{ _(new) }}</dd>{% endfor %}</dl>
     {% else %}<p class="small muted">{{ _('Keine Abweichungen vom Standard.') }}</p>{% endif %}
   </details>
