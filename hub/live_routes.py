@@ -3,7 +3,7 @@ import math
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from . import db, i18n, live_api, live_store, mvp
+from . import connection_diagnostics, db, i18n, live_api, live_store, mvp
 
 bp = Blueprint("live", __name__)
 
@@ -69,14 +69,18 @@ def data(sid, build_id):
         return item_details(build)
     linked = live_store.current(build_id)
     if request.args.get("summary") == "1":
-        if linked:
+        if linked and not build['completed_at']:
             collector()
         overview = live_store.round_summary(linked, build)
         from .services.console_journal import identities
-        endpoint = db.query('SELECT host,port,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+        endpoint = db.query('SELECT id,host,port,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (build_id,), one=True)
-        response = jsonify(**overview, room_start=start_status(build), player_colors=identities(build_id),
-                           server=dict(endpoint) if endpoint else None)
+        room_start = start_status(build)
+        diagnosis = (connection_diagnostics.assessment(build, endpoint, g.user['id'], room_start)
+                     if request.args.get('diagnosis') == '1' else None)
+        response = jsonify(**overview, room_start=room_start, player_colors=identities(build_id), diagnosis=diagnosis,
+                           slot_status=connection_diagnostics.slot_status(build, endpoint, g.user['id']),
+                           server={key: endpoint[key] for key in ('host', 'port', 'room_url')} if endpoint else None)
         response.headers["Cache-Control"] = "no-store"
         return response
     if not linked:

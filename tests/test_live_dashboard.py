@@ -167,6 +167,40 @@ class LiveIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json
 
+    def test_popout_uses_statistics_overview_and_bounded_versioned_payload(self):
+        self.seed()
+        self.assertTrue(live_store.refresh(self.live_id, self.now))
+        url = self.url.removesuffix('/live') + '/console/data'
+        first = self.client.get(url + '?dashboard=1').json
+        dashboard = first['dashboard']
+        statistics = self.client.get(self.url + '/data?statistics=1&recap=1').json['overview']
+        self.assertEqual(dashboard['progress'], statistics['progress'])
+        self.assertEqual(dashboard['goals'], statistics['goals'])
+        self.assertEqual([row['checks'] for row in dashboard['players']],
+                         [row['checks'] for row in statistics['players']])
+        self.assertIsNone(dashboard['deathlinks'])
+        self.assertNotIn('received', dashboard['players'][0])
+        repeat = self.friend.get(url + '?dashboard=1&dashboard_version=' + first['dashboard_version']).json
+        self.assertNotIn('dashboard', repeat)
+        self.assertEqual(repeat['dashboard_version'], first['dashboard_version'])
+        self.assertNotIn('dashboard', self.client.get(url).json)
+
+    def test_connection_diagnosis_is_cached_and_scoped_to_own_slot(self):
+        self.seed()
+        with self.app.app_context():
+            endpoint = db.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
+                VALUES (?,'127.0.0.1',1234,1,'fixture')""", (self.bid,))
+            db.execute("""INSERT INTO progression_live(build_id,hosted_id,slot_name,user_id,payload,observed_at)
+                VALUES (?,?,?,1,'{"synchronized":true}',?)""", (self.bid, endpoint, 'Host', time.time()))
+        path = self.url + '/data?summary=1&diagnosis=1'
+        host = self.client.get(path).json
+        guest = self.friend.get(path).json
+        self.assertEqual(host['slot_status'], {})
+        self.assertTrue(host['diagnosis']['inventory']['Host']['current'])
+        self.assertEqual(guest['diagnosis']['inventory'], {})
+        self.assertTrue(guest['diagnosis']['tracker_stale'])
+        self.assertEqual(self.calls, [])
+
     def test_authorized_open_coalesces_wake_and_adopts_rotated_port(self):
         self.seed()
         self.payloads['room_status']['last_activity'] = formatdate(self.now - 7300, usegmt=True)

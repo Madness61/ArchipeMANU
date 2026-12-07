@@ -251,8 +251,11 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
         event("rom")
         try:
             used_roms = roms.prepare(players, plan, working)
-        except KeyError:
+        except roms.WorldUnavailable:
             event("world_error")
+            raise
+        except roms.MissingBasisRom as exc:
+            event(f"rom_missing_error:{exc.module}")
             raise
         except (OSError, ValueError):
             event("rom_error")
@@ -266,9 +269,6 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
     try:
         validate_player_files(players)
         args, seed = Generate.main()
-    except KeyError:
-        event("world_error")
-        raise
     except (TypeError, ValueError):
         event("settings_error")
         raise
@@ -284,6 +284,11 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
     logger.addHandler(activity)
     try:
         multiworld = ERmain(args, seed)
+    except RuntimeError as error:
+        from Fill import FillError
+        if isinstance(error, FillError):
+            event("fill_error")
+        raise
     finally:
         logger.removeHandler(activity)
     event("verify")
@@ -428,8 +433,9 @@ def main() -> None:
         except Exception:
             if args.generation_root:
                 # Preserve a specific failure already recorded by generate().
-                last = (Path(args.generation_root) / "generation-events").read_text(encoding="ascii").splitlines()[-1]
-                if not last.endswith("_error"):
+                from hub.integrations import generation_process
+                events, _ = generation_process.events(Path(args.generation_root))
+                if not events or not events[-1].split(':', 1)[0].endswith("_error"):
                     event("ap_error")
             raise
 

@@ -641,6 +641,23 @@ class RealProgressionTests(unittest.TestCase):
                                         if packet.get('cmd')==cmd:return packet
                                 self.fail('Missing second recipient packet: '+cmd)
                             other_receive('Connected')
+                            def slot_presence(client, name):
+                                return client.get(base + '/data').json['slot_status'].get(name, {})
+                            wait(lambda: slot_presence(clients[0], 'NativeA').get('state') == 'connected')
+                            self.assertIn('joined_at', slot_presence(clients[0], 'NativeA'))
+                            self.assertEqual(slot_presence(clients[1], 'NativeA'), {'state': 'connected'})
+                            with ap_console.open_socket('127.0.0.1', port, False) as second:
+                                json.loads(second.recv(timeout=5))
+                                second.send(json.dumps([{**handshake, 'name': 'NativeA', 'game': 'ChecksFinder',
+                                                         'uuid': 'second-game-client', 'tags': ['AP']}]))
+                                deadline = time.monotonic() + 8
+                                while time.monotonic() < deadline:
+                                    if any(packet.get('cmd') == 'Connected' for packet in json.loads(second.recv(timeout=5))):
+                                        break
+                                else:
+                                    self.fail('Second native game client could not connect')
+                            wait(lambda: any(row.get('packet_type') == 'Part' and 'NativeA' in row['text'] for row in events()))
+                            self.assertEqual(slot_presence(clients[0], 'NativeA')['state'], 'connected')
                             start = time.time()
                             other.send(json.dumps([dict(cmd='LocationChecks', locations=[live_check])]))
                             def delivery(location):
@@ -673,6 +690,7 @@ class RealProgressionTests(unittest.TestCase):
                                 wire.send(json.dumps([{**bounce,'data':dict(source='Missed while offline',time=1800000002)}]))
                                 receive('Bounced')
                             wait(lambda:reader.state=='connected' and reader.connected_at>previous and reader.hint_seen is not None)
+                            self.assertEqual(slot_presence(clients[0], 'NativeA')['state'], 'stale')
                             wait(lambda: delivery(missed_check) is not None)
                             recovered = delivery(missed_check)
                             self.assertEqual(recovered['receipt_index'], 1)

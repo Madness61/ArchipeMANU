@@ -155,7 +155,7 @@ def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
         )
         if code:
             events, _ = generation_process.events(control.root)
-            error = events[-1] if events and events[-1].endswith("_error") else "process_exit"
+            error = events[-1] if events and events[-1].split(':', 1)[0].endswith("_error") else "process_exit"
             raise generation_process.GenerationError(error)
         return True, ""
     try:
@@ -332,7 +332,7 @@ def generate(yaml_dir: Path, out_dir: Path, spoiler: int, race: bool,
             file = config.APWORLDS / (module + ".apworld")
             if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != expected_sha:
                 if control:
-                    raise generation_process.GenerationError("world_error")
+                    raise generation_process.GenerationError(f"world_error:{module}")
                 return False, f"{module}: APWorld wurde seit dem Seed-Snapshot verändert.", None
         try:
             _sync_custom_worlds()

@@ -364,6 +364,9 @@
           consent(data.revealed);
           return;
         }
+        document.dispatchEvent(new CustomEvent('hub:item-receipt', {
+          detail: {slot: sheet.dataset.slot, pending: data.pending}
+        }));
         if (chooseInitialView) {
           chooseInitialView = false;
           const initial = ['open', 'unknown', 'received'].find(value => data.counts[value] > 0);
@@ -867,13 +870,23 @@
     if ($('progression-observed').textContent !== text) $('progression-observed').textContent = text;
     const warning = updating && !busy ? t('Berechnung läuft …')
       : busy ? busyExhausted ? t('Analyse ausgelastet. Bitte erneut versuchen.') : t('Die Analyse ist ausgelastet. Bitte kurz warten.')
-      : data.inventory_stale ? t('Der Inventarstand ist veraltet.')
+      : data.inventory_stale ? t('Der Inventarstand ist veraltet. Prüfe deinen Spielclient oder den Tracker.')
       : ready ? data.singles_complete ? '' : t('Die Analyse ist unvollständig.')
-      : data.reason === 'inventory_missing' ? t('Für die Logikhilfe fehlt ein aktueller Inventarstand.')
+      : data.reason === 'inventory_missing' ? reasons.inventory_missing
       : data.reason === 'historical_seed' ? t('Für diesen älteren Seed ist keine Analyse verfügbar.')
       : ['timeout', 'worker_failed'].includes(data.reason) ? t('Die Berechnung ist fehlgeschlagen.')
       : reasons[data.reason] || t('Die Analyse wird für diesen Seed oder Spielstand nicht unterstützt.');
     setAnalysisMessage(warning, !updating || busy);
+    const actions = $('progression-diagnostic-actions');
+    const connection = actions.querySelector('[data-analysis-connection]');
+    const version = actions.querySelector('[data-analysis-version]');
+    const world = actions.querySelector('[data-analysis-world-version]');
+    connection.hidden = !['inventory_missing', 'incomplete_start_inventory', 'incomplete_checks'].includes(data.reason);
+    version.hidden = data.reason !== 'runtime_changed';
+    world.hidden = !data.world_version?.expected || !data.world_version?.active;
+    if (!world.hidden) world.textContent = t('Benötigt') + ' ' + data.world_version.expected
+      + ' · ' + t('Aktiv') + ' ' + data.world_version.active;
+    actions.hidden = connection.hidden && version.hidden;
     root.scrollTop = scroll;
   }
 

@@ -93,3 +93,23 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 #rom-library select { max-width: 100%; }
 #rom-library form > label { min-width: 0; max-width: 100%; }
 #round-rom-status:empty { display: none; }
+.player-status::before {
+  content: "";
+  display: inline-block;
+  width: .5em;
+  height: .5em;
+  margin-inline-end: .4em;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: .12em;
+}
+.player-status:empty::before { display: none; }
+.player-status[data-presence="connected"]::before { background: var(--ok); }
+.player-status:is([data-presence="disconnected"], [data-presence="stale"])::before { background: var(--warn); }
+.player-connection { margin-block: 8px; overflow-wrap: anywhere; }
+.player-connection summary { cursor: pointer; }
+.player-connection .player-status { margin-inline-start: .5rem; color: var(--muted); font-size: .8em; }
+.player-connection[open] > .stack { gap: 6px; margin-block-start: 8px; }
+.player-connection :is(p, dl, dd) { margin: 0; }
+.player-connection dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
+.player-connection dt { color: var(--muted); }

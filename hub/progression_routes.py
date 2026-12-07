@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, g, jsonify, render_template, request, session
 from werkzeug.exceptions import HTTPException
 from progression_model import digest
-from . import auth, console_routes, db, i18n, progression, live_store, rounds
+from . import ap_bridge, auth, console_routes, db, i18n, progression, live_store, rounds
 from .services.item_finder import helpful_singles, player_items
 
 bp = Blueprint('progression',__name__)
@@ -186,6 +186,11 @@ def analysis(sid,build_id):
         result['goal_stale'] = player.get('stale', True)
     if overview:
         return jsonify(analysis_overview(result))
+    if result.get('reason') == 'runtime_changed' and slot.get('apworld_sha256'):
+        active = next((world for world in ap_bridge.list_apworld_versions()
+                       if world['module'] == slot['game'] and world['active']), None)
+        if active and active['sha256'] != slot['apworld_sha256']:
+            result['world_version'] = dict(expected=slot.get('game_version'), active=active['version'])
     # Static sphere positions are theoretical progression, never current reachability.
     evidence = progression.manifest(build)
     static = evidence.get('static', {}) if evidence else {}
@@ -216,7 +221,7 @@ def analysis(sid,build_id):
     result['slot'] = slot['slot']
     if mode == 'items':
         metadata = {key: result[key] for key in ('slot', 'state', 'reason', 'inventory_stale', 'observed_at',
-                                                 'singles_complete', 'signature') if key in result}
+                                                 'singles_complete', 'signature', 'world_version') if key in result}
         revision = digest({key: value for key, value in result.items() if key != 'observed_at'})
         if request.args.get('known') == revision:
             return jsonify(**metadata, revision=revision, unchanged=True)

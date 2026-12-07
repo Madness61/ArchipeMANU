@@ -8,7 +8,7 @@ import time
 from . import ap_console, config, db, i18n
 from .integrations.console import administrative_message, hint_key
 from .services.console_journal import record_goal
-from .services import deathlinks
+from .services import deathlinks, player_presence
 
 LEASE_SECONDS = 20
 _thread = None
@@ -77,6 +77,7 @@ class Recorder(ap_console.Client):
         self.hint_keys = set()
         self.hint_seen = None
         self.deathlink_aliases = {}
+        self.presence = player_presence.Presence()
         if self.automatic:
             self.user_id = next(s['player_id'] for s in self.expected if s['slot']==self.slot_name)
         self.thread.name = f"ap-recording-{self.build_id}"
@@ -110,6 +111,7 @@ class Recorder(ap_console.Client):
         try:
             super().serve()
         finally:
+            self.presence.gap()
             self.pending_public = None
             self.hint_keys.clear()
             self.hint_seen = None
@@ -119,6 +121,10 @@ class Recorder(ap_console.Client):
         if cmd == 'Bounced':
             deathlinks.observe(self, packet)
             return
+        if (cmd == 'PrintJSON' and self.state == 'connected'
+                and packet.get('type') in ('Join', 'Part', 'TagsChanged', 'CommandResult')):
+            self.presence.observe(packet, self.players, self.team, self.slot_name,
+                                  time.time() if observed_at is None else observed_at)
         kind = self.public_type(packet) if self.automatic and cmd == 'PrintJSON' else None
         if kind:
             if administrative_message(packet) or ap_console.reader_presence(packet):
@@ -149,6 +155,7 @@ class Recorder(ap_console.Client):
         if cmd in ('RoomInfo','Connected','ConnectionRefused','ReceivedItems','DataPackage','RoomUpdate') or (cmd=='PrintJSON' and packet.get('type')=='ItemSend'):
             super().packet(packet, observed_at=observed_at)
         if cmd == 'Connected':
+            self.presence.begin((self.endpoint['id'], self.endpoint['host'], self.endpoint['port']))
             self.deathlink_aliases = {}
         if cmd in ('Connected', 'RoomUpdate') and self.state == 'connected':
             for player in packet.get('players', []):

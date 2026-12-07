@@ -110,3 +110,45 @@
   .console-workspace .console-quick-filters{flex-basis:100%}
   .console-quick-filters button{padding:6px 8px;min-height:34px;font-size:10px}
 }
+
+.console-popout > main { padding: 0; max-width: none; width: 100%; margin: 0; }
+.console-popout main { display: flex; flex-direction: column; height: 100dvh; }
+.popout-toolbar { padding: 8px 12px; border-bottom: 1px solid var(--line); gap: 4px 10px; }
+.popout-toolbar h1 { font-size: 15px; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.popout-toolbar .row { gap: 4px; }
+.popout-toolbar button { min-height: 28px; padding: 4px 8px; }
+.popout-toolbar button[aria-pressed="true"] { background: var(--accent-solid); color: var(--accent-text); }
+.popout-content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.popout-content .console-workspace { flex: 1; min-height: 0; min-width: 0; }
+.console-popout .console-main { height: 100%; min-height: 0; gap: 6px; padding: 8px 12px; overflow: auto; }
+.console-popout .console-heading h2 { font-size: 13px; }
+.console-popout .console-log { min-height: 5rem; }
+.console-popout .player-connection { margin-block: 0; font-size: 12px; max-height: 28dvh; overflow: auto; }
+.player-connection.overview-visible .player-status { display: none; }
+.popout-overview {
+  min-width: 0; max-height: min(33dvh, 360px); overflow: auto; padding: 6px 12px;
+  border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.popout-overview > summary { cursor: pointer; font-weight: 650; min-height: 22px; margin: 0; }
+.console-popout .console-filters details:not([open]) { width: auto; }
+.console-popout .console-filters summary { min-height: 22px; }
+.popout-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px 0; gap: 6px; }
+.popout-metrics dt { color: var(--muted); overflow-wrap: anywhere; }
+.popout-metrics dd { margin: 0; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.popout-overview p { margin: 4px 0; }
+.popout-players { list-style: none; padding: 0; margin: 4px 0 0; }
+.popout-players li { border-top: 1px solid var(--line); padding-block: 6px; color: var(--muted); overflow-wrap: anywhere; }
+.popout-players li > div:first-child { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.popout-players strong { color: var(--player); }
+.popout-players progress {
+  appearance: none; display: block; width: 100%; height: 4px; margin-block: 4px;
+  border: 0; border-radius: 2px; overflow: hidden; background: var(--line);
+}
+.popout-players progress::-webkit-progress-bar { background: var(--line); }
+.popout-players progress::-webkit-progress-value { background: var(--player); }
+.popout-players progress::-moz-progress-bar { background: var(--player); }
+@media (min-width: 760px) {
+  .popout-content { flex-direction: row; }
+  .popout-overview { width: min(33%, 390px); max-height: none; border-bottom: 0; border-inline-end: 1px solid var(--line); }
+  .popout-overview:not([open]) { width: auto; }
+}

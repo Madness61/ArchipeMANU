@@ -2,13 +2,16 @@
   <section class="panel console-main">
     <div class="row spread console-heading">
       {% if console_popout %}
-      <div><h1>{{ _("Archipelago Live-Konsole") }}</h1><p class="small muted">{{ room.name }}</p></div>
+      <h2>{{ _("Archipelago Live-Konsole") }}</h2>
       {% else %}
       <h2>{{ _("Itemprotokoll & Chat") }}</h2>
       <a class="btn small" id="console-open-popout" href="{{ url_for('console.page', sid=room.id, build_id=build.id, popout=1) }}" target="_blank" rel="noopener">{{ _("Popout öffnen") }}</a>
       {% endif %}
       <span id="console-state" class="chip" role="status">{{ _("Verbindung wird geprüft …") }}</span>
     </div>
+    {% if console_popout and not archived %}
+    {% with connection_id='console-player-connection' %}{% include 'player_connection.html' %}{% endwith %}
+    {% endif %}
     {% if not console_popout %}<p id="console-popout-error" class="small muted" role="status" hidden>{{ _("Klicke erneut auf „Popout öffnen“, um die Konsole im Browser zu öffnen.") }}</p>{% endif %}
     <div class="row console-filters">
       <div class="console-quick-filters" role="group" aria-label="{{ _('Schnellfilter') }}">
@@ -81,12 +84,11 @@
     {% endif %}
       <details id="console-player-list"><summary>{{ _('Spieler und Benutzerkonten') }}</summary><ul id="console-players" class="console-players"></ul></details>
     <section class="panel console-connection"><h3>{{ _('Gemeinsame Serververbindung') }}</h3>
-      {% for slot in own %}<p class="small"><code id="console-own-slot-{{ loop.index }}">{{ slot.slot }}</code> <button type="button" class="small" data-copy="#console-own-slot-{{ loop.index }}">{{ _("Slotnamen kopieren") }}</button></p>{% endfor %}
-      <p class="small muted">{{ _("Eine gespeicherte Adresse bestätigt nicht, dass der Server gerade online ist.") }} {{ _("Die Verbindung des Hintergrundlesers bestätigt keinen verbundenen Spielclient.") }}</p>
       <p class="small" id="console-server-row" {% if not endpoint %}hidden{% endif %}>{{ _('Server') }} <code id="console-server-address">{% if endpoint %}{{ endpoint.host }}:{{ endpoint.port }}{% endif %}</code> <button type="button" class="small" data-copy="#console-server-address">{{ _("Adresse kopieren") }}</button></p>
       <p id="console-room-link-row" class="small" {% if not endpoint or not endpoint.room_url %}hidden{% endif %}><a data-round-room-link {% if endpoint and endpoint.room_url %}href="{{ endpoint.room_url }}"{% endif %} target="_blank" rel="noopener noreferrer">{{ _('Archipelago-Raum öffnen ↗') }}</a></p>
       <p class="small muted" id="console-auto-port" hidden>{{ _('Port wird automatisch aktualisiert.') }}</p>
       {% if not archived %}<p class="small muted" id="console-no-server" {% if endpoint %}hidden{% endif %}>{{ _('Der Host muss zuerst Server und Port hinterlegen.') }}{% if console_embedded and manage %} <a href="#round-host-connection">{{ _('Verbindung einrichten') }}</a>{% endif %}</p>{% endif %}
+      {% if not archived %}{% with connection_id='console-player-connection' %}{% include 'player_connection.html' %}{% endwith %}{% endif %}
       {% if g.user and (g.user.is_admin or room.created_by==g.user.id) and not archived %}
       <details class="recording-manager" id="console-room-settings" {% if not endpoint %}hidden{% endif %}><summary>{{ _('Raumverbindung verwalten · Host') }}</summary>
         <p class="small muted">{{ _('Nur bei geschützten Räumen nötig: Das Raumpasswort gilt gemeinsam für den Leser und autorisierte Spielerbefehle. Es bleibt im Arbeitsspeicher und muss nach einem Hub-Neustart erneut hinterlegt werden.') }}</p>

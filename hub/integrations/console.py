@@ -49,6 +49,12 @@ class PortChanged(OSError):
     """An API-confirmed port rotation for the same explicitly connected room."""
 
 
+class LoginRefused(ValueError):
+    def __init__(self, message, reason):
+        super().__init__(message)
+        self.reason = reason
+
+
 def open_socket(host, port, secure, *, timeout=8):
     """Use only the saved endpoint; pin DNS and exclude metadata/link-local targets."""
     from websockets.sync.client import connect
@@ -304,7 +310,7 @@ class Client:
                 except (ValueError, ssl.SSLCertVerificationError) as exc:
                     if not self.stop.is_set():
                         self.error = str(exc) if isinstance(exc, ValueError) else connection_error(exc)
-                        self.transition("action_required", "authentication_or_protocol")
+                        self.transition("action_required", getattr(exc, 'reason', 'authentication_or_protocol'))
                     break
                 except Exception as exc:
                     if self.stop.is_set():
@@ -443,7 +449,8 @@ class Client:
             reason = ("Das Raumpasswort ist falsch oder fehlt." if "InvalidPassword" in errors else
                       "Der Slotname passt nicht zum Archipelago-Raum." if "InvalidSlot" in errors else
                       "Der Archipelago-Server lehnt die Textanmeldung ab. Bitte Serverversion und Slot prüfen.")
-            raise ValueError(reason)
+            code = 'invalid_slot' if 'InvalidSlot' in errors else 'invalid_password' if 'InvalidPassword' in errors else 'login_refused'
+            raise LoginRefused(reason, code)
         elif cmd == "Connected":
             self.team, self.slot = integer(packet["team"]), integer(packet["slot"])
             self.players = {}

@@ -266,11 +266,14 @@ def finish_game(sid, build_id):
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/status')
 def build_status(sid, build_id):
-    mvp._assert_access(mvp._session(sid))
+    room = mvp._session(sid)
+    mvp._assert_access(room)
     row = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
     if row is None:
         abort(404)
-    return jsonify(mvp.generation_status(row))
+    response = jsonify(mvp.generation_status(row, diagnostics=mvp._manager(room)))
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 def _manage_generation(sid):

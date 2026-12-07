@@ -1,0 +1,6 @@
+<details class="technical-options" id="generation-diagnostics">
+  <summary>{{ _("Generierungsprotokoll") }}</summary>
+  <p class="small muted" data-generation-empty {% if generation_status.diagnostics %}hidden{% endif %}>{{ _("Noch keine protokollierte Aktivität.") }}</p>
+  <ol class="small" data-generation-log>{% for step in generation_status.diagnostics %}<li{% if step.error %} class="err"{% endif %}>{{ step.message }}</li>{% endfor %}</ol>
+  <p class="small muted">{{ _("Die vollständige Archipelago-Ausgabe liegt beim Hub-Betreiber.") }}</p>
+</details>

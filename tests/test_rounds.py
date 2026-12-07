@@ -182,13 +182,15 @@ class RoundTests(unittest.TestCase):
     def test_current_generation_failure_overrides_legacy_success_and_keeps_settings(self):
         bid, slots = self.seed()
         with self.app.app_context():
-            failed = db.execute("INSERT INTO seed_builds(session_id,status,snapshot,log,created_at) VALUES (1,'failed',?,?,'now')",
+            failed = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,log,created_at,generation_reason)
+                VALUES (1,'failed',?,?,'now','rom_missing_error')""",
                                 (db.dumps(dict(slots=slots, spoiler=3, race=True)), 'FileNotFoundError: missing ROM'))
             db.execute("UPDATE sessions SET gen_status='done',gen_file='old.zip' WHERE id=1")
         page = self.client.get('/sessions/1').get_data(as_text=True)
         self.assertIn('data-build-status="failed"', page)
         self.assertIn('Die Generierung ist fehlgeschlagen. Einstellungen bleiben erhalten.', page)
-        self.assertIn('Originaldateien und Pfade auf dem Generator-Rechner', page)
+        self.assertIn('Eine kompatible Basis-ROM fehlt.', page)
+        self.assertNotIn('FileNotFoundError', page)
         self.assertIn(f'/builds/{failed}/retry', page)
         self.assertIn(f'/builds/{failed}/edit', page)
         self.assertNotIn('id="generate-round"', page)
@@ -205,9 +207,15 @@ class RoundTests(unittest.TestCase):
         self.assertTrue(response.location.endswith('/sessions/1?build=42#gen'), response.location)
 
     def test_generation_error_does_not_guess_cause_from_general_log_output(self):
-        self.assertIn('Itemverteilung', rounds.generation_error('ROM loaded successfully\nFillError: no valid placements'))
-        self.assertIn('genaue Ursache', rounds.generation_error('ROM loaded successfully\nRuntimeError: not enough memory'))
-        self.assertIn('Originaldateien', rounds.generation_error('FileNotFoundError: required ROM missing'))
+        bid, _ = self.seed()
+        with self.app.app_context():
+            row = dict(db.query('SELECT * FROM seed_builds WHERE id=?', (bid,), one=True))
+            for log in ('ROM loaded successfully\nFillError: no valid placements',
+                        'ROM loaded successfully\nRuntimeError: not enough memory',
+                        'FileNotFoundError: required ROM missing'):
+                failed = dict(row, status='failed', log=log, generation_reason='')
+                self.assertIn('Ursache konnte nicht bestimmt werden', mvp.generation_status(failed)['reason'])
+            self.assertIn('Itemverteilung', mvp.generation_status(dict(failed, generation_reason='fill_error'))['reason'])
 
     def test_participant_summary_validates_readiness_and_includes_unselected_members(self):
         self.seed()

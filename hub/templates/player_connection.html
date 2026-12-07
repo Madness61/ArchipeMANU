@@ -1,0 +1,27 @@
+<details class="player-connection" id="{{ connection_id }}" data-player-diagnosis
+         data-archived="{{ '1' if build.completed_at else '0' }}"
+         {% if selected_player %}data-for-selected-player hidden{% endif %}>
+  <summary>
+    <span>{{ _('Verbindung prüfen') }}</span>
+    {% if not selected_player and own and not build.completed_at %}<span class="player-status" data-connection-status></span>{% endif %}
+  </summary>
+  <div class="stack small">
+    {% if own|length > 1 and not selected_player %}<label>{{ _('Eigener Spielslot') }}
+      <select data-connection-slot>{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select>
+    </label>{% endif %}
+    {% for slot in own %}
+    <div class="row" data-connection-actions="{{ slot.slot }}" hidden>
+      <code id="{{ connection_id }}-slot-{{ loop.index }}">{{ slot.slot }}</code>
+      <button type="button" class="small" data-copy="#{{ connection_id }}-slot-{{ loop.index }}">{{ _('Slotnamen kopieren') }}</button>
+      <a href="{{ url_for('game_setup', slug=slot.game) }}">{{ _('Spielanleitung öffnen') }}</a>
+    </div>
+    {% endfor %}
+    <p data-connection-action role="status"></p>
+    <dl data-connection-facts></dl>
+    <div class="row" data-connection-address hidden>
+      <code id="{{ connection_id }}-address"></code>
+      <button type="button" class="small" data-copy="#{{ connection_id }}-address">{{ _('Serveradresse kopieren') }}</button>
+    </div>
+    <a data-connection-refresh href="{{ url_for('live.dashboard',sid=room.id,build_id=build.id) }}#live-refresh" hidden>{{ _('Tracker in der Statistik aktualisieren') }}</a>
+  </div>
+</details>

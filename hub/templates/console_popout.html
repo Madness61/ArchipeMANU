@@ -10,7 +10,32 @@
   {% include "ui_configuration.html" %}
 </head>
 <body class="console-popout">
-  <main>{% include "console_workspace.html" %}</main>
-  <script src="{{ url_for('static', filename='console.js') }}"></script>
+  <main>
+    <header class="popout-toolbar row spread">
+      <h1>{{ room.name }}</h1>
+      <div class="row" role="group" aria-label="{{ _('Popout-Ansicht') }}">
+        <button type="button" class="small" data-popout-mode="console" aria-pressed="true">{{ _('Konsole') }}</button>
+        <button type="button" class="small" data-popout-mode="dashboard" aria-pressed="false">{{ _('Dashboard') }}</button>
+        <button type="button" class="small" id="popout-fullscreen" hidden>{{ _('Vollbild') }}</button>
+      </div>
+    </header>
+    <div class="popout-content">
+      <details class="popout-overview" id="popout-overview" hidden open>
+        <summary>{{ _('Rundenfortschritt') }}</summary>
+        <dl class="popout-metrics">
+          <div><dt>{{ _('Gesamtfortschritt') }}</dt><dd data-popout-progress>—</dd></div>
+          <div><dt>{{ _('Spielziele') }}</dt><dd data-popout-goals>—</dd></div>
+          <div><dt>{{ _('DeathLink-Auslöser') }}</dt><dd data-popout-deaths>—</dd></div>
+        </dl>
+        <p class="small muted" data-popout-quality hidden></p>
+        <ul class="popout-players" aria-label="{{ _('Spielerfortschritt') }}"></ul>
+      </details>
+      {% include "console_workspace.html" %}
+    </div>
+    <p id="popout-fullscreen-status" class="small muted" role="status" hidden></p>
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='player_connection.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='console.js') }}" defer></script>
 </body>
 </html>

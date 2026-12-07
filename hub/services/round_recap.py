@@ -45,11 +45,7 @@ def presentation(build, death_data=None, version=None):
     return result
 
 
-def _presentation(build, death_data=None):
-    metadata = db.loads(build['snapshot'])
-    slots = metadata.get('slots', [])
-    names = {slot['slot'] for slot in slots}
-    colors = rounds.player_colors(slots)
+def observation_context(build):
     linked = live_store.current(build['id'])
     endpoints = db.query('SELECT id,room_url,host,port FROM hosted_rooms WHERE build_id=? ORDER BY id', (build['id'],))
     endpoint = endpoints[-1] if endpoints else None
@@ -57,28 +53,73 @@ def _presentation(build, death_data=None):
         endpoint['room_url'], endpoint['host'], linked['room_id'])
     manual = live_store.manual_endpoint_for_link(linked, endpoint)
     tracker = None if manual else linked
-    summary = live_store.round_summary(tracker, build, use_console=same_room or manual)
-    if metadata.get('race'):
-        return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
-                    highlights=[], race=True, history_notice=False, exchange=None, deliveries={}, hints={}, colors=colors)
+    return tracker, same_room or manual, manual, endpoints
 
-    events = [(row, db.loads(row['payload'])) for row in db.query("""
-        SELECT kind,payload,observed_at FROM console_events WHERE build_id=? AND user_id IS NULL
-        AND (kind='items' OR json_extract(payload,'$.public_type') IN ('ObservationReset','Goal','Hint'))
-        ORDER BY observed_at,id""", (build['id'],))]
+
+def mixed_runs(build, slots, use_console, manual, endpoints):
     contexts = {(row['id'], row['segment']) for row in db.query("""
         SELECT lr.id,lr.room_json,ls.segment FROM live_snapshots ls
         JOIN live_rooms lr ON lr.id=ls.live_id WHERE lr.build_id=? GROUP BY lr.id,ls.segment""", (build['id'],))
         if live_store.seed_matches(db.loads(row['room_json']), slots)} if not manual else set()
     endpoint_keys = {row['room_url'] if live_store.official_address(row['room_url'], row['host'])
                      else (row['host'], row['port'], row['room_url']) for row in endpoints}
-    observed_reset = any(payload.get('public_type') == 'ObservationReset' and payload.get('player_slot') in names
-                         for _, payload in events)
-    history_notice = observed_reset or len(contexts) > 1 or len(endpoint_keys) > 1 or not (same_room or manual)
+    names = {slot['slot'] for slot in slots}
+    observed_reset = any(row['slot'] in names for row in db.query("""
+        SELECT json_extract(payload,'$.player_slot') AS slot FROM console_events WHERE build_id=? AND user_id IS NULL
+        AND kind='system' AND json_extract(payload,'$.public_type')='ObservationReset'""", (build['id'],)))
+    return observed_reset or len(contexts) > 1 or len(endpoint_keys) > 1 or not use_console
+
+
+def companion(build, endpoint):
+    """The statistics overview and recorded DeathLinks without journal or chart data."""
+    cache = current_app.extensions.setdefault('companion_round_cache', OrderedDict())
+    address = (endpoint['id'], endpoint['port']) if endpoint else None
+    key = (str(config.DB_PATH), build['id'], address, build['completed_at'])
+    now = time.monotonic()
+    cached = cache.get(key)
+    if cached and now - cached[0] < 6:
+        return cached[1], cached[2]
+    slots = db.loads(build['snapshot'])['slots']
+    tracker, use_console, manual, endpoints = observation_context(build)
+    summary = live_store.round_summary(tracker, build, use_console=use_console)
+    mixed = mixed_runs(build, slots, use_console, manual, endpoints)
+    deaths = deathlinks.presentation(build, compact=True) if not mixed else deathlinks.unavailable('mixed_runs')
+    overview = dict(progress=summary['progress'], goals=summary['goals'], known_goals=summary['known_goals'],
+                    stale=summary['stale'], updated_at=summary['updated_at'], mixed=mixed,
+                    completed=bool(build['completed_at']), deathlinks=deaths['total'],
+                    incomplete=deaths.get('incomplete', False), unassigned=deaths.get('unassigned', 0))
+    counts = {row['slot']: row['count'] for row in deaths['ranking']}
+    overview['players'] = [dict(name=p['name'], game=p['game'], progress=p['progress'], checks=p['checks'],
+                               total=p['total'], goal=p['goal'], stale=p['stale'],
+                               deaths=counts.get(p['name'], 0) if deaths['total'] is not None else None)
+                           for p in summary['players']]
+    version = hashlib.sha256(db.dumps(overview).encode()).hexdigest()
+    cache[key] = (now, version, overview)
+    if len(cache) > 32:
+        cache.popitem(last=False)
+    return version, overview
+
+
+def _presentation(build, death_data=None):
+    metadata = db.loads(build['snapshot'])
+    slots = metadata.get('slots', [])
+    names = {slot['slot'] for slot in slots}
+    colors = rounds.player_colors(slots)
+    tracker, use_console, manual, endpoints = observation_context(build)
+    summary = live_store.round_summary(tracker, build, use_console=use_console)
+    if metadata.get('race'):
+        return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
+                    highlights=[], race=True, history_notice=False, exchange=None, deliveries={}, hints={}, colors=colors)
+
+    history_notice = mixed_runs(build, slots, use_console, manual, endpoints)
     if history_notice:
         return dict(players=summary['players'], summary=summary, records=[], sends=None, deaths=None,
                     highlights=[], race=False, history_notice=True, exchange=None, deliveries={}, hints={}, colors=colors)
 
+    events = [(row, db.loads(row['payload'])) for row in db.query("""
+        SELECT kind,payload,observed_at FROM console_events WHERE build_id=? AND user_id IS NULL
+        AND (kind='items' OR json_extract(payload,'$.public_type') IN ('Goal','Hint'))
+        ORDER BY observed_at,id""", (build['id'],))]
     exchange, deliveries = round_exchange.observe(build, tracker, slots, events)
     goals, hints, highlights = {}, defaultdict(set), []
     for row, payload in events:

@@ -67,6 +67,11 @@
             <label>{{ _("Dein Slot") }}<select name="slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select></label>
           {% endif %}
           <p id="progression-observed" class="small muted"></p>
+          <div class="row small" id="progression-diagnostic-actions" hidden>
+            <span data-analysis-world-version hidden></span>
+            <a href="{{ url_for('mvp.play_page',sid=room.id,build_id=build.id,_anchor='console-player-connection') }}" data-analysis-connection hidden>{{ _('Verbindung prüfen') }}</a>
+            <a href="{{ url_for('mvp.play_page',sid=room.id,build_id=build.id,_anchor='compatibility') }}" data-analysis-version hidden>{{ _('Spielversion prüfen') }}</a>
+          </div>
         </div>
         <button type="submit" class="small" id="progression-refresh" aria-label="{{ _('Aktualisieren') }}" title="{{ _('Aktualisieren') }}">{{ icon('refresh') }}</button>
       </form>

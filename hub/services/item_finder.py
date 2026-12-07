@@ -196,6 +196,7 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
                for row in helpful_singles(analysis)} if analysis else {}
     groups = {}
     counts = dict(open=0, received=0, unknown=0)
+    pending = False
     if reveal and world == 'all':
         counts['help'] = 0
     query = query.casefold()
@@ -208,6 +209,7 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
         else:
             view = 'open' if state in ('unchecked', 'unreceived') else state
         owner = row['recipient_player']['name']
+        pending = pending or (owner == recipient and state == 'found')
         name = row['item']
         matches = query in name.casefold()
         if world == 'outgoing':
@@ -258,5 +260,5 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
     pages = max(1, (len(rows) + limit - 1) // limit)
     page = min(page, pages)
     return dict(available=result['available'], revealed=reveal, total=len(rows), page=page, pages=pages,
-                counts=counts, analysis_state=analysis['state'] if analysis else 'hidden',
+                counts=counts, pending=pending, analysis_state=analysis['state'] if analysis else 'hidden',
                 helpful=len(effects), rows=rows[(page - 1) * limit:page * limit])

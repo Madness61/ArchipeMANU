@@ -1,7 +1,6 @@
 """Task-oriented round navigation; reads existing records without new persistence."""
 import io
 import json
-import re
 from pathlib import Path
 import zipfile
 
@@ -118,18 +117,6 @@ def navigation(room, build, active, snapshot, distribution, *, live_access):
                 round_phase=stage, phase_label=label, manage=_manager(room), live_access=live_access,
                 race=bool(snapshot.get('race')), slots=slots, round_colors=player_colors(slots),
                 round_analysis_available=bool(distribution))
-
-
-def generation_error(log):
-    text = log.lower()
-    if 'fillerror' in text:
-        return 'Archipelago konnte mit diesen Einstellungen keine gültige Itemverteilung erstellen. Prüfe die Spieleinstellungen und versuche es erneut.'
-    if 'apworld-version' in text:
-        return 'Eine APWorld-Version wurde geändert. Öffne die Lobby, prüfe die Spielversionen und bestätige die Einstellungen erneut.'
-    if (re.search(r'\broms?\b.*\b(missing|invalid|not found|fehlt|ungültig)\b', text)
-            or any(word in text for word in ('filenotfounderror', 'no such file'))):
-        return 'Eine benötigte Spieldatei fehlt oder ist ungültig. Prüfe die Originaldateien und Pfade auf dem Generator-Rechner.'
-    return 'Archipelago hat die Generierung abgebrochen. Die genaue Ursache steht im Fehlerprotokoll. Du kannst es mit denselben Einstellungen erneut versuchen.'
 
 
 def dashboard():

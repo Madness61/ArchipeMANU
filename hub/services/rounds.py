@@ -451,9 +451,7 @@ def request_generation_cancel(sid, build_id):
         job.cancelled.set()
 
 
-def generation_status(build):
-    from hub.rounds import generation_error
-
+def generation_status(build, *, diagnostics=False):
     events, activity = generation_process.events(_build_root(build["id"]))
     started = build["started_at"]
     finished = build["finished_at"]
@@ -465,10 +463,25 @@ def generation_status(build):
         except ValueError:
             pass
     state = build["status"]
-    reason = GENERATION_REASONS.get(build["generation_reason"], "")
+    code, _, module = (build["generation_reason"] or '').partition(':')
+    reason = GENERATION_REASONS.get(code, "")
     if state == "failed" and not reason:
-        reason = generation_error(build["log"])
-    labels = [t(generation_process.EVENTS[event]) for event in events]
+        reason = "Die Ursache konnte nicht bestimmt werden. Prüfe die Einstellungen und versuche es erneut."
+    labels = [t(generation_process.EVENTS[event.split(':', 1)[0]]) for event in events]
+    snapshot = db.loads(build['snapshot']) if diagnostics and module else {}
+    affected = next((slot for slot in snapshot.get('slots', []) if slot['game'] == module), None)
+    if snapshot.get('race') or code not in ('rom_missing_error', 'world_error'):
+        affected = None
+    version = None
+    if affected and code == 'world_error':
+        active = next((world for world in ap_bridge.list_apworld_versions()
+                       if world['module'] == module and world['active']), {})
+        version = dict(expected=affected.get('game_version'),
+                       active=active.get('version') if active.get('sha256') != affected.get('apworld_sha256') else None)
+    entries = [dict(message=label, error=event.split(':', 1)[0].endswith('_error'))
+               for label, event in zip(labels, events)] if diagnostics else []
+    if diagnostics and state in ('failed', 'cancelled') and (not entries or entries[-1]['message'] != t(reason)):
+        entries.append(dict(message=t(reason), error=state == 'failed'))
     return {
         "status": state,
         "label": t(GENERATION_LABELS.get(state, state)),
@@ -478,6 +491,10 @@ def generation_status(build):
         "activity_at": datetime.fromtimestamp(activity, timezone.utc).isoformat() if activity and labels else None,
         "activity": labels[-1] if labels else "",
         "log": labels,
+        "diagnostics": entries,
+        "issue": code if diagnostics and code in GENERATION_REASONS else None,
+        "game": dict(name=affected['game_name'], slug=affected['game']) if affected else None,
+        "version": version,
     }
 
 
