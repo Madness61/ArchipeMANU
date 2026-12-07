@@ -143,6 +143,9 @@ def test_editor_modes_structured_items_and_preview_preserve_saved_values(actors,
     expect(page.get_by_role("textbox", name="Anzahl für Potion", exact=True)).to_have_value("4")
     page.set_viewport_size({"width": 390, "height": 950})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    for option in ("Experten-Modus", "Nur geänderte Einstellungen"):
+        label = page.locator("label").filter(has=page.get_by_role("checkbox", name=option, exact=True))
+        assert label.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
     page.screenshot(path=str(artifact_dir / "structured-editor-mobile.png"), full_page=True)
     page.get_by_role("button", name="Vorlage speichern", exact=True).click()
     expect(page.locator("[data-template-row]").filter(has_text="Weighted source (angepasst)")).to_be_visible()
