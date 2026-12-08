@@ -162,6 +162,16 @@ def file_metadata(path):
         return fingerprint(stream)
 
 
+class WorldUnavailable(KeyError):
+    pass
+
+
+class MissingBasisRom(ValueError):
+    def __init__(self, module, message):
+        super().__init__(message)
+        self.module = module
+
+
 def prepare(players, plan, working):
     """Resolve the actual AP runtime again and only expose per-job ROM copies."""
     import settings
@@ -174,7 +184,9 @@ def prepare(players, plan, working):
     used = []
     installed = {}
     for game in sorted(games):
-        world = AutoWorldRegister.world_types[game]
+        world = AutoWorldRegister.world_types.get(game)
+        if world is None:
+            raise WorldUnavailable(game)
         slug = world.__module__.split(".")[1]
         capability = describe(world)
         mapping = plan["mappings"].get(slug)
@@ -225,7 +237,7 @@ def prepare(players, plan, working):
                     if copy is None:
                         target.unlink(missing_ok=True)
             if copy is None:
-                raise ValueError(f"{game}: Keine kompatible Basis-ROM verfügbar ({key}).")
+                raise MissingBasisRom(slug, f"{game}: Keine kompatible Basis-ROM verfügbar ({key}).")
             setting = (section, key)
             if setting in installed and installed[setting] != metadata["sha256"]:
                 raise ValueError(f"{game}: Widersprüchliche Basis-ROMs für dieselbe AP-Einstellung.")

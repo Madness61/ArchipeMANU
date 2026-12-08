@@ -176,6 +176,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     rendered.update(state='unsupported',reason='inventory_missing',inventory_stale=True)
     a.get_by_role('button',name='What helps me progress?',exact=True).click()
     expect(panel.locator('#progression-analysis-state')).to_have_text('The inventory snapshot is out of date.')
+    expect(panel.get_by_role('link', name='Check connection', exact=True)).to_be_visible()
     expect(panel.locator('#progression-observed')).to_contain_text('Inventory as of')
     expect(panel.locator('#progression-observed')).to_contain_text('Earlier snapshot')
     expect(panel.locator('#progression-reachable-details')).to_be_visible()
@@ -184,6 +185,7 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     a.get_by_role('button',name='What helps me progress?',exact=True).click()
     expect(panel.locator('#progression-analysis-state')).to_have_text(
         'The installed Archipelago or APWorld version does not match the seed. Item search remains available.')
+    expect(panel.get_by_role('link', name='Check game version', exact=True)).to_be_visible()
     panel.locator('#progression-close').click()
     a.unroute('**/progression/analysis*', respond)
 

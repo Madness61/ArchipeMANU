@@ -473,14 +473,16 @@
       updateText('[data-generation-activity]', activity).hidden = !activity;
       updateText('[data-generation-reason]', state.reason).hidden = !state.reason;
       const list = gen.querySelector('[data-generation-log]');
-      if (list.children.length !== state.log.length) {
-        list.replaceChildren(...state.log.map(message => {
+      if (list && JSON.stringify(state.diagnostics) !== list.dataset.revision) {
+        list.dataset.revision = JSON.stringify(state.diagnostics);
+        list.replaceChildren(...state.diagnostics.map(({message, error}) => {
           const item = document.createElement('li');
           item.textContent = message;
+          if (error) item.className = 'err';
           return item;
         }));
+        gen.querySelector('[data-generation-empty]').hidden = state.diagnostics.length > 0;
       }
-      gen.querySelector('[data-generation-empty]').hidden = state.log.length > 0;
     });
   }
   const ext = document.getElementById("extract-status");

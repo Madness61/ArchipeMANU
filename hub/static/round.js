@@ -13,11 +13,14 @@
   const teamSummary = liveStatus?.closest('.round-team-summary');
   const launch = $('round-server-start');
   const playerStates = new Map();
+  const connection = $('round-player-connection');
+  let latest;
 
   let view = 'play';
   let selected = choices.find(choice => choice.dataset.own) || choices[0];
   let busy = false;
   let authLost = false;
+  let readFailures = 0;
   const number = value => value == null ? '—' : value.toLocaleString(locale);
   const ratio = (done, total) => number(done) + ' / ' + number(total);
   const percent = value => value == null ? '—' : number(value) + ' %';
@@ -54,6 +57,7 @@
     sheet.dataset.own = selected.dataset.own || '';
     const completion = $('round-player-completion');
     if (completion) completion.hidden = !selected.dataset.own;
+    window.HUB_CONNECTION?.render(connection, latest, sheet.dataset.slot, true);
   }
 
   function selectPlayer(choice) {
@@ -119,6 +123,7 @@
   });
 
   function render(data) {
+    latest = data;
     if (data.player_colors) window.HUB_UI.setPlayerColors(data.player_colors);
     if (launch) {
       const text = window.HUB_UI.roomStartLabel(data.room_start);
@@ -166,6 +171,7 @@
       choice.querySelector('[data-player-goal]').textContent = goal(player.goal);
       choice.title = player.stale ? t('Dieser Fortschrittsstand ist veraltet.') : '';
       choice.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
+      window.HUB_CONNECTION?.badge(choice.querySelector('[data-player-presence]'), data.slot_status?.[player.name]?.state);
     }
     renderPlayer();
     document.dispatchEvent(new CustomEvent('hub:round-data', {detail: data.item_version}));
@@ -175,15 +181,23 @@
     if (!root.dataset.live || busy || authLost || document.hidden) return;
     busy = true;
     try {
-      const response = await fetch(root.dataset.live, {cache: 'no-store'});
+      const url = new URL(root.dataset.live, location.href);
+      if (view === 'players' && connection?.open && !connection.hidden) url.searchParams.set('diagnosis', '1');
+      const response = await fetch(url, {cache: 'no-store'});
       const data = await response.json();
       if (response.status === 401) {
         authLost = true;
         window.HUB_AUTH_REQUIRED?.(data.login_url);
       }
       if (!response.ok) throw new Error(data.error || t('Die Anfrage konnte nicht abgeschlossen werden.'));
+      readFailures = 0;
       render(data);
     } catch (error) {
+      readFailures = Math.min(readFailures + 1, 2);
+      latest = window.HUB_CONNECTION?.stale(latest);
+      for (const choice of choices) window.HUB_CONNECTION?.badge(choice.querySelector('[data-player-presence]'),
+        latest?.slot_status?.[choice.dataset.roundPlayer]?.state);
+      renderPlayer();
       if (liveStatus) liveStatus.textContent = error.message;
     } finally {
       busy = false;
@@ -192,10 +206,16 @@
 
   async function poll() {
     await load();
-    if (!authLost && (root.dataset.phase !== 'completed' || !playerStates.size)) setTimeout(poll, 8000);
+    if (!authLost && (root.dataset.phase !== 'completed' || !playerStates.size)) setTimeout(poll, 8000 * 2 ** readFailures);
   }
   document.addEventListener('hub:console-state', event => {
     if (event.detail.events?.some(entry => entry.kind === 'items' || entry.packet_type === 'Goal')) load();
+  });
+  connection?.addEventListener('toggle', () => { if (connection.open) load(); });
+  document.addEventListener('hub:item-receipt', event => {
+    if (!connection) return;
+    connection.dataset.pendingSlot = event.detail.pending ? event.detail.slot : '';
+    renderPlayer();
   });
   selectPlayer(selected);
   openView();

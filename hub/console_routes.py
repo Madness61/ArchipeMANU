@@ -6,6 +6,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics, mvp, rounds
 from .services.console_journal import identities, deathlink_messages, technical_events
+from .services import round_recap
 
 bp = Blueprint("console", __name__)
 PREFIX = "/sessions/<int:sid>/builds/<int:build_id>/console"
@@ -87,7 +88,7 @@ def state(value):
                 connected_at=value.connected_at if value else None,
                 next_retry_at=value.next_retry_at if value else None,
                 retry_attempt=value.retry_attempt if value else 0,
-                reason=value.reason if value else "not_started", game_client_connection="unknown")
+                reason=value.reason if value else "not_started")
 
 
 @bp.route(PREFIX)
@@ -139,13 +140,13 @@ def data(sid, build_id):
     catalog_version = db.query("SELECT COALESCE(MAX(updated_at),0) AS version FROM console_packages WHERE build_id=?", (build_id,), one=True)["version"]
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1",(build_id,),one=True)
     linked = live_store.current(build_id)
-    if linked:
+    if linked and not build['completed_at']:
         live_routes.collector()
     players = identities(build_id)
     rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query,
                              live_only=source == 'live')
     deaths = deathlink_messages(build_id, death_after, death_before, query) if kind in ('all', 'deathlinks') else []
-    if not current_app.testing:
+    if not current_app.testing and not build['completed_at']:
         recording.start_supervisor()
     shared = recording.status(build_id,endpoint)
     reader = recording.worker(build_id)
@@ -154,16 +155,30 @@ def data(sid, build_id):
     room_state = state(reader)
     if not reader:
         room_state.update(state=shared['console_state'] if shared['enabled'] else 'disconnected',error=shared['error'])
-    response = jsonify(**state(client(build_id)), viewer_id=g.user["id"],
-                   room_connection=room_state, room_start=live_routes.start_status(build),
+    personal = state(client(build_id))
+    room_start = live_routes.start_status(build)
+    web = connection_diagnostics.webhost(build)
+    slot_status = connection_diagnostics.slot_status(build, endpoint, g.user['id'])
+    diagnosis = (connection_diagnostics.assessment(build, endpoint, g.user['id'], room_start,
+                 personal=personal, web=web, reader=room_state, shared=shared)
+                 if request.args.get('diagnosis') == '1' else None)
+    dashboard = {}
+    if request.args.get('dashboard') == '1':
+        version, overview = round_recap.companion(build, endpoint)
+        dashboard = dict(dashboard_version=version)
+        if request.args.get('dashboard_version') != version:
+            dashboard['dashboard'] = overview
+    response = jsonify(**personal, viewer_id=g.user["id"],
+                   room_connection=room_state, room_start=room_start, slot_status=slot_status, diagnosis=diagnosis,
+                   game_client_connection=slot_status.get(personal['slot'], {}).get('state', 'unknown'),
                    players=players, events=rows, cursor=rows[-1]["id"] if rows else after,
                    deathlinks=deaths, deathlink_cursor=deaths[-1]['id'] if deaths else death_after,
                    catalog_version=catalog_version, endpoint_id=endpoint["id"] if endpoint else None,
                    server=dict(host=endpoint["host"], port=endpoint["port"], room_url=endpoint["room_url"],
                                auto_port=bool(linked and linked["auto_host"] and not build['completed_at'])) if endpoint else None,
-                   recording=shared,webhost=connection_diagnostics.webhost(build),
-                   technical_events=technical_events(build_id, g.user['id']),
-                   limit=100, journal_limit=None)
+                   recording=shared,webhost=web,
+                   technical_events=technical_events(build_id, g.user['id']) if request.args.get('technical') != '0' else [],
+                   limit=100, journal_limit=None, **dashboard)
     response.headers['Cache-Control'] = 'no-store'
     return response
 

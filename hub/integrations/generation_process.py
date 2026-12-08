@@ -1,6 +1,7 @@
 """Own the process tree for a single seed build and collect safe diagnostics."""
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -18,8 +19,10 @@ EVENTS = {
     "output": "Archipelago erstellt die Ausgabedateien.",
     "verify": "Der Seed wird geprüft.",
     "rom_error": "Die Basis-ROMs konnten nicht bereitgestellt werden.",
+    "rom_missing_error": "Eine kompatible Basis-ROM fehlt.",
     "world_error": "Eine benötigte APWorld fehlt oder ist inkompatibel.",
     "settings_error": "Archipelago hat Spieleinstellungen zurückgewiesen.",
+    "fill_error": "Archipelago konnte keine gültige Itemverteilung erstellen.",
     "ap_error": "Archipelago hat einen Fehler gemeldet.",
 }
 
@@ -201,12 +204,19 @@ def run(cmd, cwd, env, root, timeout, cancelled, stopping_failed):
 def events(root):
     try:
         with (root / "generation-events").open("rb") as stream:
-            raw = stream.read(4096).decode("ascii", errors="ignore")
+            # Keep polling work independent of generator.log and of event file size.
+            offset = max(0, os.fstat(stream.fileno()).st_size - 4096)
+            stream.seek(offset)
+            if offset:
+                stream.readline(4096)
+            raw = stream.read(4096).decode("ascii", errors="replace")
             activity = os.fstat(stream.fileno()).st_mtime
     except OSError:
         return [], None
     lines = raw.rpartition("\n")[0].splitlines()
-    return [event for event in lines if event in EVENTS], activity
+    valid = [line for line in lines if line in EVENTS or re.fullmatch(
+        r'(?:world_error|rom_missing_error):[A-Za-z0-9_]{1,80}', line)]
+    return valid[-30:], activity
 
 
 if __name__ == "__main__":

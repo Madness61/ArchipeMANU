@@ -91,7 +91,7 @@ def unavailable(state):
     return dict(state=state, total=None, ranking=[], players=[], timeline=[], unresolved=[], recent=[], gaps=[])
 
 
-def presentation(build, now=None, *, visual=False, summary_only=False):
+def presentation(build, now=None, *, visual=False, summary_only=False, compact=False):
     now = time.time() if now is None else now
     completed_at = None
     if build['completed_at']:
@@ -111,10 +111,6 @@ def presentation(build, now=None, *, visual=False, summary_only=False):
         WHERE build_id=? AND slot IS NOT NULL GROUP BY slot ORDER BY count DESC,slot''', args)]
     if summary_only:
         return dict(total=total, ranking=ranking)
-    unresolved = [dict(r) for r in conn.execute('''SELECT source,COUNT(*) AS count FROM deathlink_events
-        WHERE build_id=? AND slot IS NULL GROUP BY source ORDER BY count DESC,source''', args)]
-    recent = [dict(r) for r in conn.execute('''SELECT source,death_time,cause,slot,observed_at
-        FROM deathlink_events WHERE build_id=? ORDER BY death_time DESC,id DESC LIMIT 50''', args)]
     periods = conn.execute('''SELECT * FROM deathlink_coverage
         WHERE build_id=? AND started_at<=? ORDER BY started_at,id''', (*args, now)).fetchall()
     gaps, until = [], None
@@ -128,6 +124,14 @@ def presentation(build, now=None, *, visual=False, summary_only=False):
     active = any(p['ended_at'] is None and p['heartbeat'] >= now - STALE_SECONDS for p in periods)
     if until is not None and not active and (completed_at is None or until < now):
         gaps.append(dict(start=until, end=completed_at))
+    if compact:
+        return dict(total=total if periods or total else None, ranking=ranking,
+                    unassigned=total - sum(row['count'] for row in ranking),
+                    incomplete=bool(gaps or not periods or sum(p['invalid_events'] for p in periods)))
+    unresolved = [dict(r) for r in conn.execute('''SELECT source,COUNT(*) AS count FROM deathlink_events
+        WHERE build_id=? AND slot IS NULL GROUP BY source ORDER BY count DESC,source''', args)]
+    recent = [dict(r) for r in conn.execute('''SELECT source,death_time,cause,slot,observed_at
+        FROM deathlink_events WHERE build_id=? ORDER BY death_time DESC,id DESC LIMIT 50''', args)]
     counts = {row['slot']: row['count'] for row in ranking}
     from hub.rounds import player_colors
     colors = player_colors(db.loads(build['snapshot']).get('slots', []))

@@ -113,12 +113,13 @@ def session_view(sid, selection=None, build_id=None):
     console_primary = round_ready and live_access and not play["race"]
     if round_ready and live_access and request.method == "GET" and play["live_connection"]:
         live_routes.open_room(chosen)
-    rom_statuses = rom_library.statuses(entry["game"] for entry in entries) if not play else {}
+    rom_entries = play["slots"] if play and not round_ready else entries
+    rom_statuses = rom_library.statuses(entry["game"] for entry in rom_entries) if not round_ready else {}
     rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in rom_statuses.values())
-    rom_reminders = [row for row in game_catalog.host_rom_requirements(entries) if row["slug"] not in rom_statuses]
+    rom_reminders = [row for row in game_catalog.host_rom_requirements(rom_entries) if row["slug"] not in rom_statuses]
     return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap, invite_url=invite_url,
                            generation=generation,
-                           generation_status=mvp.generation_status(generation) if generation else {},
+                           generation_status=mvp.generation_status(generation, diagnostics=can_manage_session(row)) if generation else {},
                            generation_settings=db.loads(generation_preferences['snapshot']) if generation_preferences else {},
                            generation_active=mvp.ACTIVE_GENERATION,
                            participants=rounds.participants(sid, entries),

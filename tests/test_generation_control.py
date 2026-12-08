@@ -128,6 +128,12 @@ class GenerationControlTests(unittest.TestCase):
             payload = observer.get(first + "/status").get_json()
             self.assertEqual(payload["status"], "running")
             self.assertEqual(payload["log"], ["Archipelago erstellt die Ausgabedateien."])
+            self.assertEqual(payload["diagnostics"], [])
+            host_payload = self.client.get(first + "/status").get_json()
+            self.assertEqual(host_payload["diagnostics"], [{
+                "message": "Archipelago erstellt die Ausgabedateien.", "error": False,
+            }])
+            self.assertNotIn(b"private-fixture", self.client.get(first + "/status").data)
             self.assertNotIn(b"private-fixture", observer.get(first + "/status").data)
             self.assertEqual(self.client.get(first + "/download").status_code, 404)
             with db.transaction() as conn:

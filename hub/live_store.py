@@ -443,19 +443,24 @@ def start_collector():
         _collector.start()
 
 
+def tracker_players(linked, slots):
+    room = db.loads(linked['room_json']) if linked else {}
+    matches = seed_matches(room, slots)
+    tracker = db.loads(linked['latest_json']) if matches else {}
+    players = {
+        room['players'][p['slot'] - 1][0]: p for p in tracker.get('players', [])
+        if p['team'] == 0 and 1 <= p['slot'] <= len(room['players'])
+        and p['game'] == room['players'][p['slot'] - 1][1]
+    }
+    return matches, players
+
+
 def round_summary(linked, build, *, use_console=True):
     """Verified per-slot snapshots for the round. History stays in the dashboard."""
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     race = bool(metadata.get('race'))
-    room = db.loads(linked['room_json']) if linked else {}
-    matches = seed_matches(room, slots)
-    tracker = db.loads(linked['latest_json']) if matches else {}
-    tracker_players = {
-        room['players'][p['slot'] - 1][0]: p for p in tracker.get('players', [])
-        if p['team'] == 0 and 1 <= p['slot'] <= len(room['players'])
-        and p['game'] == room['players'][p['slot'] - 1][1]
-    }
+    matches, observed_players = tracker_players(linked, slots)
     current_port = db.query('SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (build['id'],), one=True) if use_console else None
     hosted_id = current_port['id'] if current_port else -1
@@ -484,7 +489,7 @@ def round_summary(linked, build, *, use_console=True):
     now = time.time()
     for slot in slots:
         name = slot['slot']
-        observed = tracker_players.get(name, {})
+        observed = observed_players.get(name, {})
         checks, total, goal = observed.get('checks'), observed.get('total'), observed.get('goal')
         received = observed.get('received')
         at = linked['last_success'] if observed else None

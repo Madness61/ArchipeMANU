@@ -36,6 +36,7 @@
       const frame = doc.createElement('iframe');
       frame.title = doc.title = window.HUB_I18N.t('Archipelago Live-Konsole');
       frame.src = openPopout.href;
+      frame.allowFullscreen = true;
       frame.style.cssText = 'display:block;width:100%;height:100vh;border:0';
       doc.body.style.margin = '0';
       doc.body.append(frame);
@@ -58,6 +59,127 @@
   const searchScope = document.getElementById('console-search-scope');
   const older = document.getElementById('console-older');
   const archived = root.dataset.archived === '1';
+  const playerConnection = document.getElementById('console-player-connection');
+  const connectionSlot = playerConnection?.querySelector('[data-connection-slot]');
+  const slotKey = 'hub.connection.slot.v1:' + root.dataset.user + ':' + root.dataset.base;
+  if (connectionSlot) {
+    try {
+      const saved = localStorage.getItem(slotKey);
+      if ([...connectionSlot.options].some(option => option.value === saved)) connectionSlot.value = saved;
+    } catch {}
+  }
+  const overview = document.getElementById('popout-overview');
+  const modes = [...document.querySelectorAll('[data-popout-mode]')];
+  const fullscreen = document.getElementById('popout-fullscreen');
+  const modeKey = 'hub.console.mode.v1:' + root.dataset.user;
+  const overviewKey = 'hub.console.overview.v1:' + root.dataset.user;
+  const {t, locale} = window.HUB_I18N;
+  let dashboardVersion = '', dashboardSummary, dashboardRevision, dashboardDue = 0;
+  if (overview) {
+    function showMode(mode) {
+      const position = log.scrollTop;
+      overview.hidden = mode !== 'dashboard';
+      for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.popoutMode === mode));
+      log.scrollTop = position;
+      if (playerConnection) playerConnection.classList.toggle('overview-visible', !overview.hidden && overview.open);
+    }
+    let mode = 'console';
+    try {
+      mode = localStorage.getItem(modeKey) || 'console';
+      overview.open = localStorage.getItem(overviewKey) !== 'closed';
+    } catch {}
+    showMode(mode === 'dashboard' ? 'dashboard' : 'console');
+    for (const button of modes) button.addEventListener('click', () => {
+      showMode(button.dataset.popoutMode);
+      try { localStorage.setItem(modeKey, button.dataset.popoutMode); } catch {}
+      if (!overview.hidden && overview.open) load();
+    });
+    overview.addEventListener('toggle', () => {
+      if (playerConnection) playerConnection.classList.toggle('overview-visible', !overview.hidden && overview.open);
+      try { localStorage.setItem(overviewKey, overview.open ? 'open' : 'closed'); } catch {}
+      if (overview.open && !overview.hidden) load();
+    });
+    fullscreen.hidden = !document.fullscreenEnabled;
+    fullscreen.addEventListener('click', async () => {
+      const status = document.getElementById('popout-fullscreen-status');
+      try {
+        await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+        status.hidden = true;
+      } catch {
+        status.textContent = t('Vollbild ist in diesem Fenster nicht verfügbar.');
+        status.hidden = false;
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fullscreen.textContent = document.fullscreenElement ? t('Vollbild verlassen') : t('Vollbild');
+    });
+  }
+
+  function renderDashboard(data) {
+    if (!overview || overview.hidden || !overview.open) return;
+    if (data.dashboard) dashboardSummary = data.dashboard;
+    if (data.dashboard_version) dashboardVersion = data.dashboard_version;
+    const summary = dashboardSummary;
+    if (!summary) return;
+    const presence = summary.players.map(player => data.slot_status?.[player.name]?.state || 'unknown');
+    const revision = JSON.stringify([dashboardVersion, presence]);
+    if (revision === dashboardRevision) return;
+    dashboardRevision = revision;
+    const number = value => value == null ? '—' : value.toLocaleString(locale);
+    const percent = value => value == null ? '—' : number(value) + ' %';
+    overview.querySelector('[data-popout-progress]').textContent = percent(summary.progress);
+    overview.querySelector('[data-popout-goals]').textContent = summary.known_goals
+      ? number(summary.goals) + ' / ' + number(summary.players.length) : '—';
+    overview.querySelector('[data-popout-deaths]').textContent = number(summary.deathlinks);
+    const notes = [];
+    if (summary.completed) notes.push(t('Historischer Stand'));
+    else if (summary.stale) notes.push(t('Fortschrittsdaten fehlen oder sind veraltet'));
+    if (summary.known_goals && summary.known_goals < summary.players.length) {
+      notes.push(t('{v0} Zielstatus unbekannt', {v0: number(summary.players.length - summary.known_goals)}));
+    }
+    if (summary.mixed) notes.push(t('DeathLinks aus mehreren Spieldurchläufen'));
+    else if (summary.incomplete && summary.deathlinks != null) notes.push(t('Lücken in der DeathLink-Aufzeichnung'));
+    if (summary.unassigned) notes.push(t('{v0} DeathLinks ohne Slotzuordnung', {v0: number(summary.unassigned)}));
+    const quality = overview.querySelector('[data-popout-quality]');
+    quality.hidden = !notes.length;
+    quality.textContent = notes.join(' · ');
+    const list = overview.querySelector('.popout-players');
+    list.replaceChildren(...summary.players.map((player, index) => {
+      const li = document.createElement('li');
+      li.style.setProperty('--player', window.HUB_UI.playerColor(player.name));
+      const heading = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = player.name;
+      const game = document.createElement('span');
+      game.textContent = player.game;
+      heading.append(name, game);
+      const checks = document.createElement('div');
+      checks.textContent = t('{v0} / {v1} Checks', {v0: number(player.checks), v1: number(player.total)}) + ' · ' + percent(player.progress);
+      if (player.stale && player.progress != null) checks.append(' · ', t('Veraltet'));
+      li.append(heading, checks);
+      if (player.progress != null) {
+        const bar = document.createElement('progress');
+        bar.max = 100;
+        bar.value = player.progress;
+        bar.setAttribute('aria-label', t('Check-Fortschritt'));
+        li.append(bar);
+      }
+      const facts = document.createElement('div');
+      facts.className = 'popout-player-facts';
+      const progressFacts = document.createElement('span');
+      progressFacts.textContent = (player.goal === true ? t('Ziel erreicht') : player.goal === false ? t('Ziel offen') : t('Zielstatus unbekannt'))
+        + ' · ' + t('{v0} DeathLinks', {v0: number(player.deaths)});
+      facts.append(progressFacts);
+      li.append(facts);
+      if (!summary.completed) {
+        const status = document.createElement('span');
+        status.className = 'player-status';
+        window.HUB_CONNECTION.badge(status, presence[index]);
+        facts.append(status);
+      }
+      return li;
+    }));
+  }
   const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base;
   const sourceKey = 'hub.console.source.v1:' + root.dataset.user;
   const notice = document.getElementById('console-new');
@@ -118,6 +240,7 @@
     }).observe(log);
   }
   let cursor = 0, first = 0, generation = 0, fetching = false, sending=false, catalogVersion = 0, endpointId, authLost=false, archiveLoaded=false;
+  let readFailures = 0;
   let historyLoaded = false;
   let olderEvents = false, olderDeaths = false;
   const ids = new Set();
@@ -159,6 +282,9 @@
   function revokePopout() {
     authLost = true;
     log.replaceChildren();
+    if (overview) overview.hidden = true;
+    if (playerConnection) playerConnection.hidden = true;
+    for (const button of modes) button.disabled = true;
     if (send) document.getElementById('console-compose').hidden = true;
     older.disabled = true;
     kind.disabled = true;
@@ -208,7 +334,7 @@
         const cacheLabels={fresh:window.HUB_I18N.t('Im Cache'),due:window.HUB_I18N.t('Aktualisierung fällig'),updating:window.HUB_I18N.t('Abruf läuft'),error:window.HUB_I18N.t('Abruf fehlgeschlagen')};
         line(window.HUB_I18N.t('API-Cache'),web.endpoints.length?web.endpoints.map(e=>e.endpoint+': '+cacheLabels[e.state]).join(' · '):window.HUB_I18N.t('Noch keine Daten'));
       }
-      line(window.HUB_I18N.t('Lokaler Spielclient'),window.HUB_I18N.t('Unbekannt · keine zuverlässige technische Prüfung'));
+      line(t('Lokaler Spielclient'),t('Unbekannt · keine zuverlässige technische Prüfung'));
     }
     box.replaceChildren(fragment);
   }
@@ -371,6 +497,12 @@
     fetching = true;
     try {
       const params = new URLSearchParams({kind:kind.value, source:source.value, q:search.value.trim()});
+      if (playerConnection?.open) params.set('diagnosis', '1');
+      if (overview?.open && !overview.hidden && (performance.now() >= dashboardDue || !dashboardSummary)) {
+        params.set('dashboard', '1');
+        if (dashboardVersion) params.set('dashboard_version', dashboardVersion);
+        dashboardDue = performance.now() + 8000;
+      }
       if (previous) {
         // ID 1 excludes exhausted streams while the other stream pages backwards.
         params.set('before', olderEvents ? first : 1);
@@ -380,6 +512,7 @@
         if (deathCursor) params.set('death_after', deathCursor);
       }
       const data = await api('/data?' + params);
+      readFailures = 0;
       if (requestGeneration !== generation || authLost) return;
       if (compact && String(data.viewer_id) !== root.dataset.user) {
         revokePopout();
@@ -432,6 +565,8 @@
       const showLaunch=shared.state!=='connected' && (['checking','starting','error'].includes(launch?.state)
         || (launch?.state==='reachable' && ['connecting','disconnected','not_started'].includes(shared.state)));
       identify(data.players);
+      renderDashboard(data);
+      window.HUB_CONNECTION?.render(playerConnection, data);
       const stateLabel=archived ? window.HUB_I18N.t('Protokoll archiviert')
         : showLaunch ? window.HUB_UI.roomStartLabel(launch)
         : !data.server ? window.HUB_I18N.t('Wartet auf Raumverbindung')
@@ -455,9 +590,22 @@
       }
       older.disabled = !olderEvents && !olderDeaths;
       if (archived) archiveLoaded = true;
-    } catch (e) { if (requestGeneration === generation) fail(e.message); }
+    } catch (e) {
+      readFailures = Math.min(readFailures + 1, 4);
+      if (lastData && !authLost) {
+        const stale = window.HUB_CONNECTION.stale(lastData);
+        renderDashboard(stale);
+        window.HUB_CONNECTION.render(playerConnection, stale);
+      }
+      if (requestGeneration === generation) fail(e.message);
+    }
     finally { fetching = false; }
   }
+  playerConnection?.addEventListener('toggle', () => { if (playerConnection.open) load(); });
+  connectionSlot?.addEventListener('change', () => {
+    try { localStorage.setItem(slotKey, connectionSlot.value); } catch {}
+    window.HUB_CONNECTION.render(playerConnection, lastData);
+  });
   async function post(path,form,showError=fail) {
     showError('');
     try { await api(path,form); await load(); return true; }
@@ -567,6 +715,10 @@
     });
   });
   document.getElementById('console-command')?.addEventListener('submit',()=>showCommands(false));
-  async function poll() { if (!authLost && !archiveLoaded && !document.hidden && !root.closest('[data-round-panel]')?.hidden) await load(); setTimeout(poll,2000); }
+  async function poll() {
+    if (authLost || archiveLoaded) return;
+    if (!document.hidden && !root.closest('[data-round-panel]')?.hidden) await load();
+    if (!authLost && !archiveLoaded) setTimeout(poll, 2000 * 2 ** readFailures);
+  }
   poll();
 })();

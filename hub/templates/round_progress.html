@@ -8,7 +8,7 @@
       <button type="button" class="round-player-choice" id="round-player-{{ loop.index0 }}" data-round-player="{{ slot.slot }}" data-game="{{ slot.game_name }}" {% if slot in own %}data-own="1"{% endif %} aria-pressed="{{ 'true' if slot == initial_slot else 'false' }}" aria-controls="round-player-detail">
         <span class="round-avatar" aria-hidden="true">{{ slot.slot[:1]|upper }}</span>
         <span class="round-player-name"><strong>{{ slot.slot }}</strong><small>{{ slot.game_name }}</small></span>
-        <span class="round-player-score"><span data-player-percent></span><small data-player-goal></small></span>
+        <span class="round-player-score"><span data-player-percent></span><small data-player-goal></small>{% if not race and not build.completed_at %}<small class="player-status" data-player-presence>{{ _('Verbindungsstatus unbekannt') }}</small>{% endif %}</span>
       </button>
     {% endfor %}
     </div>
@@ -43,6 +43,9 @@
       </dl>
       <p class="small muted" id="round-player-observed"></p>
     </div>
+    {% if own and not race and not build.completed_at %}
+      {% with connection_id='round-player-connection', selected_player=true %}{% include 'player_connection.html' %}{% endwith %}
+    {% endif %}
     {% if race %}<p class="muted">{{ _("Die Spielerübersicht zeigt im Race-Modus nur Checks und Ziele.") }}</p>
     {% elif progression_enabled|default(false) %}
     <section id="round-player-items" aria-labelledby="round-item-title">
