@@ -2743,7 +2743,6 @@
   "player_diagnostics_49": "Archipelago could not create a valid item distribution.",
   "player_diagnostics_50": "Check game version",
   "player_diagnostics_51": "Required",
-  "player_diagnostics_52": "The inventory snapshot is outdated. Check your game client or the tracker.",
   "player_diagnostics_53": "Archipelago server",
   "player_diagnostics_54": "Slot name"
 }

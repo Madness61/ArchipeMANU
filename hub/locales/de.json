@@ -2743,7 +2743,6 @@
   "player_diagnostics_49": "Archipelago konnte keine gültige Itemverteilung erstellen.",
   "player_diagnostics_50": "Spielversion prüfen",
   "player_diagnostics_51": "Benötigt",
-  "player_diagnostics_52": "Der Inventarstand ist veraltet. Prüfe deinen Spielclient oder den Tracker.",
   "player_diagnostics_53": "Archipelago-Server",
   "player_diagnostics_54": "Slotname"
 }

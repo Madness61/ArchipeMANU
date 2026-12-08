@@ -870,7 +870,7 @@
     if ($('progression-observed').textContent !== text) $('progression-observed').textContent = text;
     const warning = updating && !busy ? t('Berechnung läuft …')
       : busy ? busyExhausted ? t('Analyse ausgelastet. Bitte erneut versuchen.') : t('Die Analyse ist ausgelastet. Bitte kurz warten.')
-      : data.inventory_stale ? t('Der Inventarstand ist veraltet. Prüfe deinen Spielclient oder den Tracker.')
+      : data.inventory_stale ? t('Der Inventarstand ist veraltet.')
       : ready ? data.singles_complete ? '' : t('Die Analyse ist unvollständig.')
       : data.reason === 'inventory_missing' ? reasons.inventory_missing
       : data.reason === 'historical_seed' ? t('Für diesen älteren Seed ist keine Analyse verfügbar.')

@@ -110,7 +110,10 @@ def main():
             (out / 'AP_INCOMPLETE.zip').write_bytes(b'partial')
             raise generation_process.GenerationError('cancelled')
         if stage.get('fail'):
-            return False, 'FileNotFoundError: required ROM file missing (test fixture)', None
+            with (control.root / 'generation-events').open('a', encoding='ascii') as events:
+                events.write('rom_missing_error\n')
+            (control.root / 'generator.log').write_text('Synthetic private diagnostic output', encoding='utf-8')
+            raise generation_process.GenerationError('rom_missing_error')
         slots = [{"id":i,"name":doc["name"],"game":GAME} for i,doc in enumerate(documents,1)]
         placements,details = [],[]
         for slot in slots:
