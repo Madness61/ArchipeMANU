@@ -165,14 +165,17 @@
         li.append(bar);
       }
       const facts = document.createElement('div');
-      facts.textContent = (player.goal === true ? t('Ziel erreicht') : player.goal === false ? t('Ziel offen') : t('Zielstatus unbekannt'))
+      facts.className = 'popout-player-facts';
+      const progressFacts = document.createElement('span');
+      progressFacts.textContent = (player.goal === true ? t('Ziel erreicht') : player.goal === false ? t('Ziel offen') : t('Zielstatus unbekannt'))
         + ' · ' + t('{v0} DeathLinks', {v0: number(player.deaths)});
+      facts.append(progressFacts);
       li.append(facts);
       if (!summary.completed) {
         const status = document.createElement('span');
         status.className = 'player-status';
         window.HUB_CONNECTION.badge(status, presence[index]);
-        li.append(status);
+        facts.append(status);
       }
       return li;
     }));

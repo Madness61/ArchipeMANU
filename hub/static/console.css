@@ -126,10 +126,11 @@
 .console-popout .player-connection { margin-block: 0; font-size: 12px; max-height: 28dvh; overflow: auto; }
 .player-connection.overview-visible .player-status { display: none; }
 .popout-overview {
-  min-width: 0; max-height: min(33dvh, 360px); overflow: auto; padding: 6px 12px;
+  min-width: 0; max-height: min(38dvh, 360px); overflow: auto; padding: 6px 12px;
   border-bottom: 1px solid var(--line); font-size: 12px;
 }
 .popout-overview > summary { cursor: pointer; font-weight: 650; min-height: 22px; margin: 0; }
+.popout-overview[open] > summary { margin-bottom: 0; }
 .console-popout .console-filters details:not([open]) { width: auto; }
 .console-popout .console-filters summary { min-height: 22px; }
 .popout-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px 0; gap: 6px; }
@@ -139,6 +140,7 @@
 .popout-players { list-style: none; padding: 0; margin: 4px 0 0; }
 .popout-players li { border-top: 1px solid var(--line); padding-block: 6px; color: var(--muted); overflow-wrap: anywhere; }
 .popout-players li > div:first-child { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.popout-player-facts { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .popout-players strong { color: var(--player); }
 .popout-players progress {
   appearance: none; display: block; width: 100%; height: 4px; margin-block: 4px;
