@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from hub.services import artifact_changes
 from hub import config, apworld_library
 from . import generation_process
 
@@ -139,13 +140,17 @@ def ap_ready() -> bool:
     return config.AP_PYTHON.exists() and (config.AP_SOURCE / "Generate.py").exists()
 
 
-def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
+def worker_environment():
     # Pass a minimal environment; HUB_PASSWORD and other host secrets must not be exposed.
     safe_keys = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
                  "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG",
                  "LC_ALL", "LD_LIBRARY_PATH", "VIRTUAL_ENV")
     env = {name: os.environ[name] for name in safe_keys if name in os.environ}
-    env.update(PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    return dict(env, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+
+
+def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
+    env = worker_environment()
     hide = ",".join(_hidden_builtins())
     cmd = [str(config.AP_PYTHON), str(RUNNER), *args] + (["--hide", hide] if hide else [])
     if control:
@@ -184,6 +189,7 @@ def _write_status(**status) -> None:
     STATUS_FILE.write_text(json.dumps(status, ensure_ascii=False), encoding="utf-8")
 
 
+@artifact_changes.changing()
 def extract() -> bool:
     with ap_lock:
         started = time.time()

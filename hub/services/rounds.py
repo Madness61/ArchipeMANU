@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 from flask import abort, flash, g, redirect, session, url_for
+from hub.services import artifact_changes
 from hub import ap_bridge, config, db, stats, yamlgen
 from hub.routes.registry import rounds as bp
 from hub.services.selection import slot_fingerprint
@@ -498,6 +499,7 @@ def generation_status(build, *, diagnostics=False):
     }
 
 
+@artifact_changes.changing()
 def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[int | None, list[str]]:
     room = _session(sid)
     if not _manager(room):

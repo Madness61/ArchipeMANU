@@ -113,3 +113,34 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 .player-connection :is(p, dl, dd) { margin: 0; }
 .player-connection dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 8px; }
 .player-connection dt { color: var(--muted); }
+/* System health and local backup controls */
+.hub-build { margin: 8px 0 0; }
+.sidebar-footer .hub-build { padding-inline: 12px; }
+.console-popout .hub-build { flex: 0 0 auto; margin: 0; padding: 3px 12px; }
+.admin-system-summary dl, .admin-system-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--s3, 12px) 20px;
+  margin-block: 12px;
+}
+.admin-system-summary dd, .admin-system-facts dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.admin-system-summary dt, .admin-system-facts dt { color: var(--muted); font-size: .85rem; }
+.admin-system-summary dd { font-weight: 650; }
+.admin-system-details, .admin-backup-detail {
+  padding: 12px;
+  margin-block: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.admin-system-details summary { cursor: pointer; font-weight: 650; }
+.admin-backup-detail h3 { margin: 0; }
+.admin-backup-actions { margin-top: 16px; }
+.admin-backup-actions form, .admin-backup-detail form { margin: 0; }
+.admin-backup-table { width: 100%; }
+#admin-system .table-wrap { overflow-x: auto; }
+
+@media (max-width: 600px) {
+  .admin-system-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-backup-table :is(th, td):nth-child(2),
+  .admin-backup-table :is(th, td):nth-child(3) { display: none; }
+}

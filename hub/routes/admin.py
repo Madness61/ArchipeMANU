@@ -1,12 +1,46 @@
 """Admin HTTP handlers. Stable public endpoints."""
+from datetime import datetime, timezone
 import time
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
-from hub import ap_bridge, db, auth
+from hub.services import artifact_changes
+from hub import ap_bridge, db, auth, i18n, runtime
 from hub.web import app
 from hub.routes.security import admin_required
-from hub.services import rom_library
+from hub.services import backups, rom_library, system_status
 
 ITEM_LOC_GROUP = "Item & Location Options"
+
+BACKUP_PHASES = {
+    "ready": "Bereit",
+    "preparing": "Datensicherung wird vorbereitet",
+    "copying": "Dateien werden gesichert",
+    "verifying": "Integrität wird geprüft",
+    "success": "Erfolgreich abgeschlossen",
+    "failed": "Fehlgeschlagen",
+}
+
+
+def _backup_redirect():
+    return redirect(url_for("admin", _anchor="admin-system"))
+
+
+def _backup_error(exc):
+    if isinstance(exc, backups.InvalidBackup):
+        return str(exc)
+    if isinstance(exc, PermissionError):
+        return "Dateizugriff verweigert. Prüfe Rechte und belegte Dateien."
+    return "Das Backup-Verzeichnis ist nicht verfügbar."
+
+
+def _job_status():
+    state = backups.status()
+    elapsed = None
+    if state.get("started"):
+        end = datetime.fromisoformat(state["finished"]) if state.get("finished") else datetime.now(timezone.utc)
+        elapsed = max(0, int((end - datetime.fromisoformat(state["started"])).total_seconds()))
+    return dict(**state, label=i18n.t(BACKUP_PHASES[state["phase"]]), elapsed=elapsed,
+                message=i18n.t(state["error"]) if state.get("error") else "",
+                active=state["phase"] in backups.ACTIVE)
 
 @app.route("/admin")
 @admin_required
@@ -20,7 +54,26 @@ def admin():
         FROM seed_builds b JOIN sessions s ON s.id=b.session_id ORDER BY b.id DESC""")
     rom_games = rom_library.statuses(ap_bridge.index()["games"])
     rom_game = rom_games.get(request.args.get("rom_game"))
+    system = system_status.overview()
+    page = max(1, request.args.get("backups", 1, type=int))
+    backup_list, latest_backup, backup_total = [], None, 0
+    selected_backup, backup_issue = None, None
+    job = dict(phase="ready", label=i18n.t(BACKUP_PHASES["ready"]), active=False)
+    try:
+        job = _job_status()
+        backup_list, latest_backup, backup_total = backups.overview(page)
+        if backup_id := request.args.get("backup"):
+            try:
+                selected_backup = backups.details(backup_id)
+            except FileNotFoundError:
+                abort(404)
+    except (OSError, backups.InvalidBackup) as exc:
+        backup_issue = _backup_error(exc)
+    local_checkout = runtime.checkout() if request.args.get("checkout") == "1" else None
     return render_template("admin.html", apworlds=ap_bridge.list_apworlds(),
+                           system=system, job=job, backup_list=backup_list, latest_backup=latest_backup,
+                           backup_page=page, backup_total=backup_total, selected_backup=selected_backup,
+                           backup_issue=backup_issue, local_checkout=local_checkout,
                            rom_games=rom_games, rom_game=rom_game, rom_uploads=rom_library.catalog(db.get()),
                            connection_issues=db.query("""SELECT cr.build_id,b.session_id,s.name,cr.state
                                FROM console_recordings cr JOIN seed_builds b ON b.id=cr.build_id
@@ -33,7 +86,55 @@ def admin():
                            admin_rounds=rounds, admin_seeds=seeds,
                            apworld_versions=ap_bridge.list_apworld_versions(), users=users,
                            failed=ap_bridge.index().get("failed", {}), status=ap_bridge.extract_status(),
-                           ap_version=ap_bridge.index().get("ap_version"))
+                           active_generation=sum(row["busy"] for row in rounds)
+                               + sum(row["gen_status"] == "running" and not row["busy"] for row in rounds))
+
+
+@app.get("/admin/backups/status")
+@admin_required
+def admin_backup_status():
+    try:
+        return jsonify(_job_status())
+    except (OSError, backups.InvalidBackup) as exc:
+        return jsonify(error=i18n.t(_backup_error(exc))), 503
+
+
+@app.post("/admin/backups")
+@admin_required
+def admin_backup_create():
+    try:
+        backups.start("create")
+    except (OSError, backups.InvalidBackup) as exc:
+        flash(_backup_error(exc), "error")
+    except RuntimeError:
+        flash("Der Hintergrundjob konnte nicht starten.", "error")
+    return _backup_redirect()
+
+
+@app.post("/admin/backups/<backup_id>/verify")
+@admin_required
+def admin_backup_verify(backup_id):
+    try:
+        backups.start("verify", backup_id)
+    except FileNotFoundError:
+        abort(404)
+    except (OSError, backups.InvalidBackup) as exc:
+        flash(_backup_error(exc), "error")
+    return _backup_redirect()
+
+
+@app.post("/admin/backups/<backup_id>/delete")
+@admin_required
+def admin_backup_delete(backup_id):
+    if request.form.get("confirm") != "yes":
+        abort(400, "Bestätige das Löschen der Datensicherung.")
+    try:
+        backups.delete(backup_id)
+    except FileNotFoundError:
+        abort(404)
+    except (OSError, backups.InvalidBackup) as exc:
+        flash(_backup_error(exc), "error")
+    return _backup_redirect()
 
 
 @app.route("/admin/users/<int:uid>/delete", methods=["POST"])
@@ -99,6 +200,7 @@ def admin_delete_apworld(module):
 
 @app.route("/admin/apworlds/versions/<sha256>/activate", methods=["POST"])
 @admin_required
+@artifact_changes.changing()
 def admin_activate_apworld(sha256):
     try:
         with ap_bridge.ap_lock:

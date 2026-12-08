@@ -18,6 +18,7 @@ Setup installiert standardmäßig Archipelago 0.6.8 unter `%USERPROFILE%\.ap-yam
 | Variable | Wirkung |
 | --- | --- |
 | `HUB_DATA` | Separater Datenordner; Standard `data/` im Checkout |
+| `HUB_BACKUP_DIR` | Lokales Backup-Verzeichnis. Standard `<HUB_DATA>/_backups/`. Ein eigener Speicherort muss außerhalb der Daten-, Projekt- und AP-Installationsverzeichnisse liegen. |
 | `AP_HOME`, `AP_SOURCE`, `AP_PYTHON` | AP-Installation, Quellen und geeignete Python-Umgebung |
 | `HUB_COOKIE_SECURE=1` | Secure-Cookie für HTTPS; ein vorgeschalteter Server muss TLS bereitstellen |
 | `HUB_GENERATE_TIMEOUT` | Laufzeitlimit für den Archipelago-Prozess in Sekunden, Standard 900 |
@@ -40,22 +41,56 @@ Den einmaligen persönlichen Code auf `/account/setup` verwenden und eigenes Pas
 
 Passwörter liegen als gesalzene scrypt-Hashes vor. Sitzungen und Einrichtungscodes sind serverseitig nur als Hash gespeichert. Login erneuert Sitzung/CSRF, Logout widerruft die Sitzung; Passwortreset widerruft alle Sitzungen des Kontos. Rollen werden erneut aus SQLite gelesen. Cookies: HttpOnly/SameSite=Lax, Secure konfigurierbar, Sitzungsdauer acht Stunden. Schreibanfragen benötigen CSRF. Login-Limits: zehn Versuche pro Name und 30 pro IP in 15 Minuten; Registrierung/Codeeingabe zehn pro IP. HTTP 429 enthält Retry-After. Ein unbekanntes Konto kann nicht per Registrierung übernommen werden.
 
-## Daten sichern und aktualisieren
+## Datensicherung
 
-`data/` enthält SQLite, den geheimen Cookie-Schlüssel, APWorld-Archive, die Basis-ROMs unter `roms/` sowie Seed-, YAML- und Ausgabedateien. Nie löschen, durch Testdaten ersetzen oder selektiv auf einen veralteten Stand zurücksetzen.
+Unter **Admin → System & Datensicherung** stehen Build, Startzeit, aktive Generierungen, Systemzustand und vorhandene Sicherungen. **Datensicherung erstellen** startet einen Hintergrundjob. Warte auf **Erfolgreich abgeschlossen** und prüfe den Eintrag **Geprüft**. Unter **Details** kannst du die Integrität erneut prüfen oder die Sicherung nach Bestätigung löschen.
 
-1. Laufende Generatoren abschließen lassen und Hub geordnet stoppen.
-2. Den **vollständigen** Datenordner in einen neuen Backupordner kopieren; bei laufender SQLite nur die SQLite-Backup-API statt einer einzelnen DB-Dateikopie verwenden.
-3. `main` aktualisieren, Abhängigkeiten bei Bedarf installieren, Hub starten.
-4. Anmeldung, Runde, vorhandene Downloads und APWorld-Versionen prüfen. Vor einer Wiederherstellung den aktuellen Stand zusätzlich sichern und Originale/Archive konsistent zusammen restaurieren.
+Der Hub sichert beide SQLite-Datenbanken über die SQLite-Backup-API und kopiert die zugehörigen Dateien. Konsolenaufzeichnung und Fortschrittsdaten können währenddessen in SQLite weitergeschrieben werden. Die Sicherung enthält den Stand des Snapshots. Bei wartenden oder laufenden Generierungen und bei überlappenden Änderungen an Runden-, ROM-, APWorld- oder Optionsdateien bricht der Sicherungsversuch ab. Warte, bis die Dateioperation abgeschlossen ist, und starte den Versuch erneut. Externe Spielserver bleiben erreichbar. Verwende einen Hub-Prozess je Datenverzeichnis.
 
-Migrationen laufen additiv beim Start; die gemeinsame Konsole ergänzt lediglich die Kennzeichnung `automatic` an vorhandenen Aufzeichnungsdatensätzen. Bestehende Seed-Einstellungen bleiben erhalten. Code im Arbeitsverzeichnis eines laufenden Servers nur bei kontrolliertem Update ersetzen: alte Python-Prozesse laden Templates und Module sonst möglicherweise aus verschiedenen Ständen. Das Mergen eines PR ist noch kein Neustart eines laufenden Hub-Prozesses.
+- Enthalten sind Konten, Rollen, Vorlagen und importierte Original-YAMLs, Profile/Favoriten, Lobby- und Rundendaten, Fortschritt, Konsolenjournal, DeathLinks, Statistik, Anleitungen, der Cookie-Schlüssel und Datenbank-Snapshots. Dazu gehören die historischen Seed-Snapshots, fertigen Seed- und Patchdateien, verwalteten APWorld-Archive, hochgeladenen ROMs und ihre Metadaten.
+- Archipelago-Einstellungen (`host.yaml`, `options.yaml`) werden auch aus den erkannten externen Einstellungsverzeichnissen aufgenommen. Manuell installierte APWorld-Dateien in `AP_SOURCE/custom_worlds` und das zugehörige Hub-Synchronisationsmanifest sind ebenfalls enthalten. Für anderweitig referenzierte lokale ROM-Dateien und einen extern betriebenen AP-Spielserver sind eigene Sicherungen erforderlich.
+- Temporäre Generierungs-/ROM-/Prozessverzeichnisse, unvollständige Seed-Ausgaben, unterbrochene Uploads, Extraktionszwischenstände, Python-/Testartefakte und der Backup-Ordner werden ausgelassen. Historische YAMLs, Logs und fertige Progressionsdateien bleiben erhalten. SQLite-Journaldateien sind durch den Snapshot abgedeckt.
+- Die Sicherung ist ein Archiv der Hub-Daten. Stelle die passende Archipelago-Version, Python-Umgebung, Abhängigkeiten und lokale Umgebungsvariablen separat bereit. Historische Seeds können andere Archipelago- oder APWorld-Versionen benötigen.
+- Das Archiv enthält vertrauliche Daten. Verwalte es lokal im Benutzerkonto des Hub-Prozesses. Eine Sicherung auf einem separaten, geschützten Laufwerk schützt auch bei Ausfall der Datenplatte. Der Hub verwendet ein privates Verzeichnis pro Sicherung und lehnt Pfadumleitungen ab. Für Windows verwende ein lokales Laufwerk mit Dateiberechtigungen, zum Beispiel NTFS.
+
+Das fertige Archiv liegt unter `<HUB_BACKUP_DIR>/<Sicherungs-ID>/archipemanu-backup.zip`. Das Manifest enthält Format, Versionen, Datenbereiche und SHA-256-Prüfsummen. Eine bestandene Prüfung bestätigt Archiv, SQLite und wesentliche Dateiverweise. Ein Wiederherstellungstest umfasst zusätzlich den Start und die Nutzung einer isolierten Kopie. Beginne eine Sicherung manuell, bevor du den Hub aktualisierst.
+
+### Isoliert wiederherstellen
+
+1. Warte auf laufende Generierungs- und Backup-Jobs. Stimme eine mögliche Unterbrechung der Hub-Konsole mit aktiven Runden ab und stoppe den Hub geordnet. Lasse die externen Spielserver laufen.
+2. Kopiere den vollständigen aktuellen Datenordner samt Cookie-Schlüssel und eventuellen SQLite-Journaldateien in einen geschützten, separaten Ordner. Bewahre ihn als Rückfallstand auf. Sichere auch die verwendeten Archipelago-Einstellungen.
+3. Wähle die gewünschte Sicherungs-ID. Prüfe das Archiv mit dem lokalen Befehl und stelle es in ein neues Verzeichnis wieder her. Der Befehl prüft das Format, alle Dateihashes, beide SQLite-Datenbanken und ihre wesentlichen Dateiverweise.
+
+   ```powershell
+   python -m hub.restore_backup "E:\ArchipeMANU-Backups\<ID>\archipemanu-backup.zip"
+   python -m hub.restore_backup "E:\ArchipeMANU-Backups\<ID>\archipemanu-backup.zip" --extract-to "C:\Restore\Probe-ArchipeMANU"
+   ```
+
+4. Verwende das extrahierte Unterverzeichnis `data` als vollständigen Datenstand. Prüfe bei Bedarf `data/schemas/index.json` unter `rom_host_paths.settings`, um die externen Einstellungsdateien unter `ap-config/settings-*` den ursprünglichen Speicherorten zuzuordnen. Setze deren Einstellungen und manuelle APWorlds in einer separaten, kompatiblen Archipelago-Installation wieder ein. Prüfe Pfade und Vertrauensfreigaben vor Custom-APWorld-Ausführung.
+5. Stelle zum Test `HUB_DATA` auf die Kopie und `AP_SOURCE` und `AP_PYTHON` auf die Testumgebung. Starte lokal auf einem freien Port. Prüfe Konten, Vorlagen, APWorlds, ROM-Zuordnungen, Original-YAMLs, Seed-Downloads, Konsole und Statistiken. Verwende ausschließlich Testverbindungen. Eine isolierte App-Instanz ohne die Hintergrundaufzeichnung lässt sich mit `python -m flask --app "hub.app:create_app()" run --host 127.0.0.1 --port 8081` starten.
+6. Stoppe den Test-Hub. Wenn der Test erfolgreich war, übernimm den zusammengehörigen Datenordner kontrolliert und prüfe beim regulären Start Build, Anmeldung und wesentliche Rundenfunktionen. Bewahre den bisherigen Datenstand bis zur Abnahme auf.
+
+## Kontrolliert aktualisieren
+
+1. Prüfe unter **System & Datensicherung** aktive Generierungen, Backup-Status und den **laufenden Build**. **Lokalen Git-Stand vergleichen** prüft bei Bedarf den aktuellen Checkout. Git bleibt dabei lokal.
+2. Berücksichtige laufende Spielrunden, erstelle eine aktuelle Sicherung und überprüfe deren Integrität.
+3. Stoppe den Hub geordnet. Prüfe `git status --short --branch`. Bewahre lokale Änderungen bewusst auf. Aktualisiere anschließend `main` mit `git pull --ff-only origin main`.
+4. Aktualisiere Abhängigkeiten bei Bedarf in der vorgesehenen Python-Umgebung. Führe `setup.ps1` für einen geplanten Wechsel der Archipelago-Installation oder -Version aus.
+5. Starte den Hub mit den gewohnten Startparametern und prüfe, ob die angezeigte Build-Version dem erwarteten Commit entspricht.
+
+Die Build-Anzeige beschreibt den Stand beim Prozessstart. Ein Checkout während des Betriebs kann später geladene Templates, Module oder andere Dateien verändern. Aktualisiere den Checkout erst nach dem Stopp. Der Hub verwaltet weder das Update noch den Neustart externer Spielserver.
 
 ## Seed-Generierung
 
-Ein Hub pro Datenordner verwaltet die Generierung. Während Archipelago ausgelastet ist, wartet der Build auf die gemeinsame APWorld-Sperre. Host und Admin können wartende und laufende Builds abbrechen. Unter Windows endet der zugehörige Prozessbaum über ein Job Object, auch wenn der Hub-Prozess ausfällt. Bei einem Neustart kennzeichnet der Hub unterbrochene Versuche und bereinigt nach dem Prozessende deren private Arbeitsdateien.
+Ein Hub pro Datenordner verwaltet die Generierung. Während Archipelago ausgelastet ist, wartet der Build auf die gemeinsame APWorld-Sperre. Host und Admin können wartende und laufende Builds abbrechen. Unter Windows verwaltet ein Job Object den zugehörigen Prozessbaum, auch wenn der Hub-Prozess ausfällt. Bei einem Neustart kennzeichnet der Hub unterbrochene Versuche und bereinigt nach dem Prozessende deren private Arbeitsdateien.
 
 Fehlgeschlagene und abgebrochene Builds bleiben im Seed-Verlauf. „Erneut generieren“ prüft die Voraussetzungen erneut und verwendet die bestätigten Einstellungen für einen neuen Zufallsseed. Das Browserprotokoll zeigt feste Generierungsereignisse. Die Archipelago-Rohausgabe liegt lokal unter `HUB_DATA/sessions/_seeds/<Build-ID>/generator.log` und kann vertrauliche Diagnoseinformationen enthalten.
+
+### Windows-Python
+
+Mit Microsoft-Store-Python 3.13.14 war ein vom Generator gestarteter Kindprozess außerhalb des vorgesehenen Windows Job Objects nachweisbar. Ein solcher Kindprozess kann einen Abbruch oder ein Zeitlimit überleben. Die Administration warnt, wenn dieselbe Prüfung mit dem konfigurierten `AP_PYTHON` einen Kindprozess außerhalb des Jobs findet. CPython 3.13.14 als reguläres Windows-Paket hat den Prozessbaumtest und die isolierten Generator-Abbruchtests bestanden.
+
+Verwende eine reguläre [CPython-Installation](https://www.python.org/downloads/windows/) der unterstützten Reihe 3.11–3.13. Lege die AP-Umgebung in einem separaten `AP_HOME` an. `setup.ps1 -Python <python.exe>` wählt den Interpreter zum Anlegen einer neuen Umgebung, bestehende Umgebungen werden weiterverwendet.
 
 ## Basis-ROMs
 

@@ -790,5 +790,33 @@
     "methods": [
       "POST"
     ]
+  },
+  {
+    "rule": "/admin/backups",
+    "endpoint": "admin_backup_create",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
+    "rule": "/admin/backups/<backup_id>/delete",
+    "endpoint": "admin_backup_delete",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
+    "rule": "/admin/backups/status",
+    "endpoint": "admin_backup_status",
+    "methods": [
+      "GET"
+    ]
+  },
+  {
+    "rule": "/admin/backups/<backup_id>/verify",
+    "endpoint": "admin_backup_verify",
+    "methods": [
+      "POST"
+    ]
   }
 ]

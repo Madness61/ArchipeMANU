@@ -4,6 +4,7 @@ import hashlib
 import shutil
 import zipfile
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from hub.services import artifact_changes
 from hub import ap_bridge, config, db, yamlgen, mvp, live_routes, live_store, ap_console
 from hub import game_catalog
 from hub.web import app
@@ -306,6 +307,7 @@ def session_clone(sid):
 
 @app.route("/sessions/<int:sid>/delete", methods=["POST"])
 @login_required
+@artifact_changes.changing()
 def session_delete(sid):
     row = get_session(sid)
     if not can_manage_session(row):

@@ -31,7 +31,7 @@
       <a href="{{ url_for('profile') }}" class="profile-link" {% if current == 'profile' %}aria-current="page"{% endif %}><span class="avatar" aria-hidden="true">{{ g.user.username[:1]|upper }}</span><span>{{ g.user.username }}<small>{{ _("Profil & Vorlagen") }}</small></span>{{ icon('chevron') }}</a>
       {% if g.user.is_admin %}<a href="{{ url_for('admin') }}" class="admin-link" {% if current == 'admin' or current.startswith('admin_') %}aria-current="page"{% endif %}>{{ icon('shield') }} {{ _("Admin") }}</a>{% endif %}
       <form class="inline" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="linkish small">{{ icon('logout') }} {{ _("Abmelden") }}</button></form>
-    </div></div>
+    </div>{% include "build_label.html" %}</div>
   </div>
   {% endif %}
 </header>
@@ -51,7 +51,7 @@
   <nav class="round-detail-back" aria-label="{{ _("Zur Rundenzentrale") }}"><a class="btn small" href="{{ url_for('session_view',sid=room.id,build=build.id,_anchor='play' if request.endpoint == 'console.page' and not race else 'progress' if request.endpoint == 'logic.page' else 'setup') }}">{{ icon('arrow','back-arrow') }} {{ room.name }} {{ _("· Rundenzentrale") }}</a><span class="small muted">{{ _("Seed #") }}{{ build.id }} {{ _("· Detailansicht") }}</span></nav>
   {% endif %}
   {% block content %}{% endblock %}
-  {% if not g.user %}</div></div>{% endif %}
+  {% if not g.user %}{% include "build_label.html" %}</div></div>{% endif %}
 </main>
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 <script src="{{ url_for('static',filename='recap.js') }}" defer></script>

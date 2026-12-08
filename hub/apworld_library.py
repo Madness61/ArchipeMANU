@@ -19,6 +19,7 @@ import tempfile
 import threading
 import zipfile
 
+from hub.services import artifact_changes
 from . import config
 
 MAX_UPLOAD = 20 * 1024 * 1024
@@ -172,6 +173,7 @@ def _check_module_case(conn, module):
             raise ValueError(f"Modulname {module!r} kollidiert mit dem bereits gespeicherten Modul {row['module']!r}. Die Namen unterscheiden sich nur in Groß-/Kleinschreibung.")
 
 
+@artifact_changes.changing()
 def store(data: bytes, source_url: str = "", activate: bool = True) -> dict:
     info = inspect_bytes(data)
     source_url = source_url.strip()
@@ -204,6 +206,7 @@ def list_versions() -> list[dict]:
             ORDER BY module, active DESC, added_at DESC, sha256""")]
 
 
+@artifact_changes.changing()
 def activate(sha256: str) -> dict:
     if not _DIGEST.fullmatch(sha256):
         raise ValueError("Ungültige APWorld-Version-ID.")
@@ -226,6 +229,7 @@ def activate(sha256: str) -> dict:
         return {**dict(row), "active": True}
 
 
+@artifact_changes.changing()
 def deactivate(module: str) -> None:
     if not _MODULE.fullmatch(module):
         raise ValueError("Ungültiger Modulname.")

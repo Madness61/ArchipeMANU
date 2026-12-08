@@ -2,18 +2,19 @@
 {% block title %}{{ _("Admin ·") }} {{ app_name }}{% endblock %}
 {% block content %}
 <h1>{{ _("Admin") }}</h1>
-<p class="row"><a href="#admin-system">{{ _("Systemstatus") }}</a><a href="#admin-games">{{ _("Spiele & APWorlds") }}</a><a href="#accounts">{{ _("Benutzer") }}</a><a href="#rounds">{{ _("Runden & Daten") }}</a></p>
-<section id="admin-system" class="panel"><h2>{{ _("Systemstatus") }}</h2>
+<p class="row"><a href="#admin-system">{{ _("System & Datensicherung") }}</a><a href="#admin-games">{{ _("Spiele & APWorlds") }}</a><a href="#accounts">{{ _("Benutzer") }}</a><a href="#rounds">{{ _("Runden & Daten") }}</a></p>
+<section id="admin-system" class="panel"><h2>{{ _("System & Datensicherung") }}</h2>
 {% if pending_worlds %}<p class="status-note warn"><a href="#admin-games">{{ _('Ausstehende APWorld-Freigaben') }}: {{ pending_worlds|length }}</a></p>{% endif %}
 {% if status.status == 'error' or failed %}<p class="status-note warn"><a href="#admin-games">{{ _('Fehlgeschlagene Extraktionen prüfen') }}</a></p>{% endif %}
 {% if connection_issues %}<aside class="status-note warn"><strong>{{ _('Aufzeichnungen mit Verbindungsproblemen oder älterem Stand') }}</strong><ul>{% for issue in connection_issues %}<li><a href="{{ url_for('mvp.play_page',sid=issue.session_id,build_id=issue.build_id) }}">{{ issue.name }} · {{ _('Seed #') }}{{ issue.build_id }}</a></li>{% endfor %}</ul></aside>{% endif %}
 
-<p class="muted small">{{ _("Archipelago") }} {{ ap_version }} {{ _("· Optionen eingelesen:") }} <span id="extract-status" data-url="{{ url_for('admin_status') }}" data-status="{{ status.status }}">
+<p class="muted small">{{ _("Spieloptionen") }} · <span id="extract-status" data-url="{{ url_for('admin_status') }}" data-status="{{ status.status }}">
   {% if status.status == _('ok') %}<span class="chip ok">{{ _("ok") }}</span>
   {% elif status.status in ('queued', 'running') %}<span class="chip warn">{{ _("läuft …") }}</span>
   {% elif status.status == 'error' %}<span class="chip err">{{ _("Fehler") }}</span>
   {% else %}<span class="chip">{{ _("noch nie") }}</span>{% endif %}</span></p>
 
+{% include "admin_system.html" %}
 </section>
 <details class="panel" id="admin-games" {% if pending_worlds or failed or status.status == 'error' or request.args.get('rom_game') is not none %}open{% endif %}><summary><h2>{{ _("Spiele & APWorlds") }}</h2></summary>
 {% include "admin_roms.html" %}
@@ -147,4 +148,4 @@
 </tbody></table></div>
 </section>
 {% endblock %}
-{% block scripts %}{% if rom_game and rom_game.fields %}<script src="{{ url_for('static',filename='rom_upload.js') }}" defer></script>{% endif %}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='admin_system.js') }}" defer></script>{% if rom_game and rom_game.fields %}<script src="{{ url_for('static',filename='rom_upload.js') }}" defer></script>{% endif %}{% endblock %}

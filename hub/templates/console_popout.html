@@ -33,6 +33,7 @@
       {% include "console_workspace.html" %}
     </div>
     <p id="popout-fullscreen-status" class="small muted" role="status" hidden></p>
+    {% include "build_label.html" %}
   </main>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   <script src="{{ url_for('static', filename='player_connection.js') }}" defer></script>
