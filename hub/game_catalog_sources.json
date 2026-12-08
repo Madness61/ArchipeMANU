@@ -2290,5 +2290,29 @@
       "image_url": "https://upload.wikimedia.org/wikipedia/en/9/99/Legend_of_Zelda_Skyward_Sword_boxart.png",
       "credit": "Wikipedia · Legend_of_Zelda_Skyward_Sword_boxart.png"
     }
+  },
+  "dark_souls_2": {
+    "artwork": {
+      "file": "game-art/dark_souls_2.jpg",
+      "source_url": "https://store.steampowered.com/app/236430/DARK_SOULS_II/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/236430/header.jpg?t=1726158600",
+      "credit": "BANDAI NAMCO Entertainment / FromSoftware"
+    }
+  },
+  "enderlilies": {
+    "artwork": {
+      "file": "game-art/enderlilies.jpg",
+      "source_url": "https://store.steampowered.com/app/1369630/ENDER_LILIES_Quietus_of_the_Knights/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1369630/header.jpg?t=1788931074",
+      "credit": "Binary Haze Interactive"
+    }
+  },
+  "endermagnolia": {
+    "artwork": {
+      "file": "game-art/endermagnolia.jpg",
+      "source_url": "https://store.steampowered.com/app/2725260/ENDER_MAGNOLIA_Bloom_in_the_mist/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2725260/header.jpg?t=1740447961",
+      "credit": "Binary Haze Interactive"
+    }
   }
 }

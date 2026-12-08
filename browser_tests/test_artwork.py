@@ -9,9 +9,9 @@ from .test_preferences import set_preference
 
 
 def test_local_game_artwork_library_detail_and_live_selection(actors, live_server, artifact_dir):
-    from hub.game_catalog import CATALOG, _SOURCES
+    from hub.game_catalog import _SOURCES
     index={'games':{},'failed':{},'ap_version':'0.6.8'}
-    for slug in [*CATALOG,'browser_test_world']:
+    for slug in [*_SOURCES,'browser_test_world']:
         name={'smw':'Super Mario World','hk':'Hollow Knight','browser_test_world':GAME}.get(slug,slug)
         item={**schema('1.0.0'),'slug':slug,'game':name,'custom':False}
         (live_server.root/'schemas'/(slug+'.json')).write_text(json.dumps(item),encoding='utf-8')
@@ -39,7 +39,7 @@ def test_local_game_artwork_library_detail_and_live_selection(actors, live_serve
             page.goto('/games')
             page.screenshot(path=str(artifact_dir/f'art-library-{language}-{width}.png'))
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-            for slug in ('smw','hk'):
+            for slug in ('smw','hk','enderlilies'):
                 page.goto('/games/'+slug)
                 image=page.locator('#game-overview .game-art-image')
                 expect(image).to_be_visible()
