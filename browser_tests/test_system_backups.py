@@ -39,6 +39,7 @@ def test_system_backups_admin_only_with_responsive_details(actors, artifact_dir)
         panel.screenshot(path=str(artifact_dir / f"backup-{language}-{theme}-desktop.png"))
         admin.set_viewport_size({"width": 390, "height": 844})
         assert panel.bounding_box()["width"] <= 390
+        assert panel.locator(".table-wrap").evaluate("(el) => el.scrollWidth <= el.clientWidth")
         panel.screenshot(path=str(artifact_dir / f"backup-{language}-{theme}-mobile.png"))
 
     panel.get_by_role("checkbox", name="Confirm deletion").check()

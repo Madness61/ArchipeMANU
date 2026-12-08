@@ -136,11 +136,12 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 .admin-backup-detail h3 { margin: 0; }
 .admin-backup-actions { margin-top: 16px; }
 .admin-backup-actions form, .admin-backup-detail form { margin: 0; }
-.admin-backup-table { width: 100%; }
+#admin-system .table-wrap .admin-backup-table { min-width: 0; width: 100%; }
 #admin-system .table-wrap { overflow-x: auto; }
 
 @media (max-width: 600px) {
   .admin-system-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-backup-table :is(th, td) { padding-inline: 8px; }
   .admin-backup-table :is(th, td):nth-child(2),
   .admin-backup-table :is(th, td):nth-child(3) { display: none; }
 }
