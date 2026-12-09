@@ -31,7 +31,7 @@
             <option value="free">{{ _('Freie Aufgabe') }}</option><option value="hint">{{ _('Gemeinsamer Hinweis') }}</option>
             <option value="check">{{ _('Unterstützung bei einem Check') }}</option>{% if own %}<option value="item">{{ _('Item-Anfrage') }}</option>{% endif %}
           </select></label>
-          <label>{{ _('Spielslot') }}<select name="slot"><option value="">{{ _('Kein Slot') }}</option>{% for player in own %}<option value="{{ player.slot }}">{{ player.slot }}</option>{% endfor %}</select></label>
+          <label>{{ _('Dein Slot') }}<select name="slot"><option value="">{{ _('Kein Slot') }}</option>{% for player in own %}<option value="{{ player.slot }}">{{ player.slot }}</option>{% endfor %}</select></label>
           <label>{{ _('Aufgabe oder Item') }}<input name="title" maxlength="100" required></label>
           <label data-task-quantity hidden>{{ _('Anzahl Exemplare') }}<input name="quantity" value="1" type="number" min="1" max="99"></label>
           <label>{{ _('Beschreibung') }}<input name="note" maxlength="280"></label>
