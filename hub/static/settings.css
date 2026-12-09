@@ -62,6 +62,20 @@
 }
 .template-menu-items a, .template-menu-items button { display: block; padding: 6px; text-align: start; }
 #choose-lobby { margin-block: 14px; }
+.template-comparison { margin-block: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; }
+.template-comparison h3 { margin: 0; }
+.comparison-sources {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 8px; align-items: end; margin-top: 10px;
+}
+.comparison-sources label, .comparison-filters label:has(input[type=search]) { display: grid; gap: 4px; }
+.comparison-sources select, .comparison-filters input[type=search] { width: 100%; min-width: 0; }
+.comparison-filters { flex-wrap: wrap; align-items: end; margin-bottom: 6px; }
+.comparison-table { margin-bottom: 10px; }
+.comparison-table pre { max-height: 12rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comparison-pick { display: flex; align-items: center; gap: 5px; }
+.comparison-pick input { flex: none; }
+#template-comparison { scroll-margin-top: 85px; }
 
 .editor-heading { display: flex; gap: 12px; align-items: center; margin-block: 12px; }
 .editor-heading .game-art { width: 48px; height: 54px; flex: none; }
@@ -72,6 +86,8 @@
 .editor-template-fields > label { min-width: 0; }
 .editor-template-fields input:not([type=checkbox]) { display: block; width: 100%; margin-top: 4px; }
 .editor-template-fields .editor-share { grid-column: 1 / -1; }
+.editor-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+[data-editor-mode="quick"] .options-toolbar { display: none; }
 .settings-editor .options-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 0; border: 0; background: transparent; }
 .settings-editor .options-toolbar label { min-width: 0; flex: 0 1 auto; }
 .settings-editor .options-toolbar label:first-child { flex: 1 1 210px; }
@@ -107,11 +123,11 @@
 .option-toggle input:checked { background: var(--accent); border-color: var(--accent); }
 .option-toggle input:checked::after { left: 18px; background: white; }
 .settings-editor :focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
-.settings-editor:has([data-option-mode]:checked) .simple-only,
-.js .settings-editor:not(:has([data-option-mode]:checked)) .expert-only { display: none; }
+[data-editor-mode="expert"] .simple-only,
+.js [data-editor-mode]:not([data-editor-mode="expert"]) .expert-only { display: none; }
 .settings-editor .raw-selected-note { display: none; }
-.js .settings-editor:not(:has([data-option-mode]:checked)) .opt:has(input[type=checkbox][name^="m."]:checked) .ordinary-value { display: none; }
-.js .settings-editor:not(:has([data-option-mode]:checked)) .opt:has(input[type=checkbox][name^="m."]:checked) .raw-selected-note { display: block; }
+.js [data-editor-mode]:not([data-editor-mode="expert"]) .opt:has(input[type=checkbox][name^="m."]:checked) .ordinary-value { display: none; }
+.js [data-editor-mode]:not([data-editor-mode="expert"]) .opt:has(input[type=checkbox][name^="m."]:checked) .raw-selected-note { display: block; }
 .settings-editor .option-changes, .settings-editor .editor-preview { margin-top: 12px; }
 .option-change-table { width: 100%; table-layout: fixed; }
 .option-change-table :is(td, th) { padding: 6px; vertical-align: top; overflow-wrap: anywhere; }
@@ -131,6 +147,8 @@
   .game-detail-hero { grid-template-columns: 82px minmax(0, 1fr); padding: 14px; gap: 12px; align-items: start; }
   .game-tabs .btn { padding: 8px; min-width: 0; }
   .template-column-labels { display: none; }
+  .comparison-sources { grid-template-columns: minmax(0, 1fr); }
+  .comparison-sources button { justify-self: start; }
   .template-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; }
   .template-row-title, .template-row > div:nth-child(2) { padding-top: 0; }
   .template-row-title, .template-changes { grid-column: 1; }

@@ -218,6 +218,59 @@ class ConfigurationTests(unittest.TestCase):
         self.post(f"/entries/{self.eid}/options",MultiDict([("_r","death_link"),("_inherit","death_link")]))
         self.assertTrue(self.entry()["values"]["death_link"])
 
+    def test_historical_comparison_is_read_only_until_selected_values_create_a_private_draft(self):
+        weights = {'boss': 2, 'all_chests': 5}
+        complex_value = {'nested': ['item', {'qty': 2}]}
+        values = {'goal': weights, 'death_link': False, 'complex': complex_value,
+                  'progression_balancing': 200, 'retired_option': 'old'}
+        payload = yamlgen.dump({'name': 'Host', 'game': 'Test Game', 'Test Game': values}).encode()
+        snapshot = {'version': 3, 'slots': [{'player_id': 1, 'slot': 'Host', 'game': 'test_game',
+                    'game_name': 'Test Game', 'game_version': '0.9.0'}], 'archipelago_version': '0.6.1',
+                    'yamls': {'Host.yaml': hashlib.sha256(payload).hexdigest()}}
+        with self.app.app_context():
+            build = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,seed_name,created_at)
+                VALUES (?,'succeeded',?,'Old Seed',CURRENT_TIMESTAMP)""", (self.sid, db.dumps(snapshot)))
+        path = self.root / 'sessions' / '_seeds' / str(build) / 'players' / 'Host.yaml'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(payload)
+        ref = f'seed:{build}:0'
+        compare_url = f'/games/test_game?tab=templates&compare=1&right={ref}'
+        target = '/games/test_game/templates/new'
+        page = self.client.get(compare_url)
+        self.assertEqual(page.status_code, 200)
+        for expected in ('Old Seed', '0.9.0', 'retired_option', 'progression_balancing', 'Explizit gespeichert'):
+            self.assertIn(expected, page.get_data(as_text=True))
+        revision = re.search(r'name="revision" value="([a-f0-9]+)"', page.get_data(as_text=True))[1]
+        action = {'_action': 'compare', 'left': 'default', 'right': ref, 'revision': revision}
+        self.assertEqual(self.client.post(target, data=action).status_code, 403)
+        self.assertEqual(self.post(target, action | {'pick': 'retired_option'}).status_code, 400)
+        self.assertEqual(self.post(target, action | {'pick': 'progression_balancing'}).status_code, 400)
+        picks = MultiDict([*action.items(), ('pick', 'goal'), ('pick', 'complex'), ('pick', 'death_link')])
+        draft = self.post(target, picks)
+        self.assertEqual(draft.status_code, 200)
+        token = re.search(r'name="_compare_draft" value="([^"]+)"', draft.get_data(as_text=True))[1]
+        with self.app.app_context():
+            self.assertEqual(db.query('SELECT COUNT(*) AS n FROM templates', one=True)['n'], 0)
+        self.assertEqual(self.post(target, {'_action': 'save', '_compare_draft': token, 'name': 'New copy'}).status_code, 302)
+        with self.app.app_context():
+            saved = db.query('SELECT shared,vals FROM templates', one=True)
+            self.assertEqual(saved['shared'], 0)
+            self.assertEqual(db.loads(saved['vals']), {'goal': weights, 'complex': complex_value, 'death_link': False})
+        self.assertEqual(path.read_bytes(), payload)
+
+        provision_user(self.app, 'Other')
+        other = self.app.test_client()
+        other.get('/login')
+        with other.session_transaction() as state:
+            csrf = state['_csrf']
+        self.assertEqual(other.post('/login', data={'_csrf': csrf, 'username': 'Other', 'password': TEST_PASSWORD}).status_code, 302)
+        self.assertEqual(other.get(compare_url).status_code, 404)
+        self.assertEqual(other.get('/games/test_game?tab=templates&compare=1&right=t:1').status_code, 404)
+        snapshot['race'] = True
+        with self.app.app_context():
+            db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(snapshot), build))
+        self.assertEqual(self.client.get(compare_url).status_code, 404)
+
     def test_invalid_unknown_legacy_options_are_not_silently_removed(self):
         self.choose()
         with self.app.app_context():
@@ -325,6 +378,13 @@ class ConfigurationTests(unittest.TestCase):
 
 
 class ValueValidationTests(unittest.TestCase):
+    def test_quick_options_respect_exact_schema_keys_and_types(self):
+        self.assertEqual(yamlgen.quick_option_keys(SCHEMA),
+                         ['goal', 'death_link', 'start_inventory', 'progression_balancing'])
+        unknown = {'options': [{'key': 'main_goal', 'kind': 'choice'},
+                               {'key': 'difficulty', 'kind': 'raw'}]}
+        self.assertEqual(yamlgen.quick_option_keys(unknown), [])
+
     def test_repeated_aliases_cannot_expand_without_limit(self):
         value = ["leaf"]
         for _ in range(18):

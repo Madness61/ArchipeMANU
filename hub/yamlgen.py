@@ -65,6 +65,20 @@ def options_by_key(schema: dict) -> dict:
     return {opt["key"]: opt for opt in schema["options"]}
 
 
+def quick_option_keys(schema: dict) -> list[str]:
+    keys = options_by_key(schema)
+    # Archipelago's common options and exact game-option keys used by supported schemas.
+    candidates = (
+        ("goal", {"choice", "textchoice", "range"}),
+        ("difficulty", {"choice", "textchoice", "range"}),
+        ("death_link", {"toggle"}),
+        ("start_inventory", {"counter"}),
+        ("start_inventory_from_pool", {"counter"}),
+        ("progression_balancing", {"range"}),
+    )
+    return [key for key, kinds in candidates if key in keys and keys[key]["kind"] in kinds]
+
+
 def _same(opt: dict, a, b) -> bool:
     if opt["kind"] == "set" and isinstance(a, list) and isinstance(b, list):
         return sorted(map(str, a)) == sorted(map(str, b))
@@ -462,12 +476,16 @@ def scalar_error(opt,value):
 
 # --- YAML import -------------------------------------------------------------------------------
 
+def load_documents(text):
+    return [json_value(doc) for doc in yaml.load_all(text, Loader=_Loader) if doc is not None]
+
+
 def import_yaml(text: str, games: dict, load_schema) -> tuple[list[dict], list[str]]:
     """games: {slug: {game: name}}. Returns ([{slug, game, name, values, warnings}], errors)."""
     by_name = {info["game"]: slug for slug, info in games.items()}
     results, errors = [], []
     try:
-        docs = [json_value(d) for d in yaml.load_all(text,Loader=_Loader) if d is not None]
+        docs = load_documents(text)
     except (yaml.YAMLError,ValueError,RecursionError) as e:
         return [], [f"Die Datei ist kein gültiges YAML: {e}"]
 

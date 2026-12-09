@@ -35,11 +35,17 @@
   </div>
 </article>
 {% endmacro %}
-{% macro option_tools(groups, baseline_label, expert=false, readonly=false) %}
+{% macro option_tools(groups, baseline_label, mode, quick_keys, readonly=false) %}
+<label class="editor-mode">{{ _('Editoransicht') }}
+  <select name="_mode" data-option-mode>
+    {% if quick_keys %}<option value="quick" {% if mode == 'quick' %}selected{% endif %}>{{ _('Schnellkonfiguration') }}</option>{% endif %}
+    <option value="all" {% if mode == 'all' %}selected{% endif %}>{{ _('Alle Einstellungen') }}</option>
+    <option value="expert" {% if mode == 'expert' %}selected{% endif %}>{{ _('Experten-Modus') }}</option>
+  </select>
+</label>
 <div class="options-toolbar">
   <label>{{ _("Optionen suchen") }}<input type="search" data-option-search placeholder="{{ _("Name, Beschreibung oder Schlüssel …") }}" autocomplete="off"></label>
   <button type="button" class="small" data-option-search-clear>{{ _("Suche leeren") }}</button>
-  <label><input type="checkbox" name="_expert" value="1" data-option-mode {% if expert %}checked{% endif %}> {{ _('Experten-Modus') }}</label>
   <label><input type="checkbox" data-option-changed> {{ _('Nur geänderte Einstellungen') }}</label>
   {% if groups|length > 1 %}<label>{{ _('Kategorie') }}<select data-option-category><option value="">{{ _('Alle Kategorien') }}</option>{% for group in groups %}<option value="{{ loop.index }}">{{ _(group) }}</option>{% endfor %}</select></label>{% endif %}
   <span class="small muted" data-option-count role="status" aria-live="polite"></span>

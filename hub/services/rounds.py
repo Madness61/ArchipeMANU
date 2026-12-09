@@ -778,7 +778,7 @@ def play_context(sid, build_id):
     if build['status'] == 'succeeded' and seed_yaml_access(room, snapshot):
         for index, slot in enumerate(snapshot['slots']):
             error = _YAML_RACE if snapshot.get('race') else original_yaml(build_id, snapshot, slot)[2]
-            yaml_slots.append(dict(index=index, slot=slot['slot'], game=slot['game_name'], error=error))
+            yaml_slots.append(dict(index=index, slot=slot['slot'], game=slot['game_name'], game_slug=slot['game'], error=error))
     guides = {}
     for slot in snapshot["slots"]:
         guides[slot["game"]] = guide_store.get(slot["game"])

@@ -32,6 +32,7 @@
     <details class="template-menu">
       <summary>{{ _('Weitere Aktionen') }}</summary>
       <div class="template-menu-items">
+        {% if not t.unavailable %}<a href="{{ url_for('game', slug=schema.slug, tab='templates', session=lobby, compare=1, right=t.ref, _anchor='template-comparison') }}">{{ _('Mit Spiel-Standard vergleichen') }}</a>{% endif %}
         {% if not t.errors %}
         <a href="{{ url_for('template_new', slug=schema.slug, session=lobby, **{'from': t.ref, 'view': 1}) }}">{{ _('Einstellungen ansehen') }}</a>
         <a href="{{ url_for('template_new', slug=schema.slug, session=lobby, **{'from': t.ref}) }}">{{ _('Anpassen (Kopie)') }}</a>
@@ -51,7 +52,8 @@
 </article>
 {% endmacro %}
 <section class="panel template-library" id="game-templates" data-template-library>
-  <div class="row spread"><h2>{{ _('YAMLs & Vorlagen') }}</h2><div class="row"><a class="btn" href="{{ url_for('template_new', slug=schema.slug, session=lobby) }}">{{ _('Neue Vorlage') }}</a><a href="{{ url_for('import_view', game=schema.slug, session=lobby) }}">{{ _('YAML importieren') }}</a></div></div>
+  <div class="row spread"><h2>{{ _('YAMLs & Vorlagen') }}</h2><div class="row"><a class="btn" href="{{ url_for('template_new', slug=schema.slug, session=lobby) }}">{{ _('Neue Vorlage') }}</a><a href="{{ url_for('import_view', game=schema.slug, session=lobby) }}">{{ _('YAML importieren') }}</a><a href="{{ url_for('game', slug=schema.slug, tab='templates', session=lobby, compare=1, _anchor='template-comparison') }}">{{ _('Vorlagen vergleichen') }}</a></div></div>
+  {% if comparison %}{% include 'template_comparison.html' %}{% endif %}
   {% if chosen %}
   <section class="status-note stack" id="choose-lobby">
     <strong>{{ _(chosen.name) if chosen.ref == 'default' else chosen.name }}</strong>

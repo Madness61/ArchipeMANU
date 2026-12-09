@@ -1,14 +1,22 @@
 {% from "option_fields.html" import field with context %}
 {% from "ui.html" import option_tools with context %}
-{% for key,message in errors.items() if not key.startswith('_name') and key not in (schema.options|map(attribute='key')|list) %}
-<p class="err">{{ key }} · {{ _(message) }}</p>
-{% endfor %}
-{{ option_tools(groups, baseline_label, request.form.get('_expert') == '1' if request.method == 'POST' else expert, readonly) }}
+{% set quick_keys = yg.quick_option_keys(schema) if not readonly else [] %}
+{% set editor_mode = request.form.get('_mode') or ('expert' if expert or request.form.get('_expert') == '1' else 'quick' if quick_keys and request.endpoint in ('session_view', 'mvp.lobby_selection_submit') else 'all') %}
+{% set option_map = yg.options_by_key(schema) %}
+{% if errors %}
+<ul class="err editor-errors">
+  {% for key,message in errors.items() if key != '_name' %}
+    <li>{% if key in option_map %}<a href="#f-{{ key }}" data-editor-error-key="{{ key }}">{{ option_map[key].name }} · {{ _(message) }}</a>
+    {% else %}{{ key if not key.startswith('_') else '' }} {{ _(message) }}{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{{ option_tools(groups, baseline_label, editor_mode, quick_keys, readonly) }}
 <div class="option-groups">
 {% for group, opts in groups.items() %}
   <details class="group" data-option-group="{{ loop.index }}" {% if opts|selectattr('key', 'in', errors)|list %}open{% endif %}>
     <summary>{{ _(group) }} <span class="muted small">({{ opts|length }})</span></summary>
-    {% for opt in opts %}{{ field(opt) }}{% endfor %}
+    {% for opt in opts %}{{ field(opt, opt.key in quick_keys) }}{% endfor %}
   </details>
 {% endfor %}
 </div>

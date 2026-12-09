@@ -8,6 +8,7 @@
 <form method="post" class="panel settings-editor" data-option-editor {% if request.method == 'POST' %}data-server-draft="1"{% endif %} data-names-url="{{ url_for('api_names', slug=schema.slug) }}" {% if readonly %}data-editor-readonly{% else %}data-draft-key="{{ g.user.id }}:{{ request.full_path }}"{% endif %}>
   {% if not readonly %}<button hidden name="_action" value="save" aria-hidden="true" tabindex="-1"></button>{% endif %}
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  {% if compare_draft %}<input type="hidden" name="_compare_draft" value="{{ compare_draft }}">{% endif %}
   {% if not readonly %}
   <div class="editor-template-fields">
     <label>{{ _("Name der Vorlage") }}<input name="name" value="{{ name }}" maxlength="80" required></label>

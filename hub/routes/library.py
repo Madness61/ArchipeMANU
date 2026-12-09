@@ -6,7 +6,7 @@ from hub import game_catalog
 from hub.web import app
 from hub.services.selection import get_schema, capture_template, template_info, templates_for, open_sessions, user_values, game_standard_changes
 from hub.routes.security import login_required, admin_required
-from hub.services import guides, rom_library
+from hub.services import guides, rom_library, template_compare
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -84,8 +84,13 @@ def game(slug, default_tab="overview"):
     tab = request.args.get("tab", "templates" if chosen or (lobby and default_tab == "overview") else default_tab)
     if tab not in ("overview", "templates", "installation"):
         abort(404)
+    comparison = None
+    if tab == 'templates' and request.args.get('compare') == '1':
+        comparison = template_compare.comparison(schema, templates, lobby, request.args.get('left', 'default'),
+            request.args.get('right', 'group'), choices=True)
     return render_template("game.html", schema=schema, item=item, templates=templates,
                            recommended=recommended, chosen=chosen, tab=tab, lobby=lobby,
+                           comparison=comparison,
                            sessions=open_sessions() if chosen and not lobby else [],
                            rom=rom_library.statuses([slug]).get(slug),
                            game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"], guide=guides.get(slug)),
