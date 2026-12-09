@@ -260,7 +260,7 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(backups.overview()[2], 0)
 
     def test_large_files_stream_and_file_replacement_proceeds_between_reads(self):
-        path = self.file("large-seed-fixture", b"0123456789abcdef" * 512_000)
+        path = self.file("large-seed-fixture", b"0123456789abcdef" * 512_000).resolve()
         entered, release = threading.Event(), threading.Event()
         chunk = backups._chunk
 

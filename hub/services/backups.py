@@ -51,14 +51,15 @@ def _signature(info):
 
 
 def location():
-    data = checked(config.DATA)
+    data = checked(config.DATA).resolve()
     default = data / "_backups"
-    path = checked(os.environ.get("HUB_BACKUP_DIR") or default)
-    protected = (config.ROOT / "hub", config.AP_SOURCE.resolve(), config.AP_HOME.resolve(),
+    path = checked(os.environ.get("HUB_BACKUP_DIR") or default).resolve()
+    project = config.ROOT.resolve()
+    protected = (project / "hub", config.AP_SOURCE.resolve(), config.AP_HOME.resolve(),
                  config.APWORLDS.resolve(), config.SESSIONS.resolve(), config.SCHEMAS.resolve(),
                  (data / "roms"), (data / "community"))
     if (path == data or data.is_relative_to(path) or path.anchor == str(path)
-            or path.is_relative_to(config.ROOT) and path != default
+            or path.is_relative_to(project) and path != default
             or path.is_relative_to(data) and path != default
             or any(path.is_relative_to(root) or root.is_relative_to(path) for root in protected)):
         raise InvalidBackup("Backup-Verzeichnis überschneidet sich mit Daten, Installation oder Projektdateien.")
@@ -241,7 +242,7 @@ def _excluded(parts, db_names, unsuccessful):
 def _inventory(data, unsuccessful):
     files, directories = {}, set()
     db_names = {Path(name).name + suffix for name in DATABASES for suffix in ("", "-wal", "-shm", "-journal")}
-    source = config.AP_SOURCE.resolve()
+    source = checked(config.AP_SOURCE).resolve()
 
     def add(path, name):
         info = checked(path).lstat()
@@ -264,10 +265,10 @@ def _inventory(data, unsuccessful):
 
     visit(data)
     paths = ap_bridge.index().get("rom_host_paths", {})
-    candidates = [config.AP_SOURCE / name for name in CONFIG_FILES]
+    candidates = [source / name for name in CONFIG_FILES]
     candidates.extend(Path(name) for name in paths.get("settings", []) if Path(name).name in CONFIG_FILES)
-    for index, path in enumerate(dict.fromkeys(Path(os.path.abspath(path)) for path in candidates)):
-        if checked(path).is_file() and (not path.is_relative_to(data) or path.is_relative_to(source)):
+    for index, path in enumerate(dict.fromkeys(checked(path).resolve() for path in candidates)):
+        if path.is_file() and (not path.is_relative_to(data) or path.is_relative_to(source)):
             add(path, f"ap-config/settings-{index}/{path.name}")
     worlds = checked(source / "custom_worlds")
     if worlds.is_dir() and (not worlds.is_relative_to(data) or worlds.is_relative_to(source)):
@@ -313,7 +314,8 @@ def _copy(path, signature, revision, target):
 
 
 def _create(root, work, state, report):
-    data = checked(config.DATA)
+    # Windows may expose the same directory through an 8.3 name and a long name.
+    data = checked(config.DATA).resolve()
     change = artifact_changes.checkpoint()
     if change is None:
         raise Busy("Dateiänderungen laufen. Bitte starte die Sicherung danach erneut.")
