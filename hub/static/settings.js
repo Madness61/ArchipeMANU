@@ -22,6 +22,30 @@
     return input.value.trim().replaceAll("\n", ", ") || "–";
   };
 
+  all(document, "[data-template-comparison]").forEach(form => {
+    const filters = form.querySelector(".comparison-filters");
+    if (!filters) return;
+    const query = form.querySelector("[data-comparison-query]");
+    const explicit = form.querySelector("[data-comparison-explicit]");
+    const empty = form.querySelector("[data-comparison-empty]");
+    const table = form.querySelector("table");
+    const rows = all(table, "[data-comparison-row]");
+    const filter = () => {
+      const term = normalized(query.value);
+      rows.forEach(row => {
+        const selected = row.querySelector("input[name='pick']")?.checked;
+        row.hidden = !selected && ((!explicit?.checked && row.hasAttribute("data-comparison-equal")) ||
+          !normalized(row.dataset.comparisonSearch).includes(term));
+      });
+      table.hidden = rows.every(row => row.hidden);
+      empty.hidden = !table.hidden;
+    };
+    filters.hidden = false;
+    query.addEventListener("input", filter);
+    form.addEventListener("change", filter);
+    filter();
+  });
+
   function structuredList(container, requestNames) {
     const search = container.querySelector(".name-picker");
     const list = container.querySelector("[data-option-list]");
@@ -222,19 +246,25 @@
 
     let openStates = null;
     const filter = () => {
-      const query = normalized(search.value);
-      const filtering = query || onlyChanged.checked || category?.value;
+      const quick = mode.value === "quick";
+      const expert = mode.value === "expert";
+      const query = quick ? "" : normalized(search.value);
+      const changedOnly = !quick && onlyChanged.checked;
+      const filtering = quick || query || changedOnly || category?.value;
+      form.dataset.editorMode = mode.value;
       if (filtering && !openStates) openStates = new Map(groups.map(group => [group, group.open]));
       let count = 0;
       for (const group of groups) {
-        const matchingGroup = !category?.value || category.value === group.dataset.optionGroup;
+        const matchingGroup = quick || !category?.value || category.value === group.dataset.optionGroup;
         let visible = 0;
         all(group, ".opt").forEach(option => {
           const advanced = option.dataset.optionAdvanced === "1";
-          const hasValue = option.dataset.optionCurrent !== option.dataset.optionAp || option.querySelector(".err");
-          const show = matchingGroup && (mode.checked || !advanced || hasValue || edited(option)) &&
+          const invalid = !!option.querySelector(".err");
+          const hasValue = option.dataset.optionCurrent !== option.dataset.optionAp;
+          const show = invalid || matchingGroup && (expert || !advanced || hasValue || edited(option)) &&
+            (!quick || option.hasAttribute("data-option-quick")) &&
             (!query || searchIndex.get(option).includes(query)) &&
-            (!onlyChanged.checked || option.classList.contains("changed") || option.classList.contains("is-edited"));
+            (!changedOnly || option.classList.contains("changed") || option.classList.contains("is-edited"));
           option.hidden = !show;
           if (show) visible++;
         });
@@ -247,6 +277,26 @@
       form.querySelector("[data-option-count]").textContent = count + t(" von ") + options.length + t(" Optionen");
       form.querySelector("[data-options-empty]").hidden = count > 0;
     };
+
+    form.addEventListener("click", event => {
+      const link = event.target.closest("[data-editor-error-key]");
+      if (!link) return;
+      const option = options.find(row => row.dataset.optionKey === link.dataset.editorErrorKey);
+      if (!option) return;
+      event.preventDefault();
+      const raw = option.querySelector("input[name^='m.']");
+      const usesYaml = raw?.checked || option.dataset.optionAdvanced === "1";
+      mode.value = usesYaml ? "expert" : "all";
+      search.value = "";
+      if (category) category.value = "";
+      onlyChanged.checked = false;
+      filter();
+      option.closest("details.group").open = true;
+      const input = option.querySelector(usesYaml ? "textarea[name^='y.'], textarea[name^='o.']" : "[name^='o.']");
+      if (input?.closest("details.expert-only")) input.closest("details.expert-only").open = true;
+      (option.querySelector("[data-structured-list]:not([hidden]) input") || input)?.focus();
+      option.scrollIntoView({block: "center"});
+    });
 
     let timer;
     let previewRequest;
@@ -277,8 +327,14 @@
           lastPayload = encoded;
           errors.replaceChildren(...Object.entries(data.errors).map(([field, error]) => {
             const item = document.createElement("li");
-            const label = options.find(option => option.dataset.optionKey === field)?.dataset.optionName;
-            item.textContent = label ? label + " · " + error : error;
+            const option = options.find(row => row.dataset.optionKey === field);
+            if (option) {
+              const link = document.createElement("a");
+              link.href = "#f-" + field;
+              link.dataset.editorErrorKey = field;
+              link.textContent = option.dataset.optionName + " · " + error;
+              item.append(link);
+            } else item.textContent = error;
             return item;
           }));
           errors.hidden = !errors.childElementCount;

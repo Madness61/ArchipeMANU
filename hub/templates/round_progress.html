@@ -23,7 +23,8 @@
         {% for file in yaml_slots %}
         <span data-player-yaml="{{ file.slot }}" {% if file.slot != initial_slot.slot %}hidden{% endif %}>
           {% if file.error %}<small class="muted">{{ _(file.error) }}</small>
-          {% else %}<a class="btn small" href="{{ url_for('mvp.build_yamls', sid=s.id, build_id=build.id, slot_index=file.index) }}">{{ _('YAML herunterladen') }}</a>{% endif %}
+          {% else %}<a class="btn small" href="{{ url_for('mvp.build_yamls', sid=s.id, build_id=build.id, slot_index=file.index) }}">{{ _('YAML herunterladen') }}</a>
+          <a class="btn small" href="{{ url_for('game', slug=file.game_slug, tab='templates', compare=1, right='seed:' ~ build.id ~ ':' ~ file.index, _anchor='template-comparison') }}">{{ _('Vorlagen vergleichen') }}</a>{% endif %}
         </span>
         {% endfor %}
       </div>

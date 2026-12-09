@@ -4,18 +4,19 @@ import io
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 from hub import ap_bridge, db, i18n, yamlgen, community
 from hub.web import app
-from hub.services.selection import get_schema, resolve_template, capture_template, can_edit_template, option_groups
+from hub.services import template_compare
+from hub.services.selection import get_schema, resolve_template, capture_template, can_edit_template, option_groups, templates_for
 from hub.routes.security import login_required
 
 def render_form(schema, values, *, base=None, base_label="Spiel-Standard", template=None,
-                errors=None, name="", description="", shared=True, readonly=False):
+                errors=None, name="", description="", shared=True, readonly=False, compare_draft=None):
     return render_template(
         "template_form.html", schema=schema, groups=option_groups(schema), values=values,
         baseline=yamlgen.effective_values(schema, base), baseline_label=base_label,
         template_label=template["name"] if template else base_label,
         errors=errors or {}, template=template, name=name, description=description,
         shared=shared, expert=request.args.get("expert") == "1", yg=yamlgen,
-        readonly=readonly, lobby_id=community.lobby_context(),
+        readonly=readonly, lobby_id=community.lobby_context(), compare_draft=compare_draft,
     )
 
 
@@ -57,20 +58,35 @@ def template_values(schema, baseline):
 @login_required
 def template_new(slug):
     schema = get_schema(slug)
+    action = request.form.get("_action")
+    draft = request.form.get('_compare_draft')
     base_ref = request.values.get("from", "default")
-    base_label, base_values, _found = resolve_template(schema, base_ref)
-    if not _found:
-        abort(409,"Die Ausgangsvorlage fehlt oder ist nicht kompatibel. Es wurde keine Ersatzvorlage verwendet.")
     readonly = request.args.get("view") == "1"
-    base_label = "Spiel-Standard" if base_ref == "default" else base_label
+    if action == 'compare':
+        if readonly:
+            abort(405)
+        result = template_compare.comparison(schema, templates_for(schema), community.lobby_context(),
+            request.form.get('left', ''), request.form.get('right', ''))
+        values = template_compare.selected_values(result, request.form.getlist('pick'), request.form.get('revision'))
+        draft = template_compare.sign_draft(schema, values)
+        return render_form(schema, values, base=values, base_label='Vergleichsentwurf', shared=False,
+                           compare_draft=draft)
+    if draft:
+        base_label = 'Vergleichsentwurf'
+        base_values = template_compare.read_draft(schema, draft)
+    else:
+        base_label, base_values, found = resolve_template(schema, base_ref)
+        if not found:
+            abort(409,"Die Ausgangsvorlage fehlt oder ist nicht kompatibel. Es wurde keine Ersatzvorlage verwendet.")
+        if base_ref == 'default':
+            base_label = 'Spiel-Standard'
     if request.method == "POST":
-        action = request.form.get("_action")
         if readonly and action not in ("preview", "download"):
             abort(405)
         values, errors = (dict(base_values), yamlgen.validate_values(schema, base_values)) if readonly else template_values(schema, base_values)
         name = request.form.get("name", "").strip()
         shared = request.form.get("shared") == "1"
-        requirements = db.loads(capture_template(schema,base_ref))["requires"]
+        requirements = {} if draft else db.loads(capture_template(schema,base_ref))["requires"]
         response = template_action(schema, values, errors, name, requirements)
         if response is not None:
             return response
@@ -79,7 +95,7 @@ def template_new(slug):
             errors["_name"] = "Bitte einen Namen vergeben."
         if errors or resetting:
             return render_form(schema, values, base=base_values, base_label=base_label, errors=errors, name=name,
-                               description=request.form.get("description", ""), shared=shared)
+                               description=request.form.get("description", ""), shared=shared, compare_draft=draft)
         tid = db.execute("INSERT INTO templates (game, name, description, vals, created_by, shared,requirements) "
                          "VALUES (?, ?, ?, ?, ?, ?,?)",
                          (slug, name, request.form.get("description", ""), db.dumps(values), g.user["id"], int(shared),db.dumps(requirements)))

@@ -1,0 +1,57 @@
+{% macro value_cell(value) %}
+  {% if value.missing %}<span class="muted">{{ _('Unbekannt') }}</span>
+  {% elif value.yaml %}<details><summary>{{ _('YAML-Wert') }}</summary><pre>{{ value.yaml }}</pre></details>
+  {% else %}{{ _(value.label) }}{% endif %}
+  {% if value.explicit %}<small class="muted">{{ _('Explizit gespeichert') }}</small>{% endif %}
+  {% if value.error %}<small class="warn">{{ _(value.error) }}</small>{% endif %}
+{% endmacro %}
+<section id="template-comparison" class="template-comparison" aria-labelledby="template-comparison-title">
+  <div class="row spread"><h3 id="template-comparison-title">{{ _('Vorlagen vergleichen') }}</h3>
+    <a class="small" href="{{ url_for('game', slug=schema.slug, tab='templates', session=lobby, _anchor='game-templates') }}">{{ _('Vergleich schließen') }}</a></div>
+  <form method="get" action="{{ url_for('game', slug=schema.slug, _anchor='template-comparison') }}" class="comparison-sources">
+    <input type="hidden" name="tab" value="templates"><input type="hidden" name="compare" value="1">
+    {% if lobby %}<input type="hidden" name="session" value="{{ lobby }}">{% endif %}
+    {% for name, title, active in [('left', _('Vergleichsgrundlage'), comparison.left_ref), ('right', _('Vergleich'), comparison.right_ref)] %}
+      <label>{{ title }}<select name="{{ name }}">
+      {% for ref, label in comparison.sources.items() %}<option value="{{ ref }}" {% if active == ref %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+    {% endfor %}
+    <button>{{ _('Vergleichen') }}</button>
+  </form>
+  <p class="small muted">{{ _('Aktuelle APWorld') }} · {{ schema.version or _('Unbekannt') }}
+    {% for basis in [comparison.left, comparison.right] if basis.version and basis.version != schema.version %}<br>{{ basis.label }} · {{ _('APWorld-Version') }} {{ basis.version }}{% endfor %}
+  </p>
+  {% if not comparison.left.known_defaults or not comparison.right.known_defaults %}
+    <p class="small muted">{{ _('Für historische YAMLs können fehlende Standardwerte unbekannt sein. Gewichtete Werte zeigen die gespeicherte Auswahl.') }}</p>
+  {% endif %}
+  {% if comparison.omitted %}<p class="small warn">{{ _('Diese Werte der Vergleichsgrundlage sind mit der aktuellen APWorld inkompatibel und entfallen im Entwurf.') }} {{ comparison.omitted|join(', ') }}</p>{% endif %}
+  <form method="post" action="{{ url_for('template_new', slug=schema.slug, session=lobby) }}" data-template-comparison>
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="left" value="{{ comparison.left_ref }}"><input type="hidden" name="right" value="{{ comparison.right_ref }}">
+    <input type="hidden" name="revision" value="{{ comparison.revision }}">
+    {% if comparison.rows %}
+    {% set show_standard = 'default' not in (comparison.left_ref, comparison.right_ref) %}
+    <div class="row comparison-filters" hidden>
+      <label>{{ _('Abweichungen suchen') }}<input type="search" data-comparison-query></label>
+      {% if comparison.rows|selectattr('explicit_only')|list %}<label><input type="checkbox" data-comparison-explicit> {{ _('Auch explizit gespeicherte Standardwerte anzeigen') }}</label>{% endif %}
+    </div>
+    <table class="option-change-table comparison-table">
+      <thead><tr><th>{{ _('Einstellung') }}</th><th>{{ _('Vergleichsgrundlage') }}</th><th>{{ _('Vergleich') }}</th>{% if show_standard %}<th>{{ _('Aktueller Standard') }}</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for row in comparison.rows %}
+        <tr data-comparison-row data-comparison-search="{{ row.name }} {{ row.key }}" {% if row.explicit_only %}data-comparison-equal{% endif %}>
+          <td data-label="{{ _('Einstellung') }}">{{ row.name }}{% if row.key != row.name %}<small>{{ row.key }}</small>{% endif %}</td>
+          <td data-label="{{ _('Vergleichsgrundlage') }}">{{ value_cell(row.left) }}</td>
+          <td data-label="{{ _('Vergleich') }}">{{ value_cell(row.right) }}
+            {% if row.transferable %}<label class="small comparison-pick"><input type="checkbox" name="pick" value="{{ row.key }}" aria-label="{{ _('Wert übernehmen: {v0}', v0=row.name) }}"> {{ _('Übernehmen') }}</label>{% endif %}
+          </td>
+          {% if show_standard %}<td data-label="{{ _('Aktueller Standard') }}">{{ value_cell(row.current) }}</td>{% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <p class="small muted" data-comparison-empty {% if comparison.rows %}hidden{% endif %}>{{ _('Keine passenden Abweichungen.') }}</p>
+    <button class="primary" name="_action" value="compare">{{ _('Als persönlichen Entwurf öffnen') }}</button>
+  </form>
+</section>

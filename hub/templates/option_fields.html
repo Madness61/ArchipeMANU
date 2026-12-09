@@ -1,4 +1,4 @@
-{% macro field(opt) %}
+{% macro field(opt, quick=false) %}
   {% set key = opt.key %}
   {% set cur = values[key] if key in values else opt.default %}
   {% set fid = 'f-' ~ key %}
@@ -7,6 +7,7 @@
   {% set changed = not yg._same(opt, cur, base) %}
   {% set resetting = key in request.form.getlist('_reset_option') or request.form.get('_action') in ('reset', 'reset_draft') %}
   <div class="opt {% if changed %}changed{% endif %}" data-option-key="{{ key }}" data-option-name="{{ opt.name }}"
+       {% if quick %}data-option-quick{% endif %}
        data-option-base="{{ _(yg.display_value(opt, base)) }}" data-option-current="{{ _(yg.display_value(opt, cur)) }}"
        data-option-ap="{{ _(yg.display_value(opt, opt.default)) }}" data-option-advanced="{{ '1' if raw else '0' }}"
        {% if saved is defined and saved is not none %}data-option-saved="{{ _(yg.display_value(opt, saved.get(key, opt.default))) }}"{% endif %}>

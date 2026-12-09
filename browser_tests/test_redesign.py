@@ -92,6 +92,7 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     expect(alice.get_by_role("combobox", name="Ich spiele:", exact=True)).to_have_value("browser_test_world")
     alice.get_by_role("button", name="Einstellungen anpassen", exact=True).click()
     editor = alice.locator("#selection-editor")
+    editor.get_by_role("combobox", name="Editoransicht", exact=True).select_option("all")
     expect(editor.locator("details.group[open]")).to_have_count(0)
     editor.get_by_role("searchbox", name="Optionen suchen", exact=True).fill("Difficulty")
     expect(editor.locator(".opt:visible")).to_have_count(1)

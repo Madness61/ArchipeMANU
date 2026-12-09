@@ -346,6 +346,15 @@
     const explainTemplate = () => {
       const list = currentTemplates || window.HUB_SELECTION_TEMPLATES || [];
       const selected = list.find(t => t.ref === addRef.value) || (addRef.value === "" ? list.find(t => t.is_default) : null);
+      const compare = document.querySelector("[data-lobby-template-compare]");
+      if (compare) {
+        compare.hidden = !addGame.value;
+        if (addGame.value) {
+          const href = new URL(compare.dataset.compareUrl.replace("_game_", encodeURIComponent(addGame.value)), location.origin);
+          href.searchParams.set("right", selected?.compatible ? selected.ref : "group");
+          compare.href = href.href;
+        }
+      }
       const target = document.getElementById("template-explanation");
       if (!target) return;
       const baseButton = document.getElementById("use-base-values");
