@@ -84,5 +84,5 @@
 {% if console_primary %}<link rel="stylesheet" href="{{ url_for('static',filename='console.css') }}"><script src="{{ url_for('static',filename='console.js') }}" defer></script>{% endif %}
 <script>window.HUB_TEMPLATES_URL = {{ url_for('api_templates', slug='__SLUG__')|tojson }};window.HUB_SELECTION_TEMPLATES = {{ selection_template_info|tojson }};</script>
 <script src="{{ url_for('static',filename='round.js') }}" defer></script>
-{% if play and not race %}<script src="{{ url_for('static',filename='progression.js') }}" defer></script>{% endif %}
+{% if play and not race %}<script src="{{ url_for('static',filename='round_cooperation.js') }}" defer></script><script src="{{ url_for('static',filename='progression.js') }}" defer></script>{% endif %}
 {% endblock %}

@@ -530,6 +530,8 @@ class RealProgressionTests(unittest.TestCase):
                     and location['item']['player']==2 and type(location['item']['id']) is int)
         live_check, missed_check = [location['id'] for location in model['locations'] if location['player']==1
             and location['item'] and location['item']['player']==1 and type(location['id']) is int][:2]
+        placed = next(row for row in json.loads((output/'item_placements.json').read_text(encoding='utf-8'))['placements']
+                      if row['finder'] == 1 and row['location_id'] == live_check)
         with socket.socket() as reservation:
             reservation.bind(('127.0.0.1',0));port=reservation.getsockname()[1]
         data=root/'hub-data'
@@ -550,8 +552,9 @@ class RealProgressionTests(unittest.TestCase):
                         db.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (?,2)',(sid,))
                         snapshot=dict(slots=[dict(slot='NativeA',game='checksFinder',game_name='ChecksFinder',player_id=1),
                                              dict(slot='NativeB',game='checksFinder',game_name='ChecksFinder',player_id=2)])
-                        bid=db.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at,seed_name) VALUES (?,'succeeded',?,'today',?)",
-                                       (sid,db.dumps(snapshot),seed.stem))
+                        bid=db.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at,seed_name,stats_json) VALUES (?,'succeeded',?,'today',?,?)",
+                                       (sid,db.dumps(snapshot),seed.stem,(output/'item_distribution.json').read_text(encoding='utf-8')))
+                        shutil.copytree(output, config.SESSIONS/'_seeds'/str(bid)/'output')
                         db.execute("INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at) VALUES (?,'127.0.0.1',?,1,'today')",(bid,port))
                         endpoint = db.query('SELECT * FROM hosted_rooms',one=True)
                         db.execute('''INSERT INTO console_recordings(build_id,hosted_id,actor_id,slot,uuid,transport,automatic,updated_at)
@@ -576,6 +579,13 @@ class RealProgressionTests(unittest.TestCase):
                     base=f'/sessions/{sid}/builds/{bid}/console'
                     self.assertEqual(post(clients[0],'/login',dict(username='SiteA',password='p')).status_code,302)
                     self.assertEqual(post(clients[1],'/login',dict(username='SiteB',password='p')).status_code,302)
+                    progression_url = f'/sessions/{sid}/builds/{bid}/progression'
+                    cooperation_url = progression_url + '/cooperation'
+                    self.assertEqual(post(clients[0], progression_url+'/consent', dict(reveal='1')).status_code, 200)
+                    self.assertEqual(post(clients[0], cooperation_url, dict(action='bookmark', location=live_check)).status_code, 200)
+                    self.assertEqual(post(clients[0], cooperation_url, dict(action='create_task', kind='item', slot='NativeA',
+                                     item=placed['item_id'], finder=1, location=live_check)).status_code, 200)
+                    self.assertEqual(clients[0].get(cooperation_url).json['tasks'][0]['received'], 0)
                     def events():
                         return clients[0].get(base+'/data').json['events']
                     self.assertFalse(any('Itemaufzeichnung gestartet' in row['text'] for row in events()))
@@ -663,6 +673,9 @@ class RealProgressionTests(unittest.TestCase):
                             def delivery(location):
                                 return next((row for row in events() if row.get('delivery', {}).get('location', {}).get('id') == location), None)
                             wait(lambda: (row := delivery(live_check)) and row.get('receipt_index') == 0)
+                            wait(lambda: clients[0].get(cooperation_url+'?view=checks').json['checks'][0]['status'] == 'checked')
+                            confirmed = clients[0].get(cooperation_url).json['tasks'][0]
+                            self.assertEqual((confirmed['found'], confirmed['received'], confirmed['status']), (1, 1, 'open'))
                             original = delivery(live_check)
                             self.assertEqual(original['source'], 'live')
                             self.assertGreaterEqual(original['at'], start)

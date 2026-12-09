@@ -158,6 +158,7 @@ def prepare(build, slot):
 
 
 def job(build, slot, user_id, start=False, target=None, mode='items', *, automatic=False):
+    from .round_cooperation import bookmark_scope
     if mode not in ('items','goal'):
         raise ValueError('analysis_mode')
     data, reason = prepare(build,slot)
@@ -209,6 +210,7 @@ def job(build, slot, user_id, start=False, target=None, mode='items', *, automat
             conn.execute('DELETE FROM progression_jobs WHERE id=?', (old['id'],))
         jid = conn.execute('''INSERT INTO progression_jobs(build_id,user_id,slot_name,signature,state,created_at)
                              VALUES (?,?,?,?,'loading',?)''', (*key, now)).lastrowid
+        scope = bookmark_scope(conn, build['id']) if mode == 'items' and target is None else None
     path = config.DB_PATH.resolve()
     source = config.AP_SOURCE.resolve()
     def work():
@@ -227,6 +229,8 @@ def job(build, slot, user_id, start=False, target=None, mode='items', *, automat
                 if acquired:
                     ap_bridge.ap_lock.release()
             with connection(path) as conn:
+                if scope and result['state'] == 'ready' and scope == bookmark_scope(conn, build['id']):
+                    result['bookmark_scope'] = scope
                 conn.execute('UPDATE progression_jobs SET state=?,result=?,finished_at=? WHERE id=?',
                              (result['state'],db.dumps(result),time.time(),jid))
         except Exception:

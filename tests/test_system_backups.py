@@ -113,6 +113,11 @@ class BackupTests(unittest.TestCase):
             record(config.DB_PATH, 1, None, "chat", {"text": "Restored console message"})
             db.execute("""INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,cause,observed_at)
                           VALUES (1,'example','Test','Host',0,'Test cause',0)""")
+            db.execute("""INSERT INTO check_bookmarks(build_id,user_id,slot,location_id,mark,note,created_at)
+                          VALUES (1,1,'Host',10,'tried','Private checkpoint',0)""")
+            task = db.execute("""INSERT INTO round_tasks(build_id,created_by,slot,kind,title,created_at)
+                                 VALUES (1,1,'Host','free','Shared task',0)""")
+            db.execute("INSERT INTO round_task_comments(task_id,user_id,note,created_at) VALUES (?,2,'Shared note',0)", (task,))
         return original, output, rom, sha, old, world
 
     def test_round_trip_with_live_journal_and_real_http_reads(self):
@@ -150,6 +155,9 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(json.loads(conn.execute("SELECT stats_json FROM seed_builds WHERE id=1").fetchone()[0]),
                                  {"items": {"Test World": 42}})
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM deathlink_events").fetchone()[0], 1)
+                self.assertEqual(conn.execute("SELECT mark,note FROM check_bookmarks").fetchone(), ('tried', 'Private checkpoint'))
+                self.assertEqual(conn.execute("SELECT title FROM round_tasks").fetchone()[0], 'Shared task')
+                self.assertEqual(conn.execute("SELECT note FROM round_task_comments").fetchone()[0], 'Shared note')
                 self.assertIsNone(conn.execute("SELECT 1 FROM game_defaults WHERE game='in_flight'").fetchone())
             with ExitStack() as stack:
                 for key, path in dict(DATA=new_data, DB_PATH=new_data / "hub.db", APWORLDS=new_data / "apworlds",

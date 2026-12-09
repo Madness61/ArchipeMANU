@@ -1,0 +1,46 @@
+<div class="round-cooperation" id="round-cooperation" data-writable="{{ '0' if build.completed_at else '1' }}" data-own-slots="{{ own|map(attribute='slot')|list|tojson|forceescape }}">
+  {% if own %}
+  <details class="round-cooperation-panel" id="round-check-bookmarks">
+    <summary>{{ _('Meine Check-Merkliste') }}</summary>
+    <p class="muted small" data-cooperation-locked>{{ _('Schalte die Fundort-Spoiler frei, um deine Merkliste zu öffnen.') }} <a href="#round-item-spoilers">{{ _('Fundorte zeigen (Spoiler)') }}</a></p>
+    <div data-cooperation-content hidden>
+      <div class="row round-cooperation-tools">
+        <label {% if own|length == 1 %}hidden{% endif %}>{{ _('Dein Slot') }}<select data-bookmark-slot>{% for player in own %}<option value="{{ player.slot }}">{{ player.slot }}</option>{% endfor %}</select></label>
+        <label>{{ _('Anzeigen') }}<select data-bookmark-filter>
+          <option value="all">{{ _('Alle gemerkten Checks') }}</option><option value="open">{{ _('Offen') }}</option>
+          <option value="reachable">{{ _('Logisch erreichbar') }}</option><option value="later">{{ _('Später überprüfen') }}</option>
+          <option value="checked">{{ _('Erledigt') }}</option>
+        </select></label>
+        <label>{{ _('Check suchen') }}<input type="search" data-bookmark-query maxlength="100"></label>
+      </div>
+      <p class="small muted" data-bookmark-summary role="status"></p>
+      <ul class="round-cooperation-list" data-bookmark-list></ul>
+      <button type="button" data-bookmark-more hidden>{{ _('Mehr anzeigen') }}</button>
+    </div>
+  </details>
+  {% endif %}
+  <details class="round-cooperation-panel" id="round-tasks">
+    <summary>{{ _('Gemeinsame Aufgaben') }} <span data-task-count></span></summary>
+    <p class="muted small" data-cooperation-locked>{{ _('Schalte die Fundort-Spoiler frei, um gemeinsame Aufgaben zu öffnen.') }} <a href="#round-item-spoilers">{{ _('Fundorte zeigen (Spoiler)') }}</a></p>
+    <div data-cooperation-content hidden>
+      <p class="small muted">{{ _('Aufgabentexte stammen von Mitspielern und können Spoiler enthalten.') }}</p>
+      {% if not build.completed_at %}<details class="round-task-create">
+        <summary>{{ _('Aufgabe erstellen') }}</summary>
+        <form data-task-create class="round-cooperation-tools">
+          <label>{{ _('Art der Aufgabe') }}<select name="kind">
+            <option value="free">{{ _('Freie Aufgabe') }}</option><option value="hint">{{ _('Gemeinsamer Hinweis') }}</option>
+            <option value="check">{{ _('Unterstützung bei einem Check') }}</option>{% if own %}<option value="item">{{ _('Item-Anfrage') }}</option>{% endif %}
+          </select></label>
+          <label>{{ _('Dein Slot') }}<select name="slot"><option value="">{{ _('Kein Slot') }}</option>{% for player in own %}<option value="{{ player.slot }}">{{ player.slot }}</option>{% endfor %}</select></label>
+          <label>{{ _('Aufgabe oder Item') }}<input name="title" maxlength="100" required></label>
+          <label data-task-quantity hidden>{{ _('Anzahl Exemplare') }}<input name="quantity" value="1" type="number" min="1" max="99"></label>
+          <label>{{ _('Beschreibung') }}<input name="note" maxlength="280"></label>
+          <button type="submit">{{ _('Aufgabe erstellen') }}</button>
+        </form>
+      </details>{% endif %}
+      <p class="small muted" data-task-summary role="status"></p>
+      <ul class="round-cooperation-list" data-task-list></ul>
+      <div class="row" data-task-pagination hidden><button type="button" data-task-prev>{{ _('Zurück') }}</button><button type="button" data-task-next>{{ _('Weiter') }}</button></div>
+    </div>
+  </details>
+</div>

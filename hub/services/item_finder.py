@@ -248,6 +248,7 @@ def player_items(build, own, recipient, query, receipt, reveal, page, limit, foc
         if reveal and receipt in ('all', row['receipt_status']):
             group.setdefault('copies', []).append(dict(
                 finder=row['finder_player']['name'], game=row['finder_player']['game'], location=row['location'],
+                finder_id=row['finder'], location_id=row['location_id'], item_id=row['item_id'],
                 status=row['receipt_status'], check_status=row['check_status'],
                 at=max(row['check_at'] or 0, row['receipt_at'] or 0),
                 check_at=row['check_at'], receipt_at=row['receipt_at']))

@@ -41,6 +41,94 @@ class FinderTests(unittest.TestCase):
     def grant(self,client=None):
         self.assertEqual(self.post(self.url+'/consent',{'reveal':'1'},client=client).status_code,200)
 
+    def test_bookmarks_preserve_privacy_and_follow_current_server_checks(self):
+        url = self.url + '/cooperation'
+        self.assertEqual(self.client.get(url + '?view=checks').status_code, 403)
+        self.grant()
+        self.grant(self.friend)
+        self.assertEqual(self.outsider.get(url).status_code, 403)
+        self.assertEqual(self.friend.get(url + '?view=checks&slot=Host').status_code, 403)
+        self.assertEqual(self.client.post(url, data={'action': 'bookmark', 'location': 10}).status_code, 403)
+        self.assertEqual(self.post(url, {'action': 'bookmark', 'location': 20}).status_code, 404)
+        self.assertTrue(self.post(url, {'action': 'bookmark', 'location': 10}).json['marked'])
+        self.assertTrue(self.post(url, {'action': 'bookmark', 'location': 10}).json['marked'])
+        self.assertTrue(self.post(url, dict(action='edit_check', location=10, mark='tried', note='Private route')).json['marked'])
+        self.assertEqual(self.friend.get(url + '?view=checks').json['checks'], [])
+        self.assertNotIn(b'Private route', self.friend.get(url).data)
+        status_url = url + '?view=checks'
+        memo, = self.client.get(status_url).json['checks']
+        self.assertEqual((memo['status'], memo['mark'], memo['note']), ('unknown', 'tried', 'Private route'))
+        with self.app.app_context():
+            live = dict(checked=[10], missing=[11], received=[])
+            db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)', (self.bid, 'Host', self.hid, 1, db.dumps(live), time.time()))
+        self.assertEqual(self.client.get(status_url).json['checks'][0]['status'], 'checked')
+        with self.app.app_context():
+            live.update(checked=[], missing=[10, 11])
+            db.execute('UPDATE progression_live SET payload=?,observed_at=? WHERE build_id=?', (db.dumps(live), time.time(), self.bid))
+        self.assertEqual(self.client.get(status_url).json['checks'][0]['status'], 'open')
+        self.assertFalse(self.post(url, {'action': 'forget', 'location': 10}).json['marked'])
+        self.assertEqual(self.client.get(status_url).json['checks'], [])
+
+    def test_shared_task_exact_copy_receipt_and_voluntary_assignment(self):
+        from hub.services.console_journal import record
+
+        url = self.url + '/cooperation'
+        self.grant()
+        self.grant(self.friend)
+        specific = dict(action='create_task', kind='item', slot='Host', item=51, finder=2, location=20)
+        self.assertEqual(self.post(url, specific).status_code, 200)
+        self.assertEqual(self.post(url, specific, client=self.friend).status_code, 400)
+        task, = self.friend.get(url).json['tasks']
+        self.assertEqual((task['title'], task['found'], task['received']), ('Sword', 0, 0))
+        self.assertNotIn('world', task)
+        self.assertNotIn('location', task)
+        with self.app.app_context():
+            payload = dict(type='item', sender='Friend', recipient='Host', sender_game='Game B', recipient_game='Game A', item_id=51)
+            record(config.DB_PATH, self.bid, None, 'items', dict(payload, location_id=21, source='received_items'), hosted_id=self.hid)
+        self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 0)
+        with self.app.app_context():
+            record(config.DB_PATH, self.bid, None, 'items', dict(payload, location_id=20, source='live'), hosted_id=self.hid)
+        self.assertEqual(self.friend.get(url).json['tasks'][0]['found'], 1)
+        self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 0)
+        with self.app.app_context():
+            record(config.DB_PATH, self.bid, None, 'items', dict(payload, location_id=20, source='received_items'), hosted_id=self.hid)
+        self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 1)
+        key = {'task': task['id']}
+        self.assertEqual(self.post(url, key | {'action': 'take'}, client=self.friend).status_code, 200)
+        self.assertEqual(self.post(url, key | {'action': 'take'}).status_code, 400)
+        self.assertEqual(self.post(url, key | {'action': 'withdraw'}, client=self.friend).status_code, 400)
+        self.assertEqual(self.post(url, key | {'action': 'comment', 'note': 'I can help'}, client=self.friend).status_code, 200)
+        self.assertEqual(self.client.get(url + f'?view=comments&task={task["id"]}').json['comments'][0]['note'], 'I can help')
+        self.assertEqual(self.post(url, key | {'action': 'status', 'status': 'done'}, client=self.friend).status_code, 200)
+        self.assertEqual(self.client.get(url).json['open_count'], 0)
+        self.post(self.url + '/consent', {'reveal': '0'})
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_bookmarks_report_new_reachability_only_across_verified_snapshots_in_one_run(self):
+        from hub.services.console_journal import record
+
+        url = self.url + '/cooperation'
+        self.grant()
+        self.assertEqual(self.post(url, {'action': 'bookmark', 'location': 10}).status_code, 200)
+        now = time.time()
+        targets = [{'id': 10, 'region': 'Tower'}]
+        previous = dict(state='ready', targets=targets, reachable=[], bookmark_scope=db.dumps([self.hid, None]))
+        current = dict(previous, reachable=targets, signature='current')
+        with self.app.app_context():
+            db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)',
+                       (self.bid, 'Host', self.hid, 1, db.dumps(dict(checked=[], missing=[10, 11], received=[])), now))
+            for signature, result, at in [('previous', previous, now-20), ('current', current, now+1)]:
+                db.execute('''INSERT INTO progression_jobs(build_id,user_id,slot_name,signature,state,result,created_at)
+                           VALUES (?,1,'Host',?,'ready',?,?)''', (self.bid, signature, db.dumps(result), at))
+        with patch.object(progression, 'job', return_value=current):
+            self.assertEqual(self.client.get(url+'?view=checks').json['newly_reachable'], 1)
+            with self.app.app_context():
+                record(config.DB_PATH, self.bid, None, 'system', dict(public_type='ObservationReset', player_slot='Host'),
+                       hosted_id=self.hid, observed_at=now-10)
+            self.assertEqual(self.client.get(url+'?view=checks').json['newly_reachable'], 0)
+        with patch.object(progression, 'job', return_value=dict(state='unsupported', inventory_stale=True)):
+            self.assertIsNone(self.client.get(url+'?view=checks').json['checks'][0]['reachable'])
+
     def test_other_worlds_question_reuses_items_and_requires_explicit_consent(self):
         url = self.url + '/items?recipient=Host&focus=others'
         self.assertEqual(self.client.get(url).status_code, 403)
@@ -300,7 +388,7 @@ class FinderTests(unittest.TestCase):
         with self.app.app_context():
             snap=db.loads(db.query('SELECT snapshot FROM seed_builds WHERE id=?',(self.bid,),one=True)['snapshot']);snap['race']=True
             db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?',(db.dumps(snap),self.bid))
-        for suffix in ('','/state','/items','/analysis'):
+        for suffix in ('','/state','/items','/analysis','/cooperation'):
             self.assertEqual(self.client.get(self.url+suffix).status_code,403)
         self.assertEqual(self.post(self.url+'/analysis',{}).status_code,403)
 
