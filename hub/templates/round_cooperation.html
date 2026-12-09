@@ -2,7 +2,7 @@
   {% if own %}
   <details class="round-cooperation-panel" id="round-check-bookmarks">
     <summary>{{ _('Meine Check-Merkliste') }}</summary>
-    <div data-cooperation-locked><p class="muted small">{{ _('Schalte die Fundort-Spoiler frei, um deine Merkliste zu öffnen.') }}</p><button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
+    <p class="muted small" data-cooperation-locked>{{ _('Schalte die Fundort-Spoiler frei, um deine Merkliste zu öffnen.') }} <a href="#round-item-spoilers">{{ _('Fundorte zeigen (Spoiler)') }}</a></p>
     <div data-cooperation-content hidden>
       <div class="row round-cooperation-tools">
         <label {% if own|length == 1 %}hidden{% endif %}>{{ _('Dein Slot') }}<select data-bookmark-slot>{% for player in own %}<option value="{{ player.slot }}">{{ player.slot }}</option>{% endfor %}</select></label>
@@ -21,7 +21,7 @@
   {% endif %}
   <details class="round-cooperation-panel" id="round-tasks">
     <summary>{{ _('Gemeinsame Aufgaben') }} <span data-task-count></span></summary>
-    <div data-cooperation-locked><p class="muted small">{{ _('Schalte die Fundort-Spoiler frei, um gemeinsame Aufgaben zu öffnen.') }}</p><button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
+    <p class="muted small" data-cooperation-locked>{{ _('Schalte die Fundort-Spoiler frei, um gemeinsame Aufgaben zu öffnen.') }} <a href="#round-item-spoilers">{{ _('Fundorte zeigen (Spoiler)') }}</a></p>
     <div data-cooperation-content hidden>
       <p class="small muted">{{ _('Aufgabentexte stammen von Mitspielern und können Spoiler enthalten.') }}</p>
       {% if not build.completed_at %}<details class="round-task-create">
