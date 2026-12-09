@@ -1,0 +1,111 @@
+{% set integrity_labels = {"verified": _("Geprüft"), "failed": _("Prüfung fehlgeschlagen"), "unverified": _("Prüfung erforderlich")} %}
+{% set database_labels = {"ok": _("Lesbar und beschreibbar"), "unreadable": _("Nicht lesbar"), "readonly": _("Schreibprüfung fehlgeschlagen"), "busy": _("Vorübergehend belegt")} %}
+{% macro size(value) %}{% if value is none %}{{ _("Unbekannt") }}{% elif value >= 1073741824 %}{{ (value / 1073741824)|round(1)|localnumber }} GiB{% elif value >= 1048576 %}{{ (value / 1048576)|round(1)|localnumber }} MiB{% else %}{{ (value / 1024)|round(1)|localnumber }} KiB{% endif %}{% endmacro %}
+<div class="admin-system-summary">
+  <dl>
+    <div><dt>{{ _("Laufender Build") }}</dt><dd>{{ hub_build.short or _("Unbekannt") }}{% if hub_build.dirty %} · {{ _("lokal geändert") }}{% endif %}</dd></div>
+    <div><dt>Archipelago / Python</dt><dd>{{ system.archipelago or _("Unbekannt") }} / {{ system.python }}</dd></div>
+    <div><dt>{{ _("Aktive Generierungsjobs") }}</dt><dd>{{ active_generation }}</dd></div>
+    <div><dt>{{ _("Letzte erfolgreiche Sicherung") }}</dt><dd>{% if latest_backup %}{{ latest_backup.created|localdate }} · {{ integrity_labels[latest_backup.integrity] }}{% else %}{{ _("Noch keine") }}{% endif %}</dd></div>
+  </dl>
+</div>
+{% if system.windows == 'outside' %}
+  <p class="status-note warn" role="status">{{ _("Der Windows-Test hat einen Kindprozess außerhalb der Generierungsüberwachung erkannt. Beim Abbrechen oder Zeitlimit können Kindprozesse weiterlaufen. Verwende eine reguläre CPython-Installation mit einer neu erstellten Worker-Umgebung.") }}</p>
+{% endif %}
+{% if system.database != 'ok' or not system.worker or not system.data_ok or not system.backup_ok or not system.python_supported
+   or (system.data_free is not none and system.data_free < system.disk_reserve)
+   or (system.backup_free is not none and system.backup_free < system.disk_reserve) %}
+  <p class="status-note warn">{{ _("Mindestens eine Systemvoraussetzung muss geprüft werden.") }} <a href="#system-details">{{ _("Systemdetails") }}</a></p>
+{% endif %}
+
+<details class="admin-system-details" id="system-details"{% if local_checkout is not none %} open{% endif %}>
+  <summary>{{ _("Systemdetails") }}</summary>
+  <dl class="admin-system-facts">
+    <div><dt>{{ _("Vollständiger Commit") }}</dt><dd><code>{{ hub_build.commit or _("Unbekannt") }}</code></dd></div>
+    <div><dt>{{ _("Git-Branch") }}</dt><dd>{{ hub_build.branch if hub_build.branch and hub_build.branch != 'HEAD' else _("Detached HEAD") if hub_build.branch else _("Unbekannt") }}</dd></div>
+    <div><dt>{{ _("Lokale Änderungen beim Start") }}</dt><dd>{{ _("Ja") if hub_build.dirty else _("Nein") if hub_build.commit else _("Unbekannt") }}</dd></div>
+    <div><dt>{{ _("Prozessstart und Laufzeit") }}</dt><dd>{{ system.started|localdate }} · {{ system.uptime|localnumber }} {{ _("Sek.") }}</dd></div>
+    <div><dt>{{ _("Betriebssystem") }}</dt><dd>{{ system.system }}</dd></div>
+    <div><dt>{{ _("Projektverzeichnis") }}</dt><dd><code>{{ system.project }}</code></dd></div>
+    <div><dt>{{ _("Archipelago-Installation") }}</dt><dd><code>{{ system.ap_home }}</code><br><code>{{ system.ap_source }}</code></dd></div>
+    <div><dt>{{ _("Datenverzeichnis") }}</dt><dd><code>{{ system.data }}</code><br>{{ _("Erreichbar") if system.data_ok else _("Nicht erreichbar") }} · {{ size(system.data_free) }} {{ _("frei") }}</dd></div>
+    <div><dt>{{ _("Backup-Verzeichnis") }}</dt><dd><code>{{ system.backup or _("Unbekannt") }}</code><br>{{ _("Erreichbar") if system.backup_ok else _("Nicht erreichbar") }} · {{ size(system.backup_free) }} {{ _("frei") }}</dd></div>
+    {% if not system.python_supported %}<div><dt>Python</dt><dd>{{ _("Unterstützte Versionen") }} · 3.11–3.13</dd></div>{% endif %}
+    <div><dt>SQLite</dt><dd>{{ database_labels[system.database] }}</dd></div>
+    <div><dt>{{ _("Archipelago-Worker") }}</dt><dd>{{ _("Verfügbar") if system.worker else _("Nicht verfügbar") }}</dd></div>
+  </dl>
+  <p><a class="btn small" href="{{ url_for('admin', checkout=1, _anchor='system-details') }}">{{ _("Lokalen Git-Stand vergleichen") }}</a></p>
+  {% if local_checkout is not none %}
+    <p>{{ _("Lokaler Checkout") }} · {{ local_checkout.short or _("Unbekannt") }}{% if local_checkout.dirty %} · {{ _("lokal geändert") }}{% endif %}<br>{{ _("Remote-Stand unbekannt") }}</p>
+    {% if local_checkout.commit and hub_build.commit %}
+      {% if local_checkout != hub_build %}
+        <p class="status-note warn">{{ _("Der lokale Code wurde seit dem Hub-Start geändert. Plane einen kontrollierten Neustart. Bis dahin kann der Hub Dateien aus unterschiedlichen Ständen laden.") }}</p>
+      {% else %}
+        <p>{{ _("Laufender und lokaler Commit stimmen überein.") }}</p>
+      {% endif %}
+    {% endif %}
+  {% endif %}
+</details>
+
+<div class="admin-backup-actions row">
+  <form method="post" action="{{ url_for('admin_backup_create') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <button class="primary" {% if job.active or backup_issue or active_generation %}disabled{% endif %}>{{ _("Datensicherung erstellen") }}</button>
+  </form>
+  {% if active_generation %}<span class="muted small">{{ _("Eine Generierung läuft oder wartet.") }}</span>{% endif %}
+</div>
+<p class="small muted">{{ _("Sicherungen auf derselben Festplatte schützen nur vor Datenverlust durch Änderungen oder Löschung. Bei einem Ausfall dieses Datenträgers gehen auch diese Sicherungen verloren.") }}</p>
+{% if backup_issue %}<p role="alert" class="status-note warn">{{ _(backup_issue) }}</p>{% endif %}
+<p class="backup-job-status" role="status" {% if job.active %}data-backup-status="{{ url_for('admin_backup_status') }}"{% endif %}>
+  <strong data-job-label>{{ job.label }}</strong>
+  <span data-job-timing>{% if job.started %} · {{ job.started|localdate }} · {{ job.elapsed|localnumber }} {{ _("Sek.") }}{% endif %}</span>
+  <span data-job-error>{% if job.message %} · {{ job.message }}{% elif job.size %} · {{ size(job.size) }}{% endif %}</span>
+</p>
+
+{% if selected_backup %}
+<section class="admin-backup-detail" aria-labelledby="selected-backup">
+  <div class="row spread"><h3 id="selected-backup">{{ _("Backup-Details") }}</h3><a href="{{ url_for('admin', _anchor='admin-system') }}">{{ _("Details schließen") }}</a></div>
+  <dl class="admin-system-facts">
+    <div><dt>{{ _("Sicherungs-ID") }}</dt><dd><code>{{ selected_backup.id }}</code></dd></div>
+    <div><dt>{{ _("Archiv erstellt") }}</dt><dd>{{ selected_backup.created|localdate if selected_backup.created else _("Unbekannt") }}</dd></div>
+    <div><dt>{{ _("Letzte Integritätsprüfung") }}</dt><dd>{{ selected_backup.verified|localdate if selected_backup.verified else _("Unbekannt") }} · {{ integrity_labels[selected_backup.integrity] }}</dd></div>
+    <div><dt>{{ _("Wiederherstellung") }}</dt><dd>{{ _("Für dieses Archiv ist kein Wiederherstellungstest hinterlegt.") }}</dd></div>
+    <div><dt>Build / {{ _("Größe") }}</dt><dd>{{ selected_backup.hub or _("Unbekannt") }}{% if selected_backup.hub_dirty %} · {{ _("lokal geändert") }}{% endif %} / {{ size(selected_backup.size) }}</dd></div>
+    <div><dt>Archipelago</dt><dd>{{ selected_backup.archipelago or _("Unbekannt") }}</dd></div>
+    <div><dt>{{ _("Formatversion / Dateien") }}</dt><dd>{{ selected_backup.format or _("Unbekannt") }} / {{ selected_backup.count if selected_backup.count is defined else _("Unbekannt") }}</dd></div>
+    {% if selected_backup.areas %}<div><dt>{{ _("Datenbereiche") }}</dt><dd><code>{{ selected_backup.areas|join(", ") }}</code></dd></div>{% endif %}
+  </dl>
+  <div class="row">
+    <form method="post" action="{{ url_for('admin_backup_verify', backup_id=selected_backup.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <button class="small" {% if job.active %}disabled{% endif %}>{{ _("Integrität erneut prüfen") }}</button>
+    </form>
+    <form method="post" action="{{ url_for('admin_backup_delete', backup_id=selected_backup.id) }}" class="row">
+      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+      <label><input type="checkbox" name="confirm" value="yes" required> {{ _("Löschen bestätigen") }}</label>
+      <button class="danger small" {% if job.active %}disabled{% endif %}>{{ _("Sicherung löschen") }}</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if backup_list %}
+<div class="table-wrap">
+  <table class="compact admin-backup-table">
+    <thead><tr><th>{{ _("Erstellt") }}</th><th>{{ _("Größe") }}</th><th>Build</th><th>{{ _("Integrität") }}</th><th>{{ _("Aktionen") }}</th></tr></thead>
+    <tbody>{% for backup in backup_list %}<tr>
+      <td>{{ backup.created|localdate if backup.created else _("Unbekannt") }}</td>
+      <td>{{ size(backup.size) }}</td>
+      <td>{{ backup.hub or _("Unbekannt") }}{% if backup.hub_dirty %} · {{ _("lokal geändert") }}{% endif %}</td>
+      <td>{{ integrity_labels[backup.integrity] }}</td>
+      <td><a href="{{ url_for('admin', backup=backup.id, backups=backup_page, _anchor='selected-backup') }}">{{ _("Details") }}</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% if backup_total > 8 %}
+<nav class="row" aria-label="{{ _('Backup-Seiten') }}">
+  {% if backup_page > 1 %}<a href="{{ url_for('admin', backups=backup_page-1, _anchor='admin-system') }}">{{ _("Neuere Sicherungen") }}</a>{% endif %}
+  {% if backup_total > backup_page * 8 %}<a href="{{ url_for('admin', backups=backup_page+1, _anchor='admin-system') }}">{{ _("Ältere Sicherungen") }}</a>{% endif %}
+</nav>
+{% endif %}

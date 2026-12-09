@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 from flask import Flask
-from hub import db, i18n, game_catalog
+from hub import db, i18n, game_catalog, runtime
 app = Flask('hub.app')
 _asset_versions = {
     path.name: hashlib.sha256(path.read_bytes()).hexdigest()[:12]
@@ -23,3 +23,4 @@ app.jinja_env.filters['localdate'] = i18n.format_date
 app.jinja_env.filters['localnumber'] = i18n.format_number
 app.jinja_env.filters['catalog_label'] = game_catalog.label
 app.jinja_env.filters['game_artwork'] = game_catalog.artwork
+app.jinja_env.globals['hub_build'] = runtime.BUILD

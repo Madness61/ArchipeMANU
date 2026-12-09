@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 import yaml
 from werkzeug.utils import secure_filename
 
+from hub.services import artifact_changes
 from hub import ap_bridge, auth, config, db
 from hub.integrations import roms
 
@@ -176,6 +177,7 @@ def _purge(sha256):
                 (directory() / sha256).unlink(missing_ok=True)
 
 
+@artifact_changes.changing()
 def upload(slug, key, revision, file, user_id):
     current = statuses([slug]).get(slug)
     rule = next((r for r in current["fields"] if r["key"] == key), None) if current else None
@@ -227,6 +229,7 @@ def upload(slug, key, revision, file, user_id):
     _purge(obsolete)
 
 
+@artifact_changes.changing()
 def delete(slug, key):
     with db.transaction() as conn:
         conn.execute("BEGIN IMMEDIATE")

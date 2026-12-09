@@ -7,3 +7,5 @@ __pycache__/
 .playwright-browsers/
 .pytest_cache/
 test-results/
+_backups/
+archipemanu-backup.zip

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import yaml
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 
+from hub.services import artifact_changes
 from . import ap_bridge, apworld_library, auth, config, db, game_catalog, i18n
 
 bp = Blueprint("community", __name__)
@@ -244,6 +245,7 @@ def upload_status(sha256):
 
 
 @bp.route("/games/community/add", methods=["GET", "POST"])
+@artifact_changes.changing()
 def game_add():
     if g.user is None:
         return auth.login_required_response()
@@ -350,6 +352,7 @@ def download_apworld(sha256):
 
 
 @bp.route("/games/community/<sha256>/approve", methods=["POST"])
+@artifact_changes.changing()
 def approve(sha256):
     if not g.user:
         abort(401)

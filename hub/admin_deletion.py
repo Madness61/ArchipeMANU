@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from flask import abort
 
+from hub.services import artifact_changes
 from . import config, db, mvp
 
 
@@ -57,6 +58,7 @@ def _artifacts(paths):
             shutil.rmtree(trash)
 
 
+@artifact_changes.changing()
 def delete_seed(bid):
     # The artifact context surrounds the commit so a failed transaction restores files.
     with mvp._LOCK:
@@ -74,6 +76,7 @@ def delete_seed(bid):
     return seed["session_id"]
 
 
+@artifact_changes.changing()
 def delete_round(sid):
     with mvp._LOCK:
         with db.transaction() as conn:

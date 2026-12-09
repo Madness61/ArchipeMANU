@@ -4,7 +4,8 @@
 param(
     [string]$ApHome = $(if ($env:AP_HOME) { $env:AP_HOME } else { "$env:USERPROFILE\.ap-yaml-hub" }),
     [string]$ApVersion = "0.6.8",
-    [string]$ImportFrom = ""
+    [string]$ImportFrom = "",
+    [string]$Python = ""
 )
 $hub = $PSScriptRoot
 $src = Join-Path $ApHome "Archipelago"
@@ -16,12 +17,18 @@ function Invoke-Native([string]$what) {
 }
 
 # Archipelago 0.6.x supports Python 3.11 - 3.13.
-$py = $null
-foreach ($v in "3.13", "3.12", "3.11") {
-    & py "-$v" -c "pass" 2>$null
-    if ($LASTEXITCODE -eq 0) { $py = "-$v"; break }
+if (-not $Python) {
+    $launcher = "py"
+    foreach ($v in "3.13", "3.12", "3.11") {
+        & $launcher "-$v" -c "pass" 2>$null
+        if ($LASTEXITCODE -eq 0) { $Python = $launcher; $versionArg = @("-$v"); break }
+    }
+} else {
+    $versionArg = @()
 }
-if (-not $py) { throw "Python 3.11-3.13 nicht gefunden (https://www.python.org/downloads/)." }
+if (-not $Python) { throw "Python 3.11-3.13 nicht gefunden (https://www.python.org/downloads/)." }
+& $Python @versionArg -c "import sys; sys.exit(not ((3, 11) <= sys.version_info[:2] <= (3, 13)))"
+Invoke-Native "Python 3.11-3.13 pruefen"
 
 New-Item -ItemType Directory -Force $ApHome | Out-Null
 if (-not (Test-Path (Join-Path $src "Generate.py"))) {
@@ -39,7 +46,7 @@ if (-not (Test-Path (Join-Path $src "Generate.py"))) {
 $python = Join-Path $venv "Scripts\python.exe"
 if (-not (Test-Path $python)) {
     Write-Host "Lege Python-Umgebung an ..."
-    & py $py -m venv $venv
+    & $Python @versionArg -m venv $venv
     Invoke-Native "venv"
 }
 & $python -m pip install -q --upgrade pip
