@@ -6,7 +6,7 @@ from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import expect
 from .fixtures import GAME
-from .test_players import register,upload_world,create_lobby,join_lobby,select_game,mark_ready,generated
+from .test_players import area,register,upload_world,create_lobby,join_lobby,select_game,mark_ready,generated
 from .test_preferences import set_preference
 
 
@@ -64,9 +64,9 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     response=a.request.get(panel.get_attribute('data-base')+'/items?q=Key&owner=mine').json()
     placed=response['rows'][0]
     found=dict(placed,location='Already found',check_status='checked',receipt_status='not_received',check_at=1794820000,state='found')
-    uncertain=dict(found,location='Unknown receipt',receipt_status='unknown')
-    received=dict(found,location='Confirmed copy',receipt_status='received',state='received')
-    open_copy=dict(placed,location='Open Chest',check_status='unchecked',receipt_status='not_received',check_at=1794820000,state='unchecked')
+    uncertain=dict(found,location='Unknown receipt',location_id=918,receipt_status='unknown')
+    received=dict(found,location='Confirmed copy',location_id=919,receipt_status='received',state='received')
+    open_copy=dict(placed,location='Open Chest',location_id=920,check_status='unchecked',receipt_status='not_received',check_at=1794820000,state='unchecked')
     recommendation=dict(items=[dict(name='Key',count=1,placements=[found,open_copy,uncertain,received])],new_checks=[10],new_regions=['Fortress'],goal_reachable=True,target_reached=None)
     def trial(names,checks=(),regions=(),goal=False):
         return dict(items=[dict(name=name,count=1,placements=[dict(placed,item=name,check_status='unchecked',state='unchecked')]) for name in names],
@@ -126,12 +126,28 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             expect(key.locator('summary')).to_contain_text('Empfang unbestätigt' if language=='de' else 'receipt unconfirmed')
             expect(key.locator('.progression-recommendation-body')).to_be_hidden()
             key.locator('summary').click()
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('Already found')
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('Open Chest')
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('Unknown receipt')
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('Confirmed copy')
-            expect(key.locator('.progression-recommendation-body')).to_contain_text('New Check')
-            key.locator('summary').click()
+            details = key.locator('.progression-recommendation-body')
+            expect(details).not_to_contain_text('Already found')
+            expect(details).not_to_contain_text('Open Chest')
+            expect(details).not_to_contain_text('New Check')
+            details.locator(':scope > details > summary').click()
+            expect(details).to_contain_text('New Check')
+            expect(details).not_to_contain_text('Already found')
+            copies = details.locator('.progression-copy-list > li')
+            expect(copies).to_have_count(4)
+            copies.first.locator(':scope > .progression-hint-stage > summary').click()
+            expect(details.locator('.progression-hint-world')).to_have_count(1)
+            for copy in copies.all()[1:]:
+                copy.locator(':scope > .progression-hint-stage > summary').click()
+            expect(details).not_to_contain_text('Already found')
+            for copy in copies.all():
+                copy.locator('.progression-hint-world summary').click()
+            for location in ('Already found', 'Open Chest', 'Unknown receipt', 'Confirmed copy'):
+                expect(details).to_contain_text(location)
+            details.get_by_role('button', name='Hinweise wieder verbergen' if language == 'de' else 'Hide revealed hints').click()
+            expect(details).not_to_contain_text('Already found')
+            expect(details).not_to_contain_text('New Check')
+            key.locator(':scope > summary').click()
             sphere = panel.locator('#progression-sphere-details')
             expect(sphere).not_to_have_attribute('open','')
             sphere.locator(':scope > summary').click()
@@ -218,12 +234,17 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     a.route('**/progression/analysis*', automatic)
     a.get_by_role('button',name='What helps me progress?',exact=True).click()
     expect(panel.locator('#progression-analysis-state')).to_have_text('The analysis queue is full. Please wait.')
-    expect(panel.locator('#progression-reachable')).to_contain_text('Reachable check 1',timeout=15000)
+    expect(panel.locator('#progression-reachable-count')).to_have_text('1 reachable check',timeout=15000)
+    expect(panel.locator('#progression-reachable')).not_to_contain_text('Reachable check 1')
     assert attempts == [1,1]
     panel.locator('#progression-reachable-count').click()
     expect(panel.locator('#progression-reachable')).to_contain_text('Reachable check 1')
     key = panel.locator('#progression-pending [data-item="Key"]')
     key.locator('summary').click()
+    first_world = key.locator('.progression-copy-list > li').first.locator(':scope > .progression-hint-stage')
+    first_world.locator(':scope > summary').click()
+    expect(first_world.locator('.progression-hint-world')).to_be_visible()
+    expect(first_world.locator('.progression-location')).to_have_count(0)
     previous_requests = len(reads)
     with a.expect_response(lambda response:'/progression/analysis' in response.url and response.request.method=='GET'):
         a.evaluate("""() => document.dispatchEvent(new CustomEvent('hub:round-data', {detail:['fixture', 1]}))""")
@@ -237,6 +258,8 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     expect(panel.locator('#progression-reachable')).to_contain_text('Reachable check 1')
     expect(panel.locator('#progression-reachable')).to_contain_text('Reachable check 2',timeout=15000)
     expect(key).to_have_attribute('open','')
+    expect(first_world.locator('.progression-hint-world')).to_be_visible()
+    expect(first_world.locator('.progression-location')).to_have_count(0)
     assert attempts == [1,1,2]
     panel.locator('#progression-close').click()
     previous_requests = len(reads)
@@ -248,6 +271,77 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
     panel.get_by_role('button',name='Hide spoilers again',exact=True).click()
     expect(panel.locator('#progression-content')).to_be_hidden()
     assert a.request.get(panel.get_attribute('data-base')+'/items').status==403
+
+
+def test_bookmarks_and_tasks_from_finder_remain_personal_or_explicitly_shared(actors, artifact_dir):
+    alice, bob = actors.alice, actors.bob
+    register(alice, 'Alice'); register(bob, 'Bob'); upload_world(alice)
+    create_lobby(alice, 'Gemeinsam weiter'); join_lobby(bob, 'Gemeinsam weiter')
+    select_game(alice); select_game(bob); mark_ready(alice, 'Alice'); mark_ready(bob, 'Bob')
+    alice.reload(); alice.get_by_role('button', name='Seed generieren', exact=True).click()
+    host = generated(alice)
+    host.get_by_label('Serveradresse', exact=True).fill('127.0.0.1')
+    host.get_by_label('Port', exact=True).fill('38281')
+    host.get_by_role('button', name='Verbindung speichern', exact=True).click()
+    alice.get_by_role('button', name='Item-Finder', exact=True).click()
+    dialog = alice.locator('#progression-panel')
+    dialog.get_by_role('button', name='Fundort-Spoiler bewusst freigeben', exact=True).click()
+    dialog.get_by_role('button', name='Alle Spieler', exact=True).click()
+    candidates = alice.request.get(dialog.get_attribute('data-base') + '/items').json()['rows']
+    rows = dialog.locator('.progression-placement')
+    expect(rows).to_have_count(len(candidates))
+    finder_index, location = next((index, row['location']) for index, row in enumerate(candidates)
+                                  if row['finder_player']['name'] == 'Alice')
+    rows.nth(finder_index).locator('button').click()
+    bookmark = dialog.locator('.progression-placement-details:visible').get_by_role('button', name='Check merken')
+    bookmark.click()
+    expect(bookmark).to_have_attribute('aria-pressed', 'true')
+    request_index, name = next((index, row['item']) for index, row in enumerate(candidates)
+                               if row['recipient_player']['name'] == 'Alice')
+    if request_index != finder_index:
+        rows.nth(finder_index).locator('button').click()
+        rows.nth(request_index).locator('button').click()
+    request = dialog.locator('.progression-placement-details:visible .round-task-request')
+    request.locator('summary').click()
+    request.get_by_role('button', name='Aufgabe erstellen').click()
+    expect(request).to_contain_text('Aufgabe erstellt.')
+    dialog.get_by_role('button', name='Schließen', exact=True).click()
+    area(alice, 'Spieler & Items')
+    bookmarks = alice.locator('#round-check-bookmarks')
+    bookmarks.locator(':scope > summary').click()
+    expect(bookmarks.locator('[data-bookmark-list]')).to_contain_text(location)
+    bookmarks.get_by_text('Markierung und Notiz', exact=True).click()
+    bookmarks.get_by_label('Persönliche Markierung').select_option('tried')
+    bookmarks.get_by_label('Private Notiz').fill('Meine private Route')
+    bookmarks.get_by_role('button', name='Speichern', exact=True).click()
+    expect(bookmarks.locator('[data-bookmark-list]')).to_contain_text('Meine private Route')
+    tasks = alice.locator('#round-tasks')
+    tasks.locator(':scope > summary').click()
+    expect(tasks.locator('[data-task-list]')).to_contain_text(name)
+    expect(tasks.locator('[data-task-list]')).not_to_contain_text('Meine private Route')
+    for language, theme in [('de', 'dark'), ('en', 'light')]:
+        alice.set_viewport_size(dict(width=1365, height=920))
+        set_preference(alice, 'language', language)
+        set_preference(alice, 'theme', theme)
+        alice.locator('[data-round-view=players]').click()
+        for section in (bookmarks, tasks):
+            if section.get_attribute('open') is None:
+                section.locator(':scope > summary').click()
+        for width in (1365, 390):
+            alice.set_viewport_size(dict(width=width, height=920))
+            assert alice.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            alice.locator('#round-cooperation').screenshot(path=str(artifact_dir/f'cooperation-{language}-{width}.png'))
+    bob.goto(alice.url)
+    area(bob, 'Spielen')
+    bob.get_by_role('button', name='Item-Finder', exact=True).click()
+    bob.locator('#progression-panel').get_by_role('button', name='Fundort-Spoiler bewusst freigeben', exact=True).click()
+    bob.locator('#progression-panel').get_by_role('button', name='Schließen', exact=True).click()
+    area(bob, 'Spieler & Items')
+    bob_tasks = bob.locator('#round-tasks')
+    bob_tasks.locator(':scope > summary').click()
+    expect(bob_tasks.locator('[data-task-list]')).not_to_contain_text('Meine private Route')
+    bob_tasks.get_by_role('button', name='Bearbeitung übernehmen').click()
+    expect(bob_tasks.locator('[data-task-list]')).to_contain_text('In Bearbeitung · Bob')
 
 
 def test_large_finder_filters_pagination_and_mobile_details(actors,live_server,artifact_dir):

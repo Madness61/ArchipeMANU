@@ -720,6 +720,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/progression/cooperation",
+    "endpoint": "progression.cooperation_data",
+    "methods": [
+      "GET",
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/progression/analysis",
     "endpoint": "progression.analysis",
     "methods": [

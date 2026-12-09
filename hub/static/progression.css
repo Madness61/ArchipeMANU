@@ -111,6 +111,29 @@
 .progression-copy-list{list-style:none;padding:0!important}
 .progression-copy-list li+li{margin-top:6px}
 .progression-copy-list span{display:block}
+.progression-hint-stage { padding: 5px 0; }
+.progression-hint-stage > summary, .round-task-request > summary { cursor: pointer; color: var(--accent-hover); }
+.progression-hint-stage ul { margin-block: 4px; }
+.progression-hint-world { padding-inline-start: 10px; }
+.check-bookmark { min-width: 29px; padding: 3px 7px; margin-inline-start: 6px; }
+.check-bookmark::before { content: ''; display: inline-block; width: 10px; height: 13px;
+  background: var(--muted); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 70%, 0 100%); }
+.check-bookmark[aria-pressed="true"]::before { background: var(--accent-hover); }
+.round-cooperation { margin-top: 16px; }
+.round-cooperation-panel { border-top: 1px solid var(--line); padding-block: 8px; }
+.round-cooperation-panel > summary { cursor: pointer; font-weight: 650; }
+.round-cooperation-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+.round-cooperation-tools label, .round-cooperation-list form label, .round-task-request label { display: grid; gap: 3px; min-width: 0; }
+.round-cooperation-tools :is(select, input), .round-cooperation-list input, .round-task-request input { max-width: 100%; }
+.round-cooperation-list { display: grid; gap: 6px; list-style: none; padding: 0; }
+.round-cooperation-list > li { padding: 8px; border: 1px solid var(--line); border-radius: 7px; overflow-wrap: anywhere; }
+.round-cooperation-list > li > div:first-child { border-inline-start: 2px solid transparent; padding-inline-start: 6px; }
+.round-cooperation-list small { display: block; color: var(--muted); }
+.round-cooperation-list p { margin: 4px 0; white-space: pre-wrap; }
+.round-cooperation-list :is(details, form), .round-task-request > form { margin-top: 5px; }
+.round-task-actions { flex-wrap: wrap; margin-block: 5px; }
+.round-task-request :is(label, button) { margin-top: 4px; }
+.round-task-request label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 5px; }
 .progression-panel .progression-more{margin-block:8px}
 #progression-sphere-details { border-top:1px solid var(--line); padding-top:9px }
 #progression-sphere-details p { margin:5px 0 }

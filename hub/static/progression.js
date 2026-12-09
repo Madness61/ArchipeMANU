@@ -18,6 +18,7 @@
     received:t('Erhalten'), unknown:t('Status unbekannt')
   };
   const foundPending = copy => copy.state === 'found';
+  const disclosures = new Set();
   const reasons={
     busy:t('Archipelago wird gerade verwendet. Bitte die Analyse später erneut starten.'),
     historical_seed:t('Für diesen älteren Seed fehlen die Rekonstruktionsdaten. Die Itemsuche bleibt verfügbar.'),
@@ -48,6 +49,7 @@
     if(!response.ok){const error=Error(data.error||t('Die Anfrage konnte nicht abgeschlossen werden.'));error.status=response.status;throw error;}
     return data;
   }
+  const cooperation = window.HUB_COOPERATION?.(api, () => revealed);
   function showTab(value){
     view=value;
     root.dataset.view=value;
@@ -74,6 +76,7 @@
     if($('live-item-consent'))$('live-item-consent').hidden=value||!$('live-item-query').value.trim()||root.open;
     if(!value&&$('live-item-output')){$('live-item-output').hidden=true;$('live-item-results').replaceChildren();}
     if(!value){
+      disclosures.clear();
       stopFinder();
       resetFinderResults();
       stopAnalysis();
@@ -81,7 +84,10 @@
       clearGoal();
       scrollPositions.clear();
     }
-    if(changed)document.dispatchEvent(new Event('hub:progression-consent'));
+    if(changed) {
+      cooperation?.consent(value);
+      document.dispatchEvent(new Event('hub:progression-consent'));
+    }
   }
   async function open(value){
     if($('live-item-consent'))$('live-item-consent').hidden=true;
@@ -321,6 +327,9 @@
             detail.title = copyDetails({...copy, receipt_status:copy.status}).slice(2)
               .map(([label, value]) => label + ' · ' + value).join('\n');
             item.append(node('strong', copy.location), detail);
+            if (cooperation) item.append(cooperation.bookmark(copy.finder, copy.location_id), cooperation.taskRequest({
+              finder: copy.finder_id, location_id: copy.location_id, item_id: copy.item_id, item: group.name,
+            }, group.recipient));
             copies.append(item);
           }
           return copies;
@@ -562,6 +571,8 @@
         values.append(field);
       }
       detailCell.append(values);
+      if (cooperation) detailCell.append(cooperation.bookmark(row.finder_player.name, row.location_id),
+        cooperation.taskRequest(row, row.recipient_player.name));
     }
     toggle(expanded);
     button.addEventListener('click', () => toggle(details.hidden));
@@ -671,6 +682,19 @@
     return 3;
   };
   const number = value => value.toLocaleString(window.HUB_I18N.locale);
+  function hintDisclosure(key, label, content) {
+    const details = node('details', null, 'progression-hint-stage');
+    details.open = disclosures.has(key);
+    details.append(node('summary', label));
+    details.addEventListener('toggle', () => {
+      if (!details.isConnected) return;
+      if (details.open) disclosures.add(key);
+      else disclosures.delete(key);
+    });
+    disclose(details, content);
+    return details;
+  }
+
   function recommendation(row, targets, expanded, pending=false){
     const item=row.items[0];
     const box=node('details',null,'progression-recommendation');
@@ -690,36 +714,82 @@
     box.append(summary);
     disclose(box, () => {
       const details = node('div', null, 'progression-recommendation-body');
-      for (const [label, entries] of [[t('Neue Checks'),row.new_checks.map(id=>targets.get(id)||String(id))],
-        [t('Neue Bereiche'),row.new_regions]]) {
-        if (!entries.length) continue;
-        const list=node('ul');
-        entries.forEach(text=>list.append(node('li',text)));
-        details.append(node('strong',label),list);
-      }
-      if(copies.length){
-        if(copies.length>1)details.append(node('strong',t('Exemplare und Fundorte')));
-        const list=node('ul',null,'progression-copy-list');
-        copies.forEach(copy=>{
-          const detail=node('li');
-          detail.append(placementFinder(copy), node('span', copy.location, 'progression-location'));
-          const fields = copyDetails(copy);
-          detail.append(node('span', fields.slice(0, 2).map(([,value]) => value).join(' · '), foundPending(copy) ? 'warn' : ''));
-          for (const [label, value] of fields.slice(2)) detail.append(node('span', label + ' · ' + value, 'muted'));
-          list.append(detail);
+      const key = JSON.stringify([analyzedSlot, item.name]);
+      const copyKeys = copies.map(copy => JSON.stringify([key, copy.finder, copy.location_id]));
+      const buildDetails = () => {
+        details.replaceChildren();
+        details.append(hintDisclosure(key, t('Neu erreichbare Checks anzeigen'), () => {
+          const gainDetails = node('div');
+          if (row.new_checks.length) {
+            const list = node('ul');
+            for (const id of row.new_checks) list.append(checkListItem(targets.get(id) || {id, name: String(id)}));
+            gainDetails.append(node('strong', t('Neue Checks')), list);
+          }
+          if (row.new_regions.length) {
+            const list = node('ul');
+            row.new_regions.forEach(region => list.append(node('li', region)));
+            gainDetails.append(node('strong', t('Neue Bereiche')), list);
+          }
+          return gainDetails;
+        }));
+        if (copies.length) {
+          if (copies.length > 1) details.append(node('strong', t('Exemplare und Fundorte')));
+          const list = node('ul', null, 'progression-copy-list');
+          copies.forEach((copy, index) => {
+            const detail = node('li');
+            const copyKey = copyKeys[index];
+            const fields = copyDetails(copy);
+            if (copies.length > 1) detail.append(node('strong', t('Exemplar {v0}', {v0: number(index + 1)})));
+            detail.append(node('span', fields.slice(0, 2).map(([,value]) => value).join(' · '), foundPending(copy) ? 'warn' : ''));
+            detail.append(hintDisclosure(copyKey, t('Fundwelt aufdecken'), () => {
+              const world = node('div', null, 'progression-hint-world');
+              world.append(placementFinder(copy), hintDisclosure(copyKey + ':location', t('Konkreten Fundort aufdecken'), () =>
+                node('p', copy.location, 'progression-location')));
+              return world;
+            }));
+            if (cooperation && copy.receipt_status !== 'received') detail.append(cooperation.taskRequest(copy, analyzedSlot));
+            list.append(detail);
+          });
+          details.append(list);
+        } else {
+          details.append(node('p', t('Kein verifizierter Fundort verfügbar.'), 'muted'));
+        }
+        const hide = node('button', t('Hinweise wieder verbergen'), 'linkish small');
+        hide.type = 'button';
+        hide.addEventListener('click', () => {
+          disclosures.delete(key);
+          copyKeys.forEach(copyKey => { disclosures.delete(copyKey); disclosures.delete(copyKey + ':location'); });
+          buildDetails();
+          details.querySelector('summary')?.focus();
         });
-        details.append(list);
-      } else {
-        details.append(node('p', t('Kein verifizierter Fundort verfügbar.'), 'muted'));
-      }
+        details.append(hide);
+      };
+      buildDetails();
       return details;
     });
     return box;
   }
   let analyzedSlot, analysisRevision, resultsKey, spheresKey, shownInventory;
+  let reachableChecks = [];
+
+  function checkListItem(location) {
+    const item = node('li', location.region ? location.name + ' · ' + location.region : location.name);
+    if (cooperation) item.append(cooperation.bookmark(analyzedSlot, location.id));
+    return item;
+  }
+
+  function renderReachableList() {
+    const list = $('progression-reachable');
+    list.replaceChildren();
+    if (!$('progression-reachable-details').open || !revealed) return;
+    list.append(...(reachableChecks.length ? reachableChecks.map(checkListItem) : [node('li', t('Keine offenen Checks erreichbar.'))]));
+  }
+
+  $('progression-reachable-details').addEventListener('toggle', renderReachableList);
 
   function clearRecommendations() {
     resultsKey = shownInventory = null;
+    reachableChecks = [];
     for (const id of ['progression-pending-items', 'progression-helpful', 'progression-reachable', 'progression-reachable-count']) $(id).replaceChildren();
     $('progression-pending').hidden = $('progression-reachable-details').hidden = true;
   }
@@ -785,6 +855,7 @@
           const status = location.check_status === 'checked' ? t('Erledigt')
             : location.check_status === 'unchecked' ? t('Offen') : t('Status unbekannt');
           item.append(node('span', location.name), node('small', status, location.check_status === 'checked' ? 'ok' : 'muted'));
+          if (cooperation) item.append(cooperation.bookmark(analyzedSlot, location.id));
           return item;
         }));
         step.append(list);
@@ -800,7 +871,7 @@
 
   function renderRecommendations(data) {
     const openChecks = data.reachable || [];
-    const targets = new Map((data.targets || []).map(location => [location.id, location.name]));
+    const targets = new Map((data.targets || []).map(location => [location.id, location]));
     const rows = [], pending = [], seen = new Set();
     for (const row of data.singles || []) {
       const item = row.items[0];
@@ -820,8 +891,8 @@
     $('progression-reachable-details').hidden = false;
     $('progression-reachable-count').textContent = openChecks.length === 1 ? t('1 erreichbarer Check')
       : t('{v0} erreichbare Checks', {v0:number(openChecks.length)});
-    $('progression-reachable').replaceChildren(...(openChecks.length ? openChecks.map(location => node('li', location.name + ' · ' + location.region))
-      : [node('li', t('Keine offenen Checks erreichbar.'))]));
+    reachableChecks = openChecks;
+    renderReachableList();
     $('progression-pending').hidden = !pending.length;
     $('progression-pending-items').replaceChildren(...recommendationList(pending, targets, expanded, $('progression-pending-items'), true));
     const section = node('section', null, 'progression-recommendations');

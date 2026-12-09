@@ -4,6 +4,7 @@ from werkzeug.exceptions import HTTPException
 from progression_model import digest
 from . import ap_bridge, auth, console_routes, db, i18n, progression, live_store, rounds
 from .services.item_finder import helpful_singles, player_items
+from .services import round_cooperation as cooperation
 
 bp = Blueprint('progression',__name__)
 PREFIX = '/sessions/<int:sid>/builds/<int:build_id>/progression'
@@ -119,6 +120,54 @@ def own_slot(own):
     return slot
 
 
+@bp.route(PREFIX+'/cooperation', methods=['GET', 'POST'])
+def cooperation_data(sid, build_id):
+    _, build, own = access(sid, build_id)
+    uid = g.user['id']
+    if request.method == 'GET':
+        view = request.args.get('view', 'tasks')
+        if view == 'marks':
+            slot = own_slot(own)
+            return jsonify(ids=[row['location_id'] for row in db.query(
+                'SELECT location_id FROM check_bookmarks WHERE build_id=? AND user_id=? AND slot=?',
+                (build_id, uid, slot['slot']))])
+        if view == 'checks':
+            return jsonify(cooperation.bookmarks(build, uid, own_slot(own)))
+        if view == 'comments':
+            task_id = request.args.get('task', type=int)
+            if task_id is None or not 1 <= task_id < 2**63:
+                abort(400)
+            return jsonify(comments=cooperation.comments(build_id, task_id))
+        page = request.args.get('page', 1, type=int)
+        if view != 'tasks' or not 1 <= page <= 200:
+            abort(400)
+        return jsonify(cooperation.tasks(build, own, uid, page))
+    if build['completed_at']:
+        abort(409, 'Diese Runde ist abgeschlossen. Die gespeicherten Angaben bleiben lesbar.')
+    form = request.form
+    action = form.get('action')
+    if action in ('bookmark', 'forget', 'edit_check'):
+        slot = own_slot(own)
+        location = form.get('location', type=int)
+        mark, note = form.get('mark', 'later'), form.get('note', '').strip()
+        if location is None or not -(2**63) <= location < 2**63 or mark not in cooperation.MARKS or len(note) > 280:
+            abort(400)
+        marked = cooperation.bookmark(build, uid, slot, location, action, mark, note)
+        if action == 'bookmark' and not marked:
+            abort(404)
+        return jsonify(marked=marked)
+    if action == 'create_task':
+        accepted = cooperation.create_task(build, uid, own, form)
+    else:
+        task_id = form.get('task', type=int)
+        if task_id is None or not 1 <= task_id < 2**63:
+            abort(400)
+        accepted = cooperation.change_task(build, uid, task_id, action, form)
+    if not accepted:
+        abort(400, 'Diese Aufgabe konnte nicht geändert werden.')
+    return jsonify(ok=True)
+
+
 def analysis_overview(result):
     overview = {key: result[key] for key in ('state', 'reason', 'observed_at', 'singles_complete') if key in result}
     if result['state'] != 'ready':
@@ -176,6 +225,7 @@ def analysis(sid,build_id):
         abort(400)
     result = progression.job(build, slot, g.user['id'], request.method == 'POST', target, mode,
                              automatic=automatic)
+    result.pop('bookmark_scope', None)
     if mode == 'goal':
         # Only explicit, fixed seed options are reliable without game-specific rules.
         goal = slot.get('values', {}).get('goal')
