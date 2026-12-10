@@ -104,7 +104,8 @@
   document.querySelector("[data-game-search]")?.addEventListener("input", event => {
     let count = 0;
     document.querySelectorAll("[data-choose-game]").forEach(button => {
-      button.hidden = !button.textContent.toLowerCase().includes(event.target.value.toLowerCase().trim());
+      const title = `${button.textContent} ${button.dataset.nativeName || ''}`;
+      button.hidden = !title.toLowerCase().includes(event.target.value.toLowerCase().trim());
       if (!button.hidden) count++;
     });
     document.querySelector("[data-game-empty]").hidden = count > 0;

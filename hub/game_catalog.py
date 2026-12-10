@@ -130,8 +130,23 @@ for _line in _DATA.strip().splitlines():
                           description=_description, requirements=[_required], steps=[_steps])
 
 CATALOG.update({
+    "hades": dict(
+        title="Hades", genres=["Action", "Roguelike"], setup_type="mod",
+        description="Kämpfe dich als Zagreus aus der griechischen Unterwelt. Kombiniere verschiedene Waffen mit den Gaben der olympischen Götter und komme Hades bei jedem Fluchtversuch ein Stück näher.",
+        requirements=["Hades für PC (Steam oder Epic Games Store), der Polycosmos-Mod und die zur Runde passende hades.apworld."],
+        steps=["Sichere deine Spielstände. Installiere Polycosmos mit dem verlinkten Installer oder richte den Mod und seine Abhängigkeiten nach der Entwickler-Anleitung manuell ein.",
+               "Installiere die zur Runde passende hades.apworld im Archipelago Launcher und starte den Launcher neu.",
+               "Öffne HadesClient im Archipelago Launcher und wähle den Hades-Installationsordner. Verbinde den Client mit der Runde, bevor du im Spiel einen Spielstand auswählst."]),
+    "Hades2Rogue": dict(
+        title="Hades II", genres=["Action", "Roguelike"], setup_type="mod",
+        description="Kämpfe als Hexe Melinoë mit Magie und den Gaben der olympischen Götter gegen Chronos. Erkunde in wechselnden Durchläufen die Unterwelt und die Oberfläche.",
+        requirements=["Hades II für PC, r2modman und Archipelago ab 0.6.7.",
+                      "Hades2Rogue.apworld und Hades2RogueArchipelago müssen zur Version passen, mit der der Seed erzeugt wurde."],
+        steps=["Lege in r2modman ein Profil für Hades II an und installiere Hades2RogueArchipelago samt Abhängigkeiten in der zur Runde passenden Version.",
+               "Installiere die passende Hades2Rogue.apworld und starte den Archipelago Launcher neu. Öffne den Hades 2 Rogue Client und verbinde ihn mit der Serveradresse, dem Port und deinem Slotnamen.",
+               "Starte Hades II danach über Launch Modded in r2modman. Lade einen Spielstand und prüfe im Client, ob „Game connected to Bridge“ angezeigt wird."]),
     "mm_2ship": dict(
-        genres=["Action-Adventure"], setup_type="rom",
+        title="The Legend of Zelda: Majora’s Mask", genres=["Action-Adventure"], setup_type="rom",
         description="Erkunde als Link Termina, nutze Maskenfähigkeiten und rette die Welt in einem wiederkehrenden Drei-Tage-Zyklus.",
         requirements=["Eigener unterstützter ROM-Dump von The Legend of Zelda: Majora’s Mask und der spezielle Archipelago-Build von 2 Ship 2 Harkinian.",
                       "Spielclient und mm_2ship.apworld aus derselben kompatiblen AP-Veröffentlichung verwenden. Die normalen HarbourMasters-Releases ersetzen den AP-Build nicht."],
@@ -139,7 +154,7 @@ CATALOG.update({
                "Den AP-Build in einen eigenen Ordner entpacken und starten. Die unterstützte ROM für die Extraktion der Spieldaten auswählen; Originaldateien werden nicht mitgeliefert.",
                "Im Archipelago-Menü des AP-Builds Serveradresse mit Port, den exakten Slotnamen der Runde und gegebenenfalls das Passwort eintragen. Mit Connect verbinden, bevor ein neuer Archipelago-Spielstand angelegt wird."]),
     "nine_sols": dict(
-        genres=["Metroidvania", "Action"], setup_type="mod",
+        title="Nine Sols", genres=["Metroidvania", "Action"], setup_type="mod",
         description="Erkunde als Yi die Welt von New Kunlun und meistere präzise Paraden, Bosskämpfe und neue Bewegungsfähigkeiten.",
         requirements=["Nine Sols in der regulären aktuellen PC-Spielversion, r2modman und der Archipelago Randomizer samt Abhängigkeiten. Der Speedrun-Zweig wird nicht unterstützt.",
                       "Archipelago ab 0.6.4 sowie nine_sols.apworld und Mod aus derselben kompatiblen Veröffentlichung."],
@@ -208,6 +223,11 @@ CATALOG.update({
 
 _SOURCES = json.loads(Path(__file__).with_name("game_catalog_sources.json").read_text(encoding="utf-8"))
 _CURATED_LABELS = {"Noch nicht zugeordnet"} | {genre for entry in CATALOG.values() for genre in entry["genres"]}
+
+
+def display_name(slug, name):
+    """Use a curated title in the UI for the given APWorld module."""
+    return CATALOG.get(slug, {}).get("title", name)
 
 
 def label(value):
@@ -297,7 +317,7 @@ def enrich(rows):
 def matches(row, q="", kind="all", state="all", genre="all", setup="all"):
     info = row["catalog"]
     terms = info["genres"]
-    haystack = " ".join([row["name"], row["slug"], row["added_by"], info["description"], *terms,*(label(value) for value in terms)]).lower()
+    haystack = " ".join([row["name"], row.get("native_name", ""), row["slug"], row["added_by"], info["description"], *terms,*(label(value) for value in terms)]).lower()
     return (q.lower().strip() in haystack
             and (kind == "all" or row["custom"] == (kind == "custom"))
             and (state == "all" or row["support_state"] == state)

@@ -17,7 +17,7 @@
   display: grid; align-items: center; grid-template-columns: minmax(104px, 176px) minmax(0, 1fr);
   gap: 20px; margin-bottom: 14px; padding: 20px;
 }
-.game-detail-hero > .game-art { margin: 0; aspect-ratio: 1; }
+.game-detail-hero > .game-cover > .game-art { margin: 0; aspect-ratio: 1; }
 .game-detail-hero .art-caption strong { font-size: clamp(11px, 1.4vw, 17px); letter-spacing: 0; overflow-wrap: anywhere; }
 .game-detail-hero .game-setup-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .game-detail-hero .game-setup-summary > .edit-icon { position: static; }

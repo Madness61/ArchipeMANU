@@ -27,11 +27,11 @@
   {% if generation.status == 'failed' %}<p class="status-note warn">{{ _("Die Generierung ist fehlgeschlagen. Einstellungen bleiben erhalten.") }}</p>{% endif %}
   <p class="status-note" data-generation-reason {% if not generation_status.reason %}hidden{% endif %}>{{ generation_status.reason }}</p>
   {% if generation_status.game %}<p><strong>{{ generation_status.game.name }}</strong>
-    {% if generation_status.issue == 'rom_missing_error' %}<a href="{{ url_for('game', slug=generation_status.game.slug, tab='installation', session=s.id, _anchor='base-rom') }}">{{ _("ROM-Anforderungen ansehen") }}</a>
+    {% if generation_status.rom_error %}<a href="{{ url_for('game', slug=generation_status.game.slug, tab='installation', session=s.id, _anchor='base-rom') }}">{{ _("ROM-Anforderungen ansehen") }}</a>
     {% else %}<a href="{{ url_for('game', slug=generation_status.game.slug) }}">{{ _("Spielversion prüfen") }}</a>{% endif %}
     {% if generation_status.version and generation_status.version.expected %}<small>{{ _("Benötigt") }} {{ generation_status.version.expected }}{% if generation_status.version.active %} · {{ _("Aktiv") }} {{ generation_status.version.active }}{% endif %}</small>{% endif %}
   </p>{% endif %}
-  {% if manage and not generation_status.game and generation_status.issue in ['rom_error', 'rom_missing_error'] and rom_statuses.values()|rejectattr('state','equalto','none')|list %}<a href="#round-rom-status">{{ _("ROM-Anforderungen ansehen") }}</a>{% endif %}
+  {% if manage and not generation_status.game and generation_status.rom_error and rom_statuses.values()|rejectattr('state','equalto','none')|list %}<a href="#round-rom-status">{{ _("ROM-Anforderungen ansehen") }}</a>{% endif %}
   {% if manage and active and generation.status != 'cancelling' %}
   <form method="post" action="{{ url_for('mvp.cancel_generation',sid=s.id,build_id=generation.id) }}"
         data-generation-cancel data-confirm="{{ _("Möchtest du die laufende Seed-Generierung abbrechen? Alle bestätigten Spieleinstellungen bleiben erhalten.") }}">

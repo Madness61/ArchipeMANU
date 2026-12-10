@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ schema.game }} · {{ app_name }}{% endblock %}
+{% block title %}{{ schema.slug|game_title(schema.game) }} · {{ app_name }}{% endblock %}
 {% block content %}
 <p class="small"><a href="{{ url_for('session_view', sid=lobby, _anchor='game-selection') if lobby else url_for('games') }}">{{ _('Zurück zur Lobby') if lobby else _('← Spiele') }}</a></p>
 {% include "game_overview.html" %}

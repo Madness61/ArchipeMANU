@@ -7,7 +7,7 @@
 {% for e in entries %}
 <article class="panel preparation-player" data-ready="{{ 'true' if e.ready_valid else 'false' }}">
   <div><span class="avatar" aria-hidden="true">{{ e.username[:1]|upper }}</span><div class="participant-name"><strong>{{ e.username }}</strong><div class="muted small">{{ _("Spielername:") }} {{ e.slot }}</div></div></div>
-  <div><div class="participant-game">{{ game_art(e.game_name, e.game, true) }}<div>{% if e.installed %}<a href="{{ url_for('game', slug=e.game, session=s.id if not s.locked and is_member else none) }}">{{ e.game_name }}</a>{% else %}<span class="err">{{ e.game }} {{ _("nicht installiert") }}</span>{% endif %}
+  <div><div class="participant-game">{{ game_art(e.game_name, e.game, true) }}<div>{% if e.installed %}<a href="{{ url_for('game', slug=e.game, session=s.id if not s.locked and is_member else none) }}">{{ e.game|game_title(e.game_name) }}</a>{% else %}<span class="err">{{ e.game }} {{ _("nicht installiert") }}</span>{% endif %}
     <div class="muted small">{{ _('Spiel-Standard') if e.template_ref == 'default' else _(e.template_label) }}</div>
     </div></div>
     {% if e.world_error %}<p class="err small">{{ _(e.world_error) }}</p>{% endif %}

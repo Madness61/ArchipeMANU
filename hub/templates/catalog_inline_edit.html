@@ -7,6 +7,9 @@
     <label for="edit-{{ field }}">{{ field_label }}</label>
     {% if field == 'description' %}
     <textarea id="edit-{{ field }}" name="{{ field }}" rows="4" maxlength="1500">{{ game_info.description }}</textarea>
+    {% elif field == 'title' %}
+    <input id="edit-title" name="title" value="{{ item.name }}" maxlength="120" aria-describedby="edit-title-help">
+    <p id="edit-title-help" class="small muted">{{ _('Leer lassen, um den Standardtitel zu verwenden.') }}</p>
     {% else %}
     <input id="edit-{{ field }}" name="{{ field }}" value="{{ '' if field == 'genres' and game_info.unassigned_genres else game_info[field]|join(', ') }}" aria-describedby="edit-{{ field }}-help">
     <p id="edit-{{ field }}-help" class="small muted">{{ _("Eigene Begriffe mit Komma trennen.") }}</p>

@@ -2,7 +2,7 @@
 <div>
 {% for slot in own %}
 <article class="panel own-game-card" id="{{ 'prepare-games' if loop.first else 'prepare-game-' ~ loop.index }}">
-<div class="row">{{ game_art(slot.game_name,slot.game,true) }}<div><p class="eyebrow">{{ _("Mein Spiel") }}</p><h2>{{ slot.game_name }}</h2></div></div>
+<div class="row">{{ game_art(slot.game_name,slot.game,true) }}<div><p class="eyebrow">{{ _("Mein Spiel") }}</p><h2>{{ slot.game|game_title(slot.game_name) }}</h2></div></div>
 <div class="slot-identity"><div><small>{{ _("Dein Spielername im Spiel-Client") }}</small><code id="slot-{{ loop.index }}">{{ slot.slot }}</code></div><button type="button" data-copy="#slot-{{ loop.index }}">{{ _("Slotnamen kopieren") }} {{ icon('copy') }}</button></div>
 <p class="small muted">{{ _("Spielmodul-Version") }} {{ slot.game_version or _('nicht angegeben') }} {{ _("· Verwende die zur Runde passende Mod-/Clientversion.") }}</p>
 <h3>{{ _("Meine Dateien") }}</h3>
@@ -11,7 +11,7 @@
 <div id="setup-{{ loop.index }}" class="round-setup" hidden>
 {% set game_info=setup_infos[slot.game] %}
 <h3>{{ _("Das brauchst du") }}</h3><ul>{% for requirement in game_info.requirements %}<li>{{ requirement }}</li>{% endfor %}</ul>
-<h3>{{ _("So richtest du") }} {{ slot.game_name }} {{ _("ein") }}</h3>{% set guide=guides.get(slot.game) %}{% include "guide_author.html" %}<ol class="setup-steps">{% for step in game_info.steps %}<li class="setup-step">{{ step }}</li>{% endfor %}</ol>
+<h3>{{ _("So richtest du") }} {{ slot.game|game_title(slot.game_name) }} {{ _("ein") }}</h3>{% set guide=guides.get(slot.game) %}{% include "guide_author.html" %}<ol class="setup-steps">{% for step in game_info.steps %}<li class="setup-step">{{ step }}</li>{% endfor %}</ol>
 <div class="row">{% if game_info.guide_url %}<a class="btn" href="{{ game_info.guide_url }}" target="_blank" rel="noopener noreferrer">{{ _("Ausführliche Spielanleitung") }}</a>{% endif %}{% for link in game_info.links %}<a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ _(link.label) }}</a>{% endfor %}</div>
 {% if guide %}{% if guide.game_version %}<p>{{ _("Spielversion:") }} {{ guide.game_version }}</p>{% endif %}<div class="row">{% if guide.mod_url %}<a class="btn" href="{{ guide.mod_url }}" target="_blank" rel="noopener noreferrer">{{ _("Mod-/Client-Download der Gruppe") }}</a>{% endif %}{% if guide.source_url %}<a href="{{ guide.source_url }}" target="_blank" rel="noopener noreferrer">{{ _("Weitere Informationen der Gruppe") }}</a>{% endif %}</div>{% if guide.trouble %}<h4>{{ _("Hilfe bei Problemen") }}</h4><pre class="log">{{ guide.trouble }}</pre>{% endif %}{% endif %}
 <a class="btn" href="{{ url_for('mvp.guide_edit', slug=slot.game) }}">{{ _("Installationsanleitung pflegen") }}</a>

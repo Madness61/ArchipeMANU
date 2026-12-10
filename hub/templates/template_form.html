@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Vorlage ·") }} {{ schema.game }}{% endblock %}
+{% block title %}{{ _("Vorlage ·") }} {{ schema.slug|game_title(schema.game) }}{% endblock %}
 {% block content %}
 {% set back = url_for('game', slug=schema.slug, tab='templates', session=lobby_id) %}
 {% set editor_title = _('Einstellungen ansehen') if readonly else _('Vorlage bearbeiten') if template else _('Neue Vorlage') %}
-<p class="small"><a href="{{ back }}">← {{ schema.game }}</a></p>
+<p class="small"><a href="{{ back }}">← {{ schema.slug|game_title(schema.game) }}</a></p>
 {% include 'editor_head.html' %}
 <form method="post" class="panel settings-editor" data-option-editor {% if request.method == 'POST' %}data-server-draft="1"{% endif %} data-names-url="{{ url_for('api_names', slug=schema.slug) }}" {% if readonly %}data-editor-readonly{% else %}data-draft-key="{{ g.user.id }}:{{ request.full_path }}"{% endif %}>
   {% if not readonly %}<button hidden name="_action" value="save" aria-hidden="true" tabindex="-1"></button>{% endif %}

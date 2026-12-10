@@ -232,6 +232,25 @@ def headless_settings():
         settings.get_settings._cache = settings.Settings(None)
 
 
+def prepare_roms(players, rom_plan, event):
+    from hub.integrations import roms
+
+    event("rom")
+    try:
+        path = Path(rom_plan)
+        plan = json.loads(path.read_text(encoding="utf-8"))
+        return plan, roms.prepare(players, plan, path.parent)
+    except roms.WorldUnavailable:
+        event("world_error")
+        raise
+    except roms.RomPreparationError as exc:
+        event(f"{exc.reason}:{exc.module}")
+        raise
+    except (OSError, ValueError):
+        event("rom_error")
+        raise
+
+
 def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_output=False,
              rom_plan=None, event=lambda _: None) -> None:
     sys.argv = ["Generate.py", "--player_files_path", players, "--outputpath", out,
@@ -249,19 +268,7 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
         from hub.integrations import roms
 
         working = Path(rom_plan).parent
-        plan = json.loads(Path(rom_plan).read_text(encoding="utf-8"))
-        event("rom")
-        try:
-            used_roms = roms.prepare(players, plan, working)
-        except roms.WorldUnavailable:
-            event("world_error")
-            raise
-        except roms.MissingBasisRom as exc:
-            event(f"rom_missing_error:{exc.module}")
-            raise
-        except (OSError, ValueError):
-            event("rom_error")
-            raise
+        plan, used_roms = prepare_roms(players, rom_plan, event)
     Utils.init_logging("Generate_hub", loglevel="info")  # AP's own setup, also logs to stdout for the hub
 
     import Generate
@@ -394,22 +401,10 @@ def preview_checks(players: str, out: str) -> None:
 
 
 def preview_round(players, out, rom_plan, event):
-    from hub.integrations import roms
     from collections import Counter
     from Fill import FillError
 
-    event("rom")
-    try:
-        roms.prepare(players, json.loads(Path(rom_plan).read_text(encoding="utf-8")), Path(rom_plan).parent)
-    except roms.WorldUnavailable:
-        event("world_error")
-        raise
-    except roms.MissingBasisRom as exc:
-        event(f"rom_missing_error:{exc.module}")
-        raise
-    except (OSError, ValueError):
-        event("rom_error")
-        raise
+    prepare_roms(players, rom_plan, event)
     event("generate")
     try:
         multiworld = preview_world(players, out)

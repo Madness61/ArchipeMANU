@@ -29,7 +29,7 @@
 <div class="grid" id="library-results">
   {% set visible_slugs = rows|map(attribute='slug')|list %}
   {% for item in library %}
-  <article class="panel card game-card" data-library-game data-favorite="{{ '1' if item.favorite else '0' }}" data-recent="{{ '1' if item.recent else '0' }}" data-played="{{ '1' if item.experience.played else '0' }}" data-search="{{ (item.name ~ ' ' ~ item.slug ~ ' ' ~ item.added_by ~ ' ' ~ item.catalog.description ~ ' ' ~ item.catalog.genres|join(' '))|lower }}" data-kind="{{ 'custom' if item.custom else 'builtin' }}" data-state="{{ item.support_state }}" data-genres="{{ item.catalog.genres|tojson|forceescape }}" data-setup="{{ item.catalog.setup_type }}" {% if item.slug not in visible_slugs %}hidden{% endif %}>
+  <article class="panel card game-card" data-library-game data-favorite="{{ '1' if item.favorite else '0' }}" data-recent="{{ '1' if item.recent else '0' }}" data-played="{{ '1' if item.experience.played else '0' }}" data-search="{{ (item.name ~ ' ' ~ item.native_name ~ ' ' ~ item.slug ~ ' ' ~ item.added_by ~ ' ' ~ item.catalog.description ~ ' ' ~ item.catalog.genres|join(' '))|lower }}" data-kind="{{ 'custom' if item.custom else 'builtin' }}" data-state="{{ item.support_state }}" data-genres="{{ item.catalog.genres|tojson|forceescape }}" data-setup="{{ item.catalog.setup_type }}" {% if item.slug not in visible_slugs %}hidden{% endif %}>
     {{ game_art(item.name, item.slug) }}
     <div class="card-content"><div class="row spread">
       <span class="chip {{ _('ok') if item.installed else 'warn' }}">{{ _(support_states[item.support_state]) }}</span>

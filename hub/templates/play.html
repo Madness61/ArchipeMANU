@@ -10,7 +10,7 @@
 {% if own %}
 {% for slot in own %}
 <article class="panel own-game-card">
-<div class="row">{{ game_art(slot.game_name, slot.game, true) }}<div><p class="eyebrow">{{ _("Deine Welt in dieser Runde") }}</p><h3>{{ slot.game_name }}</h3></div></div>
+<div class="row">{{ game_art(slot.game_name, slot.game, true) }}<div><p class="eyebrow">{{ _("Deine Welt in dieser Runde") }}</p><h3>{{ slot.game|game_title(slot.game_name) }}</h3></div></div>
 <div class="slot-identity"><div><small>{{ _("Dein Spielername im Spiel-Client") }}</small><code id="slot-{{ loop.index }}">{{ slot.slot }}</code></div><button type="button" data-copy="#slot-{{ loop.index }}">{{ _("Kopieren") }} {{ icon('copy') }}</button></div>
 <details class="technical-options"><summary>{{ _("Technische Spieldaten") }}</summary><p class="muted small">{{ _("APWorld-Version:") }} {{ slot.game_version }}{% if slot.apworld_sha256 %} {{ _("· SHA-256:") }} {{ slot.apworld_sha256[:12] }}…{% endif %}</p></details>
 {% set guide = guides.get(slot.game) %}
@@ -22,7 +22,7 @@
 {% if guide.source_url %}<p><a href="{{ guide.source_url }}" target="_blank" rel="noopener noreferrer">{{ _("Quellinformationen") }}</a></p>{% endif %}
 {% if guide.trouble %}<details><summary>{{ _("Häufige Probleme") }}</summary><pre class="log">{{ guide.trouble }}</pre></details>{% endif %}
 {% endif %}
-<details class="technical-options"><summary>{{ _("Voraussetzungen, Einrichtung & Downloads für") }} {{ slot.game_name }}</summary>
+<details class="technical-options"><summary>{{ _("Voraussetzungen, Einrichtung & Downloads für") }} {{ slot.game|game_title(slot.game_name) }}</summary>
   {% with game_info=setup_infos[slot.game], guide=none, guide_id='slot-guide-' ~ loop.index %}{% include "game_setup_panel.html" %}{% endwith %}
 </details>
 </article>
@@ -65,5 +65,5 @@
 {% endif %}
 
 </details><div class="section-head"><div><h2>{{ _("Mitspieler") }}</h2><p class="muted small">{{ _("Diese Welten gehören zu eurem gemeinsamen Seed.") }}</p></div></div>
-<div class="grid">{% for slot in slots %}<article class="panel"><div class="row">{{ game_art(slot.game_name, slot.game, true) }}<div><h3>{{ slot.slot }}</h3><p class="small muted" style="margin:0">{{ slot.game_name }}</p></div></div></article>{% endfor %}</div>
+<div class="grid">{% for slot in slots %}<article class="panel"><div class="row">{{ game_art(slot.game_name, slot.game, true) }}<div><h3>{{ slot.slot }}</h3><p class="small muted" style="margin:0">{{ slot.game|game_title(slot.game_name) }}</p></div></div></article>{% endfor %}</div>
 {% endblock %}

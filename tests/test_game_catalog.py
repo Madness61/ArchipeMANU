@@ -12,7 +12,8 @@ class GameCatalogTests(unittest.TestCase):
                     custom=False, versions=[], **extra)
 
     def test_every_documented_game_has_specific_setup_and_sources(self):
-        self.assertEqual(set(game_catalog.CATALOG), set(game_catalog._SOURCES))
+        documented_sources = {slug for slug, source in game_catalog._SOURCES.items() if source.get("guide_url")}
+        self.assertEqual(set(game_catalog.CATALOG), documented_sources)
         self.assertTrue({"borderlands2", "borderlands_tps", "pseudoregalia", "RE4R", "mm_2ship", "nine_sols"} <= set(game_catalog.CATALOG))
         for slug in game_catalog.CATALOG:
             with self.subTest(game=slug):
@@ -89,6 +90,13 @@ class GameCatalogTests(unittest.TestCase):
         assigned=set()
         for slug,source in game_catalog._SOURCES.items():
             artwork=source.get('artwork')
+            if slug not in game_catalog.CATALOG:
+                with self.subTest(cover_only_game=slug):
+                    self.assertEqual(set(source), {"artwork"})
+                    info = game_catalog.details(slug, slug)
+                    self.assertFalse(info["documented"])
+                    self.assertEqual(info["setup_type"], "unknown")
+                    self.assertEqual(info["artwork"], artwork)
             if not artwork:continue
             with self.subTest(game=slug):
                 path=static/artwork['file']

@@ -1,4 +1,56 @@
 {
+  "hades": {
+    "guide_url": "https://github.com/NaixGames/Polycosmos#requirements-and-instalation",
+    "source_url": "https://github.com/NaixGames/Polycosmos",
+    "links": [
+      {
+        "label": "APWorld und Mod herunterladen",
+        "url": "https://github.com/NaixGames/Polycosmos/releases"
+      },
+      {
+        "label": "Polycosmos Installer",
+        "url": "https://github.com/NaixGames/PolycosmosInstaller"
+      },
+      {
+        "label": "Hades (Steam)",
+        "url": "https://store.steampowered.com/app/1145360/Hades/"
+      }
+    ],
+    "artwork": {
+      "file": "game-art/hades.jpg",
+      "source_url": "https://store.steampowered.com/app/1145360/Hades/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg?t=1758127023",
+      "credit": "Supergiant Games"
+    }
+  },
+  "Hades2Rogue": {
+    "guide_url": "https://brittish39.github.io/Hades2Archipelago/",
+    "source_url": "https://github.com/BrittisH39/Hades2Archipelago",
+    "links": [
+      {
+        "label": "APWorld herunterladen",
+        "url": "https://github.com/BrittisH39/Hades2Archipelago/releases"
+      },
+      {
+        "label": "Hades2RogueArchipelago (Thunderstore)",
+        "url": "https://thunderstore.io/c/hades-ii/p/BrittisH39/Hades2RogueArchipelago/"
+      },
+      {
+        "label": "r2modman",
+        "url": "https://thunderstore.io/c/hades-ii/p/ebkr/r2modman/"
+      },
+      {
+        "label": "Hades II (Steam)",
+        "url": "https://store.steampowered.com/app/1145350/Hades_II/"
+      }
+    ],
+    "artwork": {
+      "file": "game-art/Hades2Rogue.jpg",
+      "source_url": "https://store.steampowered.com/app/1145350/Hades_II/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1145350/91ac334a2c137d08968ccc0bc474a02579602100/header.jpg?t=1779901265",
+      "credit": "Supergiant Games"
+    }
+  },
   "mm_2ship": {
     "guide_url": "https://github.com/garrettjoecox/2ship2harkinian/pull/261",
     "source_url": "https://github.com/garrettjoecox/2ship2harkinian/tree/2Ship-AP",
@@ -11,7 +63,13 @@
         "label": "ROM-Kompatibilität prüfen",
         "url": "https://2ship.equipment/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/mm_2ship.jpg",
+      "source_url": "https://www.mobygames.com/game/3550/the-legend-of-zelda-majoras-mask/cover/group-5217/cover-6901/",
+      "image_url": "https://cdn.mobygames.com/covers/4046688-the-legend-of-zelda-majoras-mask-nintendo-64-front-cover.jpg",
+      "credit": "Nintendo"
+    }
   },
   "nine_sols": {
     "guide_url": "https://github.com/IxrecsRandomizers/NineSolsArchipelagoRandomizer/blob/0.7.2/README.md#installation",
@@ -29,7 +87,13 @@
         "label": "Nine Sols auf Steam",
         "url": "https://store.steampowered.com/app/1809540/Nine_Sols/"
       }
-    ]
+    ],
+    "artwork": {
+      "file": "game-art/nine_sols.jpg",
+      "source_url": "https://store.steampowered.com/app/1809540/Nine_Sols/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1809540/header.jpg?t=1782464830",
+      "credit": "RedCandleGames"
+    }
   },
   "ahit": {
     "guide_url": "https://archipelago.gg/tutorial/A%20Hat%20in%20Time/setup/en",
@@ -2225,6 +2289,30 @@
       "source_url": "https://en.wikipedia.org/wiki/File:Legend_of_Zelda_Skyward_Sword_boxart.png",
       "image_url": "https://upload.wikimedia.org/wikipedia/en/9/99/Legend_of_Zelda_Skyward_Sword_boxart.png",
       "credit": "Wikipedia · Legend_of_Zelda_Skyward_Sword_boxart.png"
+    }
+  },
+  "dark_souls_2": {
+    "artwork": {
+      "file": "game-art/dark_souls_2.jpg",
+      "source_url": "https://store.steampowered.com/app/236430/DARK_SOULS_II/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/236430/header.jpg?t=1726158600",
+      "credit": "BANDAI NAMCO Entertainment / FromSoftware"
+    }
+  },
+  "enderlilies": {
+    "artwork": {
+      "file": "game-art/enderlilies.jpg",
+      "source_url": "https://store.steampowered.com/app/1369630/ENDER_LILIES_Quietus_of_the_Knights/",
+      "image_url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1369630/header.jpg?t=1788931074",
+      "credit": "Binary Haze Interactive"
+    }
+  },
+  "endermagnolia": {
+    "artwork": {
+      "file": "game-art/endermagnolia.jpg",
+      "source_url": "https://store.steampowered.com/app/2725260/ENDER_MAGNOLIA_Bloom_in_the_mist/",
+      "image_url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2725260/header.jpg?t=1740447961",
+      "credit": "Binary Haze Interactive"
     }
   }
 }

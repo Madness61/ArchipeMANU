@@ -3,6 +3,9 @@ import io
 import unittest
 from unittest.mock import patch
 
+from PIL import Image
+import yaml
+
 from hub import ap_bridge, community, db, game_catalog
 import test_community as fixtures
 
@@ -172,10 +175,76 @@ class GameMetadataTests(unittest.TestCase):
         self.upload(self.host)
         page = self.friend.get("/games/test_world").get_data(as_text=True)
         self.assertNotIn('aria-label="Beschreibung bearbeiten"', page)
+        self.assertNotIn('aria-label="Spieltitel bearbeiten"', page)
+        self.assertNotIn("Titelbild hochladen", page)
         self.assertIn('aria-label="Installationsanleitung bearbeiten"', page)
         url = "/games/test_world/metadata/edit"
         self.assertEqual(self.post(self.friend, url, {"_section": "genres", "genres": "Forbidden"}).status_code, 403)
         self.assertEqual(self.host.post(url, data={"_section": "genres", "genres": "No CSRF"}).status_code, 403)
+        self.assertEqual(self.post(self.friend, url, {"_section": "title", "title": "Forbidden"}).status_code, 403)
+        self.assertEqual(self.post(self.friend, url, {"_section": "cover", "cover": (io.BytesIO(b""), "cover.png")}).status_code, 403)
+        self.assertEqual(self.host.post(url, data={"_section": "cover", "cover": (io.BytesIO(b""), "cover.png")}).status_code, 403)
+
+    def test_owner_can_change_title_and_cover_independently_of_the_apworld(self):
+        self.login(self.friend, "Friend")
+        self.upload(self.friend, description="Spielbeschreibung", genres="Puzzle")
+        game_url = "/games/test_world"
+        edit_url = f"{game_url}/metadata/edit"
+        cover_url = f"{game_url}/cover"
+        title = "Mein eigenes Spiel"
+        response = self.post(self.friend, edit_url, {"_section": "title", "title": f"  {title}  "})
+        self.assertEqual(response.location, f"{game_url}#game-title")
+
+        cover = io.BytesIO()
+        Image.new("RGB", (40, 20), "purple").save(cover, format="PNG")
+        cover.seek(0)
+        response = self.post(self.friend, edit_url, {"_section": "cover", "cover": (cover, "../../cover.png")})
+        self.assertEqual(response.location, f"{game_url}#game-cover")
+        for path in (game_url, "/games?q=Mein+eigenes+Spiel"):
+            page = self.friend.get(path).get_data(as_text=True)
+            self.assertIn(title, page)
+            self.assertIn(f'src="{cover_url}"', page)
+            self.assertIn("Spielbeschreibung", page)
+        self.assertEqual(yaml.safe_load(self.friend.get(f"{game_url}/yaml").data)["game"], "Test World")
+        self.assertEqual(self.app.test_client().get(cover_url).status_code, 404)
+        community.migrate()
+        uploaded = self.friend.get(cover_url)
+        self.assertIn(title, self.friend.get(game_url).text)
+        self.assertEqual(uploaded.mimetype, "image/webp")
+        with Image.open(io.BytesIO(uploaded.data)) as image:
+            self.assertEqual(image.size, (40, 20))
+
+        bad_cover = {"_section": "cover", "cover": (io.BytesIO(b"<svg></svg>"), "cover.png")}
+        self.assertEqual(self.post(self.friend, edit_url, bad_cover).status_code, 400)
+        self.assertEqual(self.friend.get(cover_url).data, uploaded.data)
+        self.assertEqual(self.post(self.friend, edit_url, {"_section": "title", "title": "x" * 121}).status_code, 400)
+        self.assertIn(title, self.friend.get(game_url).get_data(as_text=True))
+        self.assertEqual(self.post(self.friend, edit_url, {"_section": "cover", "_action": "reset"}).status_code, 302)
+        self.assertEqual(self.friend.get(cover_url).status_code, 404)
+        self.assertIn(title, self.friend.get(game_url).get_data(as_text=True))
+        self.assertEqual(self.post(self.friend, edit_url, {"_section": "title", "title": ""}).status_code, 302)
+        self.assertIn("<h1>Test World</h1>", self.friend.get(game_url).get_data(as_text=True))
+
+    def test_cover_and_title_migration_preserves_legacy_metadata(self):
+        with db.transaction() as conn:
+            conn.executescript("""
+                DROP TABLE game_metadata;
+                CREATE TABLE game_metadata (
+                    module TEXT PRIMARY KEY, description TEXT NOT NULL DEFAULT '',
+                    genres TEXT NOT NULL DEFAULT '[]', tags TEXT NOT NULL DEFAULT '[]',
+                    author INTEGER REFERENCES users(id) ON DELETE SET NULL,
+                    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO game_metadata(module,description,genres,tags)
+                VALUES ('test_world','Altbestand','["Puzzle"]','["Stichwort"]');
+            """)
+        community.migrate()
+        community.migrate()
+        with self.app.app_context():
+            row = db.query("SELECT * FROM game_metadata WHERE module='test_world'", one=True)
+            self.assertEqual((row["description"], row["genres"], row["tags"]), ("Altbestand", '["Puzzle"]', '["Stichwort"]'))
+            self.assertEqual(row["title"], "")
+            self.assertIsNone(row["cover"])
 
 
 if __name__ == "__main__":

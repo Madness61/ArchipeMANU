@@ -5,6 +5,7 @@ Archive validation never imports code.
 """
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 import hashlib
 import re
@@ -13,7 +14,7 @@ from urllib.parse import urlsplit
 import yaml
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, send_file, url_for
 
-from hub.services import artifact_changes
+from hub.services import artifact_changes, game_metadata
 from . import ap_bridge, apworld_library, auth, config, db, game_catalog, i18n
 
 bp = Blueprint("community", __name__)
@@ -37,6 +38,8 @@ def migrate():
         CREATE INDEX IF NOT EXISTS community_game_modules ON community_games(module);
         CREATE TABLE IF NOT EXISTS game_metadata(
             module TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '',
+            cover BLOB,
             description TEXT NOT NULL DEFAULT '',
             genres TEXT NOT NULL DEFAULT '[]',
             tags TEXT NOT NULL DEFAULT '[]',
@@ -44,6 +47,7 @@ def migrate():
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         """)
+        conn.execute("BEGIN IMMEDIATE")
         columns = {r["name"] for r in conn.execute("PRAGMA table_info(community_games)")}
         if "yaml_sha256" not in columns:
             conn.execute("ALTER TABLE community_games ADD COLUMN yaml_sha256 TEXT NOT NULL DEFAULT ''")
@@ -52,6 +56,11 @@ def migrate():
                 if path.is_file():
                     conn.execute("UPDATE community_games SET yaml_sha256=? WHERE sha256=?",
                                  (hashlib.sha256(path.read_bytes()).hexdigest(),row["sha256"]))
+        metadata_columns = {row["name"] for row in conn.execute("PRAGMA table_info(game_metadata)")}
+        if "title" not in metadata_columns:
+            conn.execute("ALTER TABLE game_metadata ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+        if "cover" not in metadata_columns:
+            conn.execute("ALTER TABLE game_metadata ADD COLUMN cover BLOB")
 
 
 def all_games(search=""):
@@ -102,15 +111,16 @@ def all_games(search=""):
             version["active"] = version["sha256"] == active_worlds.get(module)
     from hub.services import guides
     saved_guides = guides.all_by_slug()
-    metadata = {row["module"]: dict(row) for row in db.query(
-        "SELECT module,description,genres FROM game_metadata WHERE description<>'' OR genres<>'[]'")}
+    metadata = game_metadata.by_slug()
     owned_modules = {row["module"] for row in uploads if g.get("user") and row["created_by"] == g.user["id"]}
     for item in library.values():
+        item["native_name"] = item["name"]
+        item["name"] = game_metadata.display_name(item["slug"], item["native_name"])
         item["metadata"] = metadata.get(item["slug"], {})
         item["guide"] = saved_guides.get(item["slug"])
         item["can_edit_metadata"] = bool(g.get("user") and (g.user["is_admin"] or item["slug"] in owned_modules))
     return sorted([v for v in library.values() if
-                   search.casefold() in (v["name"] + " " + v["slug"] + " " + v["added_by"]).casefold()],
+                   search.casefold() in " ".join((v["name"], v["native_name"], v["slug"], v["added_by"])).casefold()],
                   key=lambda v: v["name"].casefold())
 
 
@@ -144,14 +154,24 @@ def save_metadata(slug, values):
         (slug, values["description"], db.dumps(values["genres"]), g.user["id"]))
 
 
-def save_metadata_field(slug, field, values):
+def save_metadata_field(slug, field, value):
     """Update one validated catalog field without overwriting another editor's work."""
-    if field not in ("description", "genres"):
+    if field not in ("description", "genres", "title", "cover"):
         raise ValueError("Unbekanntes Katalogfeld.")
-    db.execute(f"""INSERT INTO game_metadata(module,description,genres,author) VALUES (?,?,?,?)
+    db.execute(f"""INSERT INTO game_metadata(module,{field},author) VALUES (?,?,?)
         ON CONFLICT(module) DO UPDATE SET {field}=excluded.{field},
         author=excluded.author,updated_at=CURRENT_TIMESTAMP""",
-        (slug, values["description"], db.dumps(values["genres"]), g.user["id"]))
+        (slug, value, g.user["id"]))
+
+
+@bp.get("/games/<slug>/cover")
+def game_cover(slug):
+    if g.user is None:
+        abort(404)
+    row = db.query("SELECT cover FROM game_metadata WHERE module=? AND cover IS NOT NULL", (slug,), one=True)
+    if row is None:
+        abort(404)
+    return send_file(BytesIO(row["cover"]), mimetype="image/webp")
 
 
 @bp.route("/games/<slug>/metadata/edit", methods=["GET", "POST"])
@@ -164,19 +184,29 @@ def metadata_edit(slug):
     if not item["can_edit_metadata"]:
         abort(403)
     section = request.form.get("_section", "") if request.method == "POST" else ""
-    if section and section not in ("description", "genres"):
+    if section and section not in ("description", "genres", "title", "cover"):
         abort(400)
-    values = dict(description=item["catalog"]["description"],
+    values = dict(title=item["name"], description=item["catalog"]["description"],
                   genres=", ".join(item["catalog"]["genres"] if item["catalog"]["genres"] != ["Noch nicht zugeordnet"] else []))
     if request.method == "POST":
         values = {**values, **request.form}
         if request.form.get("_action") == "reset":
-            db.execute("DELETE FROM game_metadata WHERE module=?", (slug,))
+            if section == "cover":
+                save_metadata_field(slug, "cover", None)
+            elif not section:
+                db.execute("DELETE FROM game_metadata WHERE module=?", (slug,))
+            else:
+                abort(400)
             flash("Eigene Katalogangaben zurückgesetzt.", "info")
         else:
             try:
-                if section:
-                    save_metadata_field(slug, section, parse_metadata({section: request.form.get(section, "")}))
+                if section == "title":
+                    save_metadata_field(slug, section, game_metadata.validate_title(request.form.get("title", "")))
+                elif section == "cover":
+                    save_metadata_field(slug, section, game_metadata.prepare_cover(request.files.get("cover")))
+                elif section:
+                    value = parse_metadata({section: request.form.get(section, "")})[section]
+                    save_metadata_field(slug, section, db.dumps(value) if section == "genres" else value)
                 else:
                     save_metadata(slug, parse_metadata(request.form))
             except ValueError as exc:

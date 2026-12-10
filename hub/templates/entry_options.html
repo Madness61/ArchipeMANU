@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ _("Slotoptionen ·") }} {{ schema.game }}{% endblock %}
+{% block title %}{{ _("Slotoptionen ·") }} {{ schema.slug|game_title(schema.game) }}{% endblock %}
 {% block content %}
 {% set back = url_for('session_view', sid=room.id) %}
 {% set baseline_label = _('{v0} und Spielerprofil', v0=_(template_label)) %}

@@ -5,9 +5,9 @@
     <h2 class="visually-hidden">{{ _('Spieler') }}</h2>
     <div class="round-player-list" role="group" aria-label="{{ _('Spieler auswählen') }}">
     {% for slot in slots %}
-      <button type="button" class="round-player-choice" id="round-player-{{ loop.index0 }}" data-round-player="{{ slot.slot }}" data-game="{{ slot.game_name }}" {% if slot in own %}data-own="1"{% endif %} aria-pressed="{{ 'true' if slot == initial_slot else 'false' }}" aria-controls="round-player-detail">
+      <button type="button" class="round-player-choice" id="round-player-{{ loop.index0 }}" data-round-player="{{ slot.slot }}" data-game="{{ slot.game|game_title(slot.game_name) }}" {% if slot in own %}data-own="1"{% endif %} aria-pressed="{{ 'true' if slot == initial_slot else 'false' }}" aria-controls="round-player-detail">
         <span class="round-avatar" aria-hidden="true">{{ slot.slot[:1]|upper }}</span>
-        <span class="round-player-name"><strong>{{ slot.slot }}</strong><small>{{ slot.game_name }}</small></span>
+        <span class="round-player-name"><strong>{{ slot.slot }}</strong><small>{{ slot.game|game_title(slot.game_name) }}</small></span>
         <span class="round-player-score"><span data-player-percent></span><small data-player-goal></small></span>
       </button>
     {% endfor %}
@@ -16,7 +16,7 @@
   <article class="panel round-player-sheet" id="round-player-detail" aria-labelledby="round-player-name" tabindex="-1">
     <header class="round-player-heading">
       <span class="round-avatar round-avatar-large" id="round-player-avatar" aria-hidden="true">{{ initial_slot.slot[:1]|upper }}</span>
-      <div class="round-player-title"><h2 id="round-player-name">{{ initial_slot.slot }}</h2><p class="small muted" id="round-player-game">{{ initial_slot.game_name }}</p></div>
+      <div class="round-player-title"><h2 id="round-player-name">{{ initial_slot.slot }}</h2><p class="small muted" id="round-player-game">{{ initial_slot.game|game_title(initial_slot.game_name) }}</p></div>
       <span class="chip" id="round-player-goal">{{ _('Zielstatus unbekannt') }}</span>
       {% if yaml_slots %}
       <div id="round-player-yamls">
