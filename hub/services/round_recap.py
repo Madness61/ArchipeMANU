@@ -216,7 +216,7 @@ def accessible_builds(user, *, completed=False, seed_ids=(), choices=False):
         {extra} ORDER BY b.created_at DESC,b.id DESC""", args)
 
 
-def personal_slots(metadata, recap, uid):
+def personal_slots(metadata, recap, uid=None):
     players = {player['name']: player for player in recap['players']}
     found_at = {}
     for (sender, _), deliveries in recap['deliveries'].items():
@@ -224,7 +224,7 @@ def personal_slots(metadata, recap, uid):
             found_at[sender] = max(found_at.get(sender, 0), max(row['at'] for row in deliveries))
     result = []
     for index, slot in enumerate(metadata.get('slots', [])):
-        if slot.get('player_id') != uid:
+        if uid is not None and slot.get('player_id') != uid:
             continue
         name = slot['slot']
         player = players[name]
@@ -235,10 +235,28 @@ def personal_slots(metadata, recap, uid):
         for at in (found_at.get(name), recap.get('goal_observations', {}).get(name)):
             if at:
                 dates.append(live_store.iso(at))
-        result.append(dict(player, slug=slot.get('game'), version=slot.get('game_version'), index=index,
+        result.append(dict(player, player_id=slot.get('player_id'), slug=slot.get('game') or player['game'],
+                           version=slot.get('game_version'), index=index,
                            activity=activity, last_observed=max(dates, default=None),
                            yaml=not recap['race'] and name + '.yaml' in metadata.get('yamls', {})))
     return result
+
+
+def _archive_slots(build, metadata, uid):
+    if not build['completed_at']:
+        recap = presentation(build)
+        return personal_slots(metadata, recap, uid), recap['records']
+    # Keep one small projection per archived seed so traversing the archive can never evict its
+    # own cache entries. Delivery details and chart data stay in their bounded dashboard cache.
+    cache = current_app.extensions.setdefault('round_archive_cache', {})
+    key = (str(config.DB_PATH), build['id'])
+    version = revision(build)
+    entry = cache.get(key)
+    if not entry or entry[0] != version:
+        recap = presentation(build, version=version)
+        entry = (version, personal_slots(metadata, recap), recap['records'])
+        cache[key] = entry
+    return [dict(player) for player in entry[1] if player['player_id'] == uid], deepcopy(entry[2])
 
 
 def personal_history(user, state='', game='', page=1):
@@ -248,10 +266,9 @@ def personal_history(user, state='', game='', page=1):
         metadata = db.loads(build['snapshot'])
         if not any(slot.get('player_id') == user['id'] for slot in metadata.get('slots', [])):
             continue
-        recap = presentation(build)
-        players = personal_slots(metadata, recap, user['id'])
+        players, records = _archive_slots(build, metadata, user['id'])
         own = {player['name'] for player in players}
-        wins = [record for record in recap['records']
+        wins = [record for record in records
                 if any(own.intersection(winners) for winners in record['winners'])]
         for record in wins:
             target = awards if build['completed_at'] else provisional
@@ -323,7 +340,8 @@ def group_experience(user):
             item['played'] += played
         own = {slot['game'] for slot in slots if slot.get('player_id') == user['id'] and slot.get('game')}
         if any(counts[game]['personal_last'] < build['id'] for game in own):
-            for player in personal_slots(metadata, presentation(build), user['id']):
+            players, _ = _archive_slots(build, metadata, user['id'])
+            for player in players:
                 if player['activity'] and player['slug'] in counts:
                     item = counts[player['slug']]
                     item['personal_last'] = max(item['personal_last'], build['id'])

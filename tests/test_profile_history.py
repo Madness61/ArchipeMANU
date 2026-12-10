@@ -119,6 +119,13 @@ class ProfileHistoryTests(unittest.TestCase):
             self.assertIsNone(c['sends'])
             self.assertIsNone(c['span'])
             self.assertEqual(len(comparison['games'][0]['yaml_sources']), 2)
+            alternate = db.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
+                VALUES (?,'localhost',38282,1,CURRENT_TIMESTAMP)""", (second,))
+            mixed = round_comparison.compare(host, self.build(), [str(second), str(self.bid)])['columns'][0]
+            self.assertTrue(mixed['mixed'])
+            self.assertIsNone(mixed['sends'])
+            self.assertIsNone(mixed['deaths'])
+            db.execute('DELETE FROM hosted_rooms WHERE id=?', (alternate,))
         url = f'/sessions/1/builds/{self.bid}/live?compare=1'
         with patch('hub.live_routes.open_room', side_effect=AssertionError('comparison must stay read-only')):
             page = self.client.get(f'{url}&seed={second}&seed={self.bid}&seed={race}')
@@ -166,6 +173,25 @@ class ProfileHistoryTests(unittest.TestCase):
                                 item_id=1, flags=1, sender_game='Test World', recipient_game='Test World'), kind='items')
                 self.assertEqual(round_recap.presentation(build)['sends'], 1)
                 self.assertEqual(compute.call_count, 2)
+
+    def test_completed_archive_keeps_compact_results_beyond_dashboard_cache(self):
+        self.prepare()
+        with self.app.app_context():
+            end = '2026-11-29T12:00:00+00:00'
+            db.execute('UPDATE seed_builds SET completed_at=? WHERE id=?', (end, self.bid))
+            snapshot = self.build()['snapshot']
+            with db.transaction() as conn:
+                conn.executemany("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,completed_at)
+                    VALUES (1,'succeeded',?,'2026-11-28',?)""", [(snapshot, end)] * 34)
+            host = db.query('SELECT * FROM users WHERE id=1', one=True)
+            with patch.object(round_recap, '_presentation', wraps=round_recap._presentation) as compute:
+                archive = round_recap.personal_history(host)
+                self.assertEqual((archive['total'], archive['pages'], compute.call_count), (35,2,35))
+                self.assertEqual(len(round_recap.personal_history(host, page=2)['rounds']), 15)
+                self.assertEqual(compute.call_count, 35)
+                self.event(dict(public_type='Goal', player_slot='Host'))
+                self.assertEqual(round_recap.personal_history(host)['goals'], 1)
+                self.assertEqual(compute.call_count, 36)
 
     def test_race_recap_exposes_export_without_item_or_deathlink_totals(self):
         self.prepare()
