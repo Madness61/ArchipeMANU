@@ -13,8 +13,6 @@
   const teamSummary = liveStatus?.closest('.round-team-summary');
   const launch = $('round-server-start');
   const playerStates = new Map();
-  const connection = $('round-player-connection');
-  let latest;
 
   let view = 'play';
   let selected = choices.find(choice => choice.dataset.own) || choices[0];
@@ -55,9 +53,6 @@
     const helper = $('round-analysis-open');
     if (helper) helper.hidden = !selected.dataset.own;
     sheet.dataset.own = selected.dataset.own || '';
-    const completion = $('round-player-completion');
-    if (completion) completion.hidden = !selected.dataset.own;
-    window.HUB_CONNECTION?.render(connection, latest, sheet.dataset.slot, true);
   }
 
   function selectPlayer(choice) {
@@ -123,7 +118,6 @@
   });
 
   function render(data) {
-    latest = data;
     if (data.player_colors) window.HUB_UI.setPlayerColors(data.player_colors);
     if (launch) {
       const text = window.HUB_UI.roomStartLabel(data.room_start);
@@ -140,6 +134,8 @@
         else link.removeAttribute('href');
       }
     }
+    const goalsReached = $('round-goals-reached');
+    if (goalsReached && data.goals_reached) goalsReached.hidden = false;
     if (liveStatus) renderTeam(data);
     renderPlayers(data);
   }
@@ -171,7 +167,6 @@
       choice.querySelector('[data-player-goal]').textContent = goal(player.goal);
       choice.title = player.stale ? t('Dieser Fortschrittsstand ist veraltet.') : '';
       choice.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
-      window.HUB_CONNECTION?.badge(choice.querySelector('[data-player-presence]'), data.slot_status?.[player.name]?.state);
     }
     renderPlayer();
     document.dispatchEvent(new CustomEvent('hub:round-data', {detail: data.item_version}));
@@ -182,7 +177,6 @@
     busy = true;
     try {
       const url = new URL(root.dataset.live, location.href);
-      if (view === 'players' && connection?.open && !connection.hidden) url.searchParams.set('diagnosis', '1');
       const response = await fetch(url, {cache: 'no-store'});
       const data = await response.json();
       if (response.status === 401) {
@@ -194,9 +188,6 @@
       render(data);
     } catch (error) {
       readFailures = Math.min(readFailures + 1, 2);
-      latest = window.HUB_CONNECTION?.stale(latest);
-      for (const choice of choices) window.HUB_CONNECTION?.badge(choice.querySelector('[data-player-presence]'),
-        latest?.slot_status?.[choice.dataset.roundPlayer]?.state);
       renderPlayer();
       if (liveStatus) liveStatus.textContent = error.message;
     } finally {
@@ -210,12 +201,6 @@
   }
   document.addEventListener('hub:console-state', event => {
     if (event.detail.events?.some(entry => entry.kind === 'items' || entry.packet_type === 'Goal')) load();
-  });
-  connection?.addEventListener('toggle', () => { if (connection.open) load(); });
-  document.addEventListener('hub:item-receipt', event => {
-    if (!connection) return;
-    connection.dataset.pendingSlot = event.detail.pending ? event.detail.slot : '';
-    renderPlayer();
   });
   selectPlayer(selected);
   openView();

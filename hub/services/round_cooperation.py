@@ -113,10 +113,13 @@ def bookmarks(build, user_id, slot):
     observation = item_finder.observations(build, summary['players'], rows).get(player['id'])
     checked, missing = set(), set()
     analysis = {}
+    stale = False
     if observation:
         state, at, _ = observation
-        if state.get('synchronized', True) and time.time() - at <= 300:
-            checked, missing = set(state['checked']), set(state.get('missing', []))
+        checked = set(state['checked'])
+        stale = not state.get('synchronized', True) or time.time() - at > 300
+        if not stale:
+            missing = set(state.get('missing', []))
             if not build['completed_at']:
                 analysis = progression.job(build, slot, user_id)
     verified = analysis.get('state') == 'ready' and not analysis.get('inventory_stale')
@@ -134,6 +137,7 @@ def bookmarks(build, user_id, slot):
         checks.append(dict(id=location, name=locations.get(location), region=targets.get(location, {}).get('region'),
                            mark=row['mark'], note=row['note'],
                            status='checked' if location in checked else 'open' if location in missing or location in targets else 'unknown',
+                           stale=stale and location in checked,
                            reachable=(location in accessible) if location in targets else None,
                            newly_reachable=bool(location in new and row['created_at'] <= current_at)))
     return dict(checks=checks, ids=saved_ids, newly_reachable=sum(check['newly_reachable'] for check in checks))
@@ -211,7 +215,9 @@ def tasks(build, own, user_id, page):
             if row['finder'] is not None:
                 copies = [copy for copy in copies if (copy['finder'], copy['location_id']) == (row['finder'], row['location_id'])]
             task.update(found=sum(copy['check_status'] == 'checked' for copy in copies),
+                        sent=sum(copy.get('sent_at') is not None for copy in copies),
                         received=sum(copy['receipt_status'] == 'received' for copy in copies))
+            task['fulfilled'] = task['received'] >= task['quantity']
             if copies and row['show_world']:
                 task['world'] = copies[0]['finder_player']['name']
                 if row['show_location']:

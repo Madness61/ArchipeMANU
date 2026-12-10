@@ -594,32 +594,6 @@ def active_connections():
         ORDER BY stamp DESC""", (g.user["is_admin"], g.user["id"], g.user["id"], g.user["id"]))
 
 
-def completion_state(build):
-    """Manual goal confirmations, one per account in the immutable seed snapshot.
-
-    Current lobby selections may already belong to the next round. Deleted
-    accounts remain visible in the old snapshot but cannot block its completion.
-    """
-    players = {}
-    for slot in db.loads(build["snapshot"]).get("slots", []):
-        uid = slot["player_id"]
-        player = players.setdefault(uid, {"id": uid, "slots": [], "games": []})
-        player["slots"].append(slot["slot"])
-        player["games"].append(slot["game_name"])
-    users = {row["id"]: row["username"] for row in db.query("SELECT id,username FROM users")}
-    confirmations = {row["user_id"]: row["finished_at"] for row in db.query(
-        "SELECT user_id,finished_at FROM seed_completions WHERE build_id=?", (build["id"],))}
-    for uid, player in players.items():
-        player.update(name=users.get(uid, ", ".join(player["slots"])),
-                      deleted=uid not in users, finished=uid in confirmations,
-                      finished_at=confirmations.get(uid))
-    eligible = [p for p in players.values() if not p["deleted"]]
-    own = players.get(g.user["id"]) if g.user else None
-    return dict(players=list(players.values()), total=len(eligible),
-                finished_count=sum(p["finished"] for p in eligible),
-                own=own, completed_at=build["completed_at"])
-
-
 def clone_from_build(room, build, user_id):
     """Use frozen seed settings; a reopened lobby may describe another evening."""
     snapshot = db.loads(build['snapshot'])
@@ -788,7 +762,6 @@ def play_context(sid, build_id):
     from hub import rounds
     return dict(personal_files=rounds.personal_files(build, own, assets, distribution), room=room, build=build, hosted=hosted,
                            live_connection=live_store.current(build_id),
-                           completion=completion_state(build),
                            can_manage_session=_manager(room),
                            setup_infos={slot["game"]: game_catalog.details(slot["game"], slot["game_name"], metadata.get(slot["game"]), guides.get(slot["game"])) for slot in own},
                            stats=distribution, race=bool(snapshot.get("race")),

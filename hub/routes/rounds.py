@@ -28,8 +28,10 @@ def entry_world_version(eid):
 @bp.route('/seeds')
 def seed_list():
     mvp._user()
-    rows = db.query('SELECT b.id, b.session_id, b.status, b.created_at, b.completed_at,\n        s.name AS session_name FROM seed_builds b\n        JOIN sessions s ON s.id=b.session_id\n        WHERE (?=1 OR s.created_by=? OR EXISTS (\n            SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?\n        ) OR EXISTS (\n            SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?\n        )) ORDER BY b.id DESC LIMIT 100', (g.user['is_admin'], g.user['id'], g.user['id'], g.user['id']))
-    return render_template('seeds.html', builds=rows)
+    from hub.live_store import goals_reached
+
+    rows = db.query('SELECT b.id, b.session_id, b.status, b.created_at, b.completed_at, b.snapshot,\n        s.name AS session_name FROM seed_builds b\n        JOIN sessions s ON s.id=b.session_id\n        WHERE (?=1 OR s.created_by=? OR EXISTS (\n            SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?\n        ) OR EXISTS (\n            SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?\n        )) ORDER BY b.id DESC LIMIT 100', (g.user['is_admin'], g.user['id'], g.user['id'], g.user['id']))
+    return render_template('seeds.html', builds=[dict(row, goals_reached=goals_reached(row)) for row in rows])
 
 @bp.route('/lobbies')
 @bp.route('/rounds')
@@ -230,39 +232,36 @@ def active_lobby():
         return redirect(url_for('mvp.play_page', sid=connections[0]['session_id'], build_id=connections[0]['build_id']))
     return render_template('active_lobbies.html', connections=connections)
 
-@bp.route('/sessions/<int:sid>/builds/<int:build_id>/finish', methods=['POST'])
+@bp.post('/sessions/<int:sid>/builds/<int:build_id>/finish')
 def finish_game(sid, build_id):
     mvp._assert_access(mvp._session(sid))
-    if request.form.get('finished') not in ('0', '1'):
-        abort(400, 'Bitte den Spielstatus ausdrücklich bestätigen oder zurücknehmen.')
-    with mvp._LOCK:
-        conn = db.get()
+    if not db.query('SELECT 1 FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True):
+        abort(404)
+    abort(410, 'Archipelago bestätigt Spielziele jetzt automatisch.')
+
+
+@bp.post('/sessions/<int:sid>/builds/<int:build_id>/archive')
+def archive_round(sid, build_id):
+    room = mvp._session(sid)
+    mvp._assert_access(room)
+    if not mvp._manager(room):
+        abort(403)
+    with mvp._LOCK, db.transaction() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        try:
-            build = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
-            if not build:
-                abort(404)
-            state = mvp.completion_state(build)
-            if not state['own'] or state['own']['deleted']:
-                abort(403, 'Nur Spieler mit eigenem Slot können ihr Spielziel bestätigen.')
-            if build['status'] != 'succeeded' or not db.query('SELECT 1 FROM hosted_rooms WHERE build_id=?', (build_id,), one=True):
-                abort(409, 'Die Runde muss zuerst generiert und ihre Verbindung eingerichtet werden.')
-            if not build['completed_at']:
-                if request.form.get('finished') == '0':
-                    conn.execute('DELETE FROM seed_completions WHERE build_id=? AND user_id=?', (build_id, g.user['id']))
-                else:
-                    conn.execute('INSERT OR IGNORE INTO seed_completions(build_id,user_id,finished_at) VALUES (?,?,?)', (build_id, g.user['id'], mvp.utc_now()))
-                state = mvp.completion_state(build)
-                if state['total'] and state['finished_count'] == state['total']:
-                    now = mvp.utc_now()
-                    conn.execute('UPDATE seed_builds SET completed_at=? WHERE id=?', (now, build_id))
-                    conn.execute("UPDATE sessions SET completed_at=?,locked=1 WHERE id=? AND locked=1\n                        AND ?=(SELECT MAX(id) FROM seed_builds WHERE session_id=? AND status IN ('queued','running','cancelling','succeeded'))\n                        AND ?=(SELECT h.build_id FROM hosted_rooms h JOIN seed_builds b ON b.id=h.build_id\n                            WHERE b.session_id=? ORDER BY h.id DESC LIMIT 1)", (now, sid, build_id, sid, build_id, sid))
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-    flash('Dein Spielstatus wurde gespeichert.', 'info')
-    return redirect(url_for('mvp.play_page', sid=sid, build_id=build_id, _anchor='completion'))
+        build = conn.execute('SELECT status,completed_at FROM seed_builds WHERE id=? AND session_id=?',
+                             (build_id, sid)).fetchone()
+        if not build:
+            abort(404)
+        if build['status'] != 'succeeded':
+            abort(409)
+        if not build['completed_at']:
+            now = mvp.utc_now()
+            conn.execute('UPDATE seed_builds SET completed_at=? WHERE id=?', (now, build_id))
+            conn.execute("""UPDATE sessions SET completed_at=? WHERE id=? AND locked=1
+                AND ?=(SELECT MAX(id) FROM seed_builds WHERE session_id=?
+                       AND status IN ('queued','running','cancelling','succeeded'))""", (now, sid, build_id, sid))
+    return redirect(url_for('mvp.play_page', sid=sid, build_id=build_id, _anchor='round-recap'))
+
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/status')
 def build_status(sid, build_id):

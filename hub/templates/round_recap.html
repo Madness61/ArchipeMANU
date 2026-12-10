@@ -18,6 +18,7 @@
       {% if build.completed_at and not in_statistics %}<h2 class="recap-title">{{ round_name }}</h2>
       {% else %}<h2>{{ _('Rundenrekorde') }}</h2>{% endif %}
       <p class="small muted recap-state">{{ _('Rundenrückblick') if build.completed_at else _('Vorläufige Rekorde') }} · {{ _('Seed #') }}{{ build.id }}</p>
+      {% if recap.summary.goals_reached %}<span class="chip ok">{{ _('Alle Spielziele erreicht') }}</span>{% elif build.completed_at and recap.summary.known_goals < recap.players|length %}<span class="chip">{{ _('Historischer Zielstatus unvollständig') }}</span>{% endif %}
     </div>
     {% if build.completed_at %}<button type="button" class="small" data-recap-export data-round-name="{{ round_name }}">{{ icon('download') }} {{ _('Als PNG speichern') }}</button>{% endif %}
   </div>

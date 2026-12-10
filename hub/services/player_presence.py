@@ -51,39 +51,42 @@ class Presence:
         with self.lock:
             self.current.clear()
 
-    def observe(self, packet, players, team, observer_slot, at):
+    def observe(self, packet, players, team, observer_slot, at, aliases=None):
         kind = packet.get('type')
         with self.lock:
             if kind == 'CommandResult':
                 self.roster(packet, players, team, observer_slot, at)
+                self.status_roster(packet, players, team, at, aliases or {})
                 return
             number = packet.get('slot')
             if (type(number) is not int or packet.get('team') != team or number not in players
                     or players[number]['type'] != 1):
                 return
             slot = players[number]['name']
-            counts = self.current.setdefault(slot, dict(total=None, game=0))
+            counts = self.current.setdefault(slot, dict(total=None, game=0, aux=0))
             previous = self.state(counts)
             if kind == 'Join':
                 client = _client_kind(packet.get('tags'))
                 if counts['total'] is not None:
                     counts['total'] += 1
-                if client == 'game':
-                    counts['game'] += 1
+                if client in ('game', 'aux'):
+                    counts[client] += 1
             elif kind in ('Part', 'TagsChanged'):
                 client = _departing_kind(packet) if kind == 'Part' else None
                 # Without a socket ID, an ambiguous departure could remove one
                 # of the gameplay connections we previously observed.
-                if client != 'aux':
-                    counts['game'] = max(0, counts['game'] - 1)
+                for role in ('game', 'aux'):
+                    if client is None or client == role:
+                        counts[role] = max(0, counts[role] - 1)
                 if kind == 'Part' and counts['total'] is not None:
                     counts['total'] = counts['total'] - 1 if counts['total'] else None
                 if kind == 'TagsChanged':
-                    if _client_kind(packet.get('tags')) == 'game':
-                        counts['game'] += 1
+                    new_kind = _client_kind(packet.get('tags'))
+                    if new_kind in ('game', 'aux'):
+                        counts[new_kind] += 1
             else:
                 return
-            if counts['total'] is not None and counts['total'] < counts['game']:
+            if counts['total'] is not None and counts['total'] < counts['game'] + counts['aux']:
                 counts['total'] = None
             self.remember(slot, counts, at, kind, client if kind == 'Join' else None, previous)
 
@@ -108,8 +111,41 @@ class Presence:
             return
         for name, field in zip(names, match.groups()[1:]):
             if field.startswith('('):
-                self.current[name] = counts = dict(total=0, game=0)
+                self.current[name] = counts = dict(total=0, game=0, aux=0)
                 self.remember(name, counts, at, 'Roster')
+
+    def status_roster(self, packet, players, team, at, aliases):
+        # MultiServer's private !status reply reports socket counts by alias.
+        # Socket counts can rule out a client, but cannot prove gameplay.
+        data = packet.get('data')
+        if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+            return
+        text = data[0].get('text')
+        prefix = f'Player Status on team {team}:\n'
+        if not isinstance(text, str) or not text.startswith(prefix) or len(text) > 65536:
+            return
+        names = {}
+        for number, player in players.items():
+            alias = aliases.get(number) or player['name']
+            if '\n' in alias or alias in names:
+                return
+            names[alias] = player
+        observed = {}
+        for line in text[len(prefix):].splitlines():
+            match = re.fullmatch(r'(.+) has (\d{1,6}) connections?(?: and (?:has finished|is ready))?\. \(\d+/\d+\)', line)
+            if not match or match[1] not in names or match[1] in observed:
+                return
+            observed[match[1]] = int(match[2])
+        for alias, count in observed.items():
+            player = names[alias]
+            if player['type'] != 1:
+                continue
+            slot = player['name']
+            counts = self.current.setdefault(slot, dict(total=None, game=0, aux=0))
+            if count < counts['game'] + counts['aux']:
+                counts.update(game=0, aux=0)
+            counts['total'] = count
+            self.remember(slot, counts, at, 'Roster')
 
     def remember(self, slot, counts, at, event, client=None, previous=None):
         state = self.state(counts)
@@ -126,7 +162,7 @@ class Presence:
     def state(counts):
         if counts['game']:
             return 'connected'
-        if counts['total'] == 0:
+        if counts['total'] == counts['aux']:
             return 'disconnected'
         return 'unknown'
 

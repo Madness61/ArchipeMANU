@@ -67,6 +67,7 @@ class FakeAP:
         self.send(wire,[{"cmd":"RoomInfo","seed_name":self.seed,"password":bool(self.password),
                          "version":{"major":0,"minor":6,"build":8,"class":"Version"},"games":[self.game]}])
         name = None
+        tags = []
         try:
             for frame in wire:
                 for packet in json.loads(frame):
@@ -80,6 +81,7 @@ class FakeAP:
                             self.send(wire,[{"cmd":"ConnectionRefused","errors":["InvalidSlot"]}])
                             continue
                         name = packet["name"]
+                        tags = packet['tags']
                         slot = self.names.index(name)+1
                         players = [{"team":0,"slot":i,"alias":n,"name":n,"class":"NetworkPlayer"}
                                    for i,n in enumerate(self.names,1)]
@@ -113,6 +115,13 @@ class FakeAP:
                         self.send(wire, [dict(cmd='Retrieved', keys={key:self.hints.get(key, []) for key in packet['keys']})])
                     elif cmd == "Say":
                         text = packet["text"]
+                        if text == '!status' and 'ArchipeMANU-Reader' in tags:
+                            lines = ['Player Status on team 0:']
+                            lines.extend(f'{player} has {1 if player == name else 0} connections. (0/3)'
+                                         for player in self.names)
+                            self.send(wire, [dict(cmd='PrintJSON', type='CommandResult',
+                                                  data=[dict(text='\n'.join(lines))])])
+                            continue
                         self.commands.append((name,text))
                         if text.startswith("!hint"):
                             self.send(wire,[{"cmd":"PrintJSON","type":"Hint","data":[{"text":f"Privater Hinweis für {name}: Deep Cave - Boss <script>never_execute()</script>"}]}])

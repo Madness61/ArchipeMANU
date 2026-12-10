@@ -46,6 +46,20 @@ class PlayerPresenceTests(unittest.TestCase):
         self.packet('Part', at=8, data=[dict(text="Player has left the game. Client(0.6.8), ['AP'].")])
         self.assertEqual(self.state(), dict(state='disconnected', observed_at=8, joined_at=7, parted_at=8))
 
+    def test_private_status_counts_only_prove_absence(self):
+        def roster(connections):
+            text = f'Player Status on team 0:\nReader has 1 connection. (0/20)\nPlayer has {connections} connections. (20/20)'
+            self.packet('CommandResult', data=[dict(text=text)])
+
+        roster(2)
+        self.assertEqual(self.state(), dict(state='unknown'))
+        roster(0)
+        self.assertEqual(self.state()['state'], 'disconnected')
+        self.packet('Join', tags=['Tracker'])
+        self.assertEqual(self.state()['state'], 'disconnected')
+        self.packet('Join', tags=['AP'])
+        self.assertEqual(self.state()['state'], 'connected')
+
     def test_gap_and_address_change_discard_current_evidence(self):
         self.packet('Join', tags=['AP'])
         self.assertEqual(self.state(covered=False)['state'], 'stale')

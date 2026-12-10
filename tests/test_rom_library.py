@@ -130,6 +130,22 @@ class ROMLibraryTests(unittest.TestCase):
         with db.transaction() as conn:
             self.assertEqual(conn.execute("SELECT slot_name FROM users WHERE username='Legacy'").fetchone()[0], "Legacy")
 
+    def test_installation_offers_managed_upload_with_a_compatible_local_rom(self):
+        original = config.AP_SOURCE / 'local.bin'
+        original.write_bytes(ORIGINAL)
+        self.host.write_text('test_world_options:\n  rom_file: local.bin\n', encoding='utf-8')
+        page = '/games/test_world?tab=installation'
+        local = self.trusted.get(page).text
+        self.assertIn('Lokale Archipelago-Konfiguration', local)
+        self.assertIn('Verwaltete ROM hinterlegen', local)
+        self.assertNotIn('data-rom-upload', self.player.get(page).text)
+        self.assertEqual(self.upload(self.trusted, OTHER).status_code, 200)
+        managed = self.admin.get(page).text
+        self.assertIn('Verwaltete ROM-Bibliothek', managed)
+        self.assertIn('Verwaltete ROM ersetzen', managed)
+        self.assertNotIn('data-rom-upload', self.trusted.get(page).text)
+        self.assertEqual(original.read_bytes(), ORIGINAL)
+
     def test_multiple_inputs_local_fallback_and_version_change(self):
         self.add_game("test_world", "Test World", [requirement("rom_file", ORIGINAL), requirement("extra", OTHER)])
         self.write_schemas()

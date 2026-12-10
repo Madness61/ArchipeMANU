@@ -13,7 +13,7 @@
   <div class="row spread"><h2 id="round-comparison-title">{{ _('Runden vergleichen') }}</h2>
     <a href="{{ url_for('live.dashboard',sid=room.id, build_id=build.id) }}">{{ _('Zur Rundenstatistik') }}</a>
   </div>
-  {% if comparison.choices|length < 2 %}<p class="muted">{{ _('Sobald zwei zugängliche Runden abgeschlossen sind, kannst du sie hier vergleichen.') }}</p>
+  {% if comparison.choices|length < 2 %}<p class="muted">{{ _('Hier kannst du archivierte Seeds und Seeds mit vollständig erreichten Spielzielen vergleichen.') }}</p>
   {% else %}
   <form method="get" action="{{ url_for('live.dashboard', sid=room.id, build_id=build.id) }}" class="archive-filters">
     <input type="hidden" name="compare" value="1">
@@ -30,7 +30,7 @@
     <button class="primary">{{ _('Vergleichen') }}</button>
   </form>
   {% endif %}
-  {% if comparison.error %}<p class="status-note warn" role="status">{{ _('Wähle zwei oder drei verschiedene zugängliche, abgeschlossene Seeds.') }}</p>{% endif %}
+  {% if comparison.error %}<p class="status-note warn" role="status">{{ _('Wähle zwei oder drei verschiedene Seeds aus der Liste.') }}</p>{% endif %}
   {% if comparison.columns %}
   <p class="muted small">{{ _('Spiele, Einstellungen, APWorld-Versionen und Aufzeichnungszeiträume können sich unterscheiden.') }}</p>
   <div class="table-wrap" tabindex="0" role="region" aria-label="{{ _('Runden vergleichen') }}">
@@ -39,7 +39,8 @@
       {% for col in comparison.columns %}<th scope="col" data-seed-column="{{ col.id }}">
         <a href="{{ url_for('live.dashboard', sid=col.session_id, build_id=col.id) }}">{{ col.session_name }} · #{{ col.id }}</a>
         {% if col.seed_name %}{{ suffix(col.seed_name) }}{% endif %}
-        {{ suffix(col.completed_at|localdate) }}
+        {% if col.goals_reached %}{{ suffix(_('Alle Spielziele erreicht')) }}{% endif %}
+        {% if col.completed_at %}{{ suffix(_('Archiviert')) }}{{ suffix(col.completed_at|localdate) }}{% endif %}
         {% if col.mixed %}{{ suffix(_('Mehrere beobachtete Spieldurchläufe')) }}{% endif %}
         {% if col.race %}{{ suffix(_('Race-Modus')) }}{% endif %}
       </th>{% endfor %}</tr></thead>

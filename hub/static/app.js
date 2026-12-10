@@ -171,7 +171,6 @@
       filter(false);
     });
     libraryFilters.querySelector("[data-filter-submit]").hidden = true;
-    libraryFilters.querySelector(".live-filter-hint").hidden = false;
     filter(false);
   }
 
@@ -329,8 +328,12 @@
   }));
 
   // Session page: template dropdowns depend on the chosen game.
-  const templatesFor = (slug) => fetch(window.HUB_TEMPLATES_URL.replace("__SLUG__", encodeURIComponent(slug))).then((r) => r.json());
-  const label = (t) => (t.is_default ? "★ " : "") + (t.ref==='default'?window.HUB_I18N.t(t.name):t.name) + ' · ' + window.HUB_I18N.t(t.ref === 'default' ? window.HUB_I18N.t('Spielvorgaben') : t.source)
+  const templatesFor = async slug => {
+    const response = await fetch(window.HUB_TEMPLATES_URL.replace("__SLUG__", encodeURIComponent(slug)));
+    if (!response.ok) throw new Error();
+    return response.json();
+  };
+  const label = t => t.name + (t.ref === 'default' ? '' : ' · ' + (t.is_default ? window.HUB_I18N.t('Gruppen-Standard') : t.source))
     + (t.summary?.length ? window.HUB_I18N.t(' · {v0} Änderungen',{v0:t.summary.length.toLocaleString(window.HUB_I18N.locale)}) : "");
   const templateOption = (t) => {
     const option = new Option(label(t) + (t.compatible === false ? window.HUB_I18N.t(' (inkompatibel)') : ""), t.ref);
@@ -345,7 +348,7 @@
     let currentTemplates = null;
     const explainTemplate = () => {
       const list = currentTemplates || window.HUB_SELECTION_TEMPLATES || [];
-      const selected = list.find(t => t.ref === addRef.value) || (addRef.value === "" ? list.find(t => t.is_default) : null);
+      const selected = list.find(t => t.ref === addRef.value);
       const compare = document.querySelector("[data-lobby-template-compare]");
       if (compare) {
         compare.hidden = !addGame.value;
@@ -395,16 +398,41 @@
       const editor = document.getElementById("selection-editor");
       if (editor) editor.hidden = true;
       currentTemplates = [];
-      addRef.replaceChildren(new Option(window.HUB_I18N.t("Standardauswahl der Gruppe"), ""));
+      const warning = document.getElementById("template-default-warning");
+      if (warning) warning.hidden = true;
+      addRef.replaceChildren(new Option(slug ? window.HUB_I18N.t("Vorlagen werden geladen …") : window.HUB_I18N.t("Spiel wählen …"), ""));
       explainTemplate();
       if (!slug) return;
       templatesFor(slug).then((list) => {
         if (currentRequest === templateRequest && addGame.value === slug) {
-          list.forEach((t) => addRef.add(templateOption(t)));
+          const standard = list.find(t => t.preselected);
+          const saved = slug === addRef.dataset.savedGame && list.find(t => t.ref === addRef.dataset.savedRef);
+          addRef.replaceChildren(...list.map(templateOption));
+          if (saved) {
+            addRef.value = saved.ref;
+            addRef.selectedOptions[0].disabled = false;
+          } else if (slug === addRef.dataset.savedGame && addRef.dataset.savedRef) {
+            const option = new Option(window.HUB_I18N.t("Gespeicherte Vorlage"), addRef.dataset.savedRef);
+            addRef.add(option);
+            addRef.value = option.value;
+          } else if (standard) {
+            addRef.value = standard.ref;
+          }
+          if (warning) {
+            warning.textContent = standard?.group_warning || "";
+            warning.hidden = !warning.textContent;
+          }
           currentTemplates = list;
           explainTemplate();
         }
-      }).catch(() => { addRef.title = window.HUB_I18N.t("Vorlagen konnten nicht geladen werden. Die Auswahl funktioniert auch mit dem Gruppen-Standard."); });
+      }).catch(() => {
+        if (currentRequest !== templateRequest) return;
+        addRef.replaceChildren(new Option(window.HUB_I18N.t("Vorlagen konnten nicht geladen werden."), ""));
+        if (warning) {
+          warning.textContent = window.HUB_I18N.t("Vorlagen konnten nicht geladen werden. Die Auswahl funktioniert auch mit dem Gruppen-Standard.");
+          warning.hidden = false;
+        }
+      });
     });
     addRef.addEventListener("change", () => {
       const editor = document.getElementById("selection-editor");

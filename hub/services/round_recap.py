@@ -87,7 +87,7 @@ def companion(build, endpoint):
     deaths = deathlinks.presentation(build, compact=True) if not mixed else deathlinks.unavailable('mixed_runs')
     overview = dict(progress=summary['progress'], goals=summary['goals'], known_goals=summary['known_goals'],
                     stale=summary['stale'], updated_at=summary['updated_at'], mixed=mixed,
-                    completed=bool(build['completed_at']), deathlinks=deaths['total'],
+                    completed=bool(build['completed_at']), goals_reached=summary['goals_reached'], deathlinks=deaths['total'],
                     incomplete=deaths.get('incomplete', False), unassigned=deaths.get('unassigned', 0))
     counts = {row['slot']: row['count'] for row in deaths['ranking']}
     overview['players'] = [dict(name=p['name'], game=p['game'], progress=p['progress'], checks=p['checks'],
@@ -138,7 +138,7 @@ def _presentation(build, death_data=None):
             name = payload['player_slot']
             if payload.get('origin') == 'server':
                 activity_times.append(row['observed_at'])
-            if name not in goals:
+            if name not in goals and not payload.get('synchronized'):
                 goals[name] = row['observed_at']
                 highlights.append(dict(kind='goal', player=name, at=live_store.iso(row['observed_at'])))
         if payload.get('public_type') == 'Hint' and payload.get('hint_key'):
@@ -195,25 +195,28 @@ def accessible_builds(user, *, completed=False, seed_ids=(), choices=False):
     """Use the same participant/host boundaries as live statistics."""
     uid = user['id']
     columns = 'b.id,b.session_id,b.seed_name,b.created_at,b.completed_at,s.name AS session_name'
-    if not choices:
+    if choices and completed:
+        columns += ',b.status,b.snapshot'
+    elif not choices:
         columns += """,b.status,b.snapshot,b.stats_json,
         EXISTS(SELECT 1 FROM hosted_rooms h WHERE h.build_id=b.id) AS hosted,
         EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
                 AND e.kind='items' AND json_extract(e.payload,'$.type')='item') AS observed_play"""
     filters, args = [], [user['is_admin'], uid, uid, uid]
-    if completed:
-        filters.append("b.completed_at IS NOT NULL AND b.completed_at<>''")
     if seed_ids:
         placeholders = ','.join('?' for _ in seed_ids)
         filters.append(f'b.id IN ({placeholders})')
         args.extend(seed_ids)
     extra = ''.join(f' AND {condition}' for condition in filters)
-    return db.query(f"""SELECT {columns} FROM seed_builds b
+    rows = db.query(f"""SELECT {columns} FROM seed_builds b
         JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
         AND (? OR s.created_by=? OR EXISTS(
             SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?)
             OR EXISTS(SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?))
         {extra} ORDER BY b.created_at DESC,b.id DESC""", args)
+    if completed:
+        return [row for row in rows if row['completed_at'] or live_store.goals_reached(row)]
+    return rows
 
 
 def personal_slots(metadata, recap, uid=None):
@@ -290,17 +293,18 @@ def personal_history(user, state='', game='', page=1):
                 info['latest'] = player['last_observed']
         for slug in played_games:
             library[slug]['seeds'] += 1
-        completed = bool(build['completed_at'])
+        archived = bool(build['completed_at'])
+        completed = live_store.goals_reached(build)
         activity = bool(played_games)
         history.append(dict(id=build['id'], session_id=build['session_id'], name=build['session_name'],
-                            seed=build['seed_name'], created_at=build['created_at'], completed=completed,
-                            state='completed' if completed else 'running' if build['hosted'] or activity else 'generated',
+                            seed=build['seed_name'], created_at=build['created_at'], completed=completed, archived=archived,
+                            state='archived' if archived else 'running' if build['hosted'] or activity else 'generated',
                             activity=activity, players=players,
                             games=sorted({p['game'] for p in players}), records=wins,
                             finished=bool(confirmation), goals=sum(p['goal'] is True for p in players),
                             unknown_goals=sum(p['goal'] is None for p in players), slots=len(players)))
     games = sorted(library.values(), key=lambda row: row['name'].casefold())
-    matching = [row for row in history if (not state or state == row['state'])
+    matching = [row for row in history if (not state or state == row['state'] or state == 'completed' and row['completed'])
                 and (not game or any(p['slug'] == game for p in row['players']))]
     pages = max(1, (len(matching) + 19) // 20)
     page = max(1, min(page, pages))
@@ -326,7 +330,8 @@ def group_experience(user):
     for build in accessible_builds(user):
         metadata = db.loads(build['snapshot'])
         slots = metadata.get('slots', [])
-        played = bool(build['completed_at'] or build['observed_play'])
+        completed = live_store.goals_reached(build)
+        played = bool(build['completed_at'] or build['observed_play'] or completed)
         if not played:
             for room in db.query('SELECT id,room_json FROM live_rooms WHERE build_id=?', (build['id'],)):
                 if live_store.seed_matches(db.loads(room['room_json']), slots) and db.query(
@@ -336,7 +341,7 @@ def group_experience(user):
         for game in {slot['game'] for slot in slots if slot.get('game')}:
             item = counts.setdefault(game, dict(rounds=0, completed=0, played=0, personal_last=0))
             item['rounds'] += 1
-            item['completed'] += bool(build['completed_at'])
+            item['completed'] += completed
             item['played'] += played
         own = {slot['game'] for slot in slots if slot.get('player_id') == user['id'] and slot.get('game')}
         if any(counts[game]['personal_last'] < build['id'] for game in own):

@@ -11,7 +11,7 @@
   <td><strong>#{{ b.id }}</strong></td>
   <td>{{ b.session_name }}</td>
   <td class="muted small">{{ b.created_at|localdate }}</td>
-  <td><span class="chip {{ _('ok') if b.status=='succeeded' else 'err' if b.status=='failed' else 'warn' }}">{{ _('Abgeschlossen') if b.completed_at else _(status_labels.get(b.status,b.status)) }}</span></td>
+  <td><span class="chip {{ _('ok') if b.status=='succeeded' else 'err' if b.status=='failed' else 'warn' }}">{{ _('Archiviert') if b.completed_at else _(status_labels.get(b.status,b.status)) }}</span>{% if b.goals_reached %} <span class="chip ok">{{ _('Alle Spielziele erreicht') }}</span>{% endif %}</td>
   <td><a href="{{ url_for('mvp.build_stats', sid=b.session_id, build_id=b.id) }}" class="btn">{{ _("Statistik ansehen") }}</a>
   {% if b.status=='succeeded' %}<a href="{{ url_for('mvp.play_page', sid=b.session_id, build_id=b.id) }}" class="btn">{{ _('Runde ansehen') if b.completed_at else _('Jetzt spielen') }}</a>{% endif %}
   {% if g.user.is_admin %}<form method="post" action="{{ url_for('admin_delete_seed', bid=b.id) }}" class="inline" data-confirm="{{ _("Seed #{v0} samt Analyse, Verbindungsdaten und Dateien dauerhaft löschen? Die Lobby bleibt erhalten.",v0=(b.id)) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="danger small" {% if b.status in ['queued','running','cancelling'] %}disabled{% endif %}>{{ _("Seed löschen") }}</button></form>{% endif %}</td>

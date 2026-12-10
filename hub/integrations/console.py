@@ -548,8 +548,10 @@ class Client:
                 payload = dict(parts=parts, actor_slot=self.slot_name, message_type=str(kind or '')[:64])
                 if kind == 'Hint' and 'item' in packet and 'receiving' in packet:
                     item = network_item(packet['item'])
-                    payload['hint_key'] = hint_key(self.endpoint['id'], self.team, integer(packet['receiving']),
+                    receiving = integer(packet['receiving'])
+                    payload['hint_key'] = hint_key(self.endpoint['id'], self.team, receiving,
                                                    item['player'], item['location'], item['item'])
+                    payload['hint_recipient'] = self.players.get(receiving, {}).get('name')
                 record(self.path, self.build_id, self.user_id,
                        "chat" if kind == "Chat" else "system", payload,
                        hosted_id=self.endpoint["id"])

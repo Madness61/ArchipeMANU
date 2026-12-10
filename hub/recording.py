@@ -75,6 +75,8 @@ class Recorder(ap_console.Client):
         self.pending_public = None
         self.pending_size = 0
         self.hint_keys = set()
+        self.goal_keys = {}
+        self.open_goals = set()
         self.hint_seen = None
         self.deathlink_aliases = {}
         self.presence = player_presence.Presence()
@@ -114,6 +116,8 @@ class Recorder(ap_console.Client):
             self.presence.gap()
             self.pending_public = None
             self.hint_keys.clear()
+            self.goal_keys.clear()
+            self.open_goals.clear()
             self.hint_seen = None
 
     def packet(self, packet, *, observed_at=None):
@@ -124,7 +128,7 @@ class Recorder(ap_console.Client):
         if (cmd == 'PrintJSON' and self.state == 'connected'
                 and packet.get('type') in ('Join', 'Part', 'TagsChanged', 'CommandResult')):
             self.presence.observe(packet, self.players, self.team, self.slot_name,
-                                  time.time() if observed_at is None else observed_at)
+                                  time.time() if observed_at is None else observed_at, self.deathlink_aliases)
         kind = self.public_type(packet) if self.automatic and cmd == 'PrintJSON' else None
         if kind:
             if administrative_message(packet) or ap_console.reader_presence(packet):
@@ -140,6 +144,7 @@ class Recorder(ap_console.Client):
                     self.pending_public.append((packet, observed_at))
             return
         if self.automatic and self.state == 'connected' and cmd in ('Retrieved', 'SetReply'):
+            self.goal_snapshot(packet)
             self.hint_snapshot(packet)
             return
         if cmd=='RoomInfo':
@@ -178,15 +183,22 @@ class Recorder(ap_console.Client):
                 self.packet(event, observed_at=at)
             if self.pending_size > HANDSHAKE_EVENT_LIMIT:
                 self.note('Beim Verbindungsaufbau konnten nicht alle öffentlichen Meldungen aufgezeichnet werden.')
-            keys = [f'_read_hints_{self.team}_{slot}' for slot in sorted(self.players)]
-            self.hint_keys = set(keys)
-            # Subscribe before taking the baseline so subsequent changes use the same socket.
-            self.wire.send(db.dumps([dict(cmd='SetNotify', keys=keys), dict(cmd='Get', keys=keys)]))
+            hints = [f'_read_hints_{self.team}_{slot}' for slot in sorted(self.players)]
+            self.hint_keys = set(hints)
+            self.goal_keys = {f'_read_client_status_{self.team}_{number}': player['name']
+                              for number, player in self.players.items() if player['type'] == 1}
+            # Baselines and changes come from the same seed-verified socket.
+            keys = hints + list(self.goal_keys)
+            self.wire.send(db.dumps([dict(cmd='SetNotify', keys=keys), dict(cmd='Get', keys=keys),
+                                     dict(cmd='Say', text='!status')]))
 
     def public_event(self, packet, kind):
-        speaker = self.players.get(packet.get('slot')) if packet.get('team') == self.team else None
-        if kind == 'Goal' and speaker:
-            record_goal(self.path, self.build_id, self.endpoint['id'], speaker['name'])
+        number = packet.get('slot')
+        speaker = self.players.get(number) if type(number) is int and packet.get('team') == self.team else None
+        if kind == 'Goal':
+            if speaker and speaker['type'] == 1:
+                self.open_goals.discard(speaker['name'])
+                record_goal(self.path, self.build_id, self.endpoint['id'], speaker['name'])
             return
         if kind == 'Chat' and speaker and isinstance(packet.get('message'), str):
             parts = [dict(text=speaker['name'], player_slot=speaker['name']),
@@ -199,11 +211,38 @@ class Recorder(ap_console.Client):
                           payload,
                           hosted_id=self.endpoint['id'])
 
+    def goal_snapshot(self, packet):
+        baseline = packet['cmd'] == 'Retrieved'
+        if baseline:
+            values = packet.get('keys')
+            if not isinstance(values, dict):
+                return
+        else:
+            key = packet.get('key')
+            if not isinstance(key, str):
+                return
+            values = {key: packet.get('value')}
+        reached = []
+        for key, value in values.items():
+            name = self.goal_keys.get(key)
+            if name is None or type(value) is not int:
+                continue
+            if value == 30:  # Archipelago ClientStatus.CLIENT_GOAL
+                self.open_goals.discard(name)
+                reached.append(name)
+            elif value in (0, 5, 10, 20):
+                self.open_goals.add(name)
+        if reached:
+            with ap_console.connection(self.path) as conn:
+                for name in reached:
+                    record_goal(self.path, self.build_id, self.endpoint['id'], name,
+                                transaction=conn, synchronized=baseline)
+
     def hint_snapshot(self, packet):
         if packet['cmd'] == 'Retrieved':
             snapshots = packet.get('keys')
-            if self.hint_seen is None and isinstance(snapshots, dict) and snapshots.keys() == self.hint_keys:
-                self.hint_seen = {identity for hints in snapshots.values() for identity, _ in self.hint_entries(hints)}
+            if self.hint_seen is None and isinstance(snapshots, dict) and self.hint_keys <= snapshots.keys():
+                self.hint_seen = {identity for key in self.hint_keys for identity, _ in self.hint_entries(snapshots[key])}
             return
         if self.hint_seen is None or packet.get('key') not in self.hint_keys:
             return
@@ -223,7 +262,7 @@ class Recorder(ap_console.Client):
                 if entries[identity]:
                     parts.append(dict(text=' at ' + entries[identity]))
                 ap_console.record(self.path, self.build_id, None, 'system',
-                                  dict(parts=parts, public_type='Hint', hint_key=key), key,
+                                  dict(parts=parts, public_type='Hint', hint_key=key, hint_recipient=recipient['name']), key,
                                   self.endpoint['id'], transaction=conn)
         self.hint_seen.update(new)
 

@@ -327,6 +327,27 @@ class LobbySelectionTests(unittest.TestCase):
         self.assertEqual(db.loads(after[0]["option_overrides"]), {})
         self.assertEqual(len(after), 1)
 
+    def test_incompatible_group_default_falls_back_to_game_defaults(self):
+        with self.app.app_context():
+            tid = db.execute("""INSERT INTO templates(game,name,vals,created_by,shared)
+                VALUES ('test_world','Entspannte Runde',?,1,1)""", (db.dumps({"goal": "removed-choice"}),))
+            db.execute("INSERT INTO game_defaults(game,template_ref) VALUES ('test_world',?)", (f"t:{tid}",))
+        options = self.client.get('/api/games/test_world/templates').json
+        default, = [template for template in options if template['preselected']]
+        self.assertEqual(default['ref'], 'default')
+        self.assertIn('inkompatibel', default['group_warning'])
+        page = self.client.get(self.url, query_string={'game': 'test_world'}).text
+        self.assertIn('Der Gruppen-Standard ist inkompatibel', page)
+        self.assertNotIn('Standardauswahl der Gruppe', page)
+        self.assertEqual(self.entries(), [])
+        with self.app.app_context():
+            db.execute('UPDATE templates SET vals=? WHERE id=?', (db.dumps({"goal": "collect"}), tid))
+        options = self.client.get('/api/games/test_world/templates').json
+        default, = [template for template in options if template['preselected']]
+        self.assertEqual(default['ref'], f't:{tid}')
+        self.assertTrue(default['is_default'])
+        self.assertNotIn('group_warning', default)
+
     def test_explicit_group_default_does_not_keep_a_different_existing_preset(self):
         with self.app.app_context():
             tid = db.execute("""INSERT INTO templates(game,name,vals,created_by) VALUES

@@ -179,9 +179,10 @@ class RoundRecapTests(unittest.TestCase):
     def test_completed_round_recap_keeps_manual_and_server_goals_separate(self):
         self.prepare()
         url = f'/sessions/1/builds/{self.bid}/play'
-        self.assertIn('id="round-player-completion"', self.client.get(url).text)
-        for client in (self.client, self.friend):
-            self.post(f'/sessions/1/builds/{self.bid}/finish', {'finished': '1'}, client=client)
+        self.assertNotIn('id="round-player-completion"', self.client.get(url).text)
+        with self.app.app_context():
+            db.execute("INSERT INTO seed_completions(build_id,user_id,finished_at) VALUES (?,1,'historical')", (self.bid,))
+        self.assertEqual(self.post(f'/sessions/1/builds/{self.bid}/archive', {}).status_code, 302)
         page = self.client.get(url).text
         self.assertIn('id="round-recap"', page)
         self.assertIn('Zielstatus unbekannt', page)

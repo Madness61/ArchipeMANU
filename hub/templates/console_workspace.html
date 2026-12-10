@@ -46,8 +46,13 @@
         </label>
         {% if stream %}<label class="small"><input type="checkbox" id="stream-chat" checked> {{ _('Öffentlichen Chat anzeigen') }}</label>
         {% else %}
-        <label class="small"><input type="checkbox" id="console-notifications"> {{ _('Neue eigene Items melden (optional)') }}</label>
-        <p id="console-notifications-status" class="small muted" role="status" hidden></p>
+        <label class="small">{{ _('Hint-Anzeige') }}
+          <select id="console-hints" disabled>
+            <option value="none">{{ _('Keine Hints anzeigen') }}</option>
+            <option value="own">{{ _('Nur Hints für meine Items anzeigen') }}</option>
+            <option value="all">{{ _('Alle Hints anzeigen') }}</option>
+          </select>
+        </label>
         {% if not archived %}<details id="console-notification-settings"><summary>{{ _('Benachrichtigungen nach Kategorie') }}</summary><div data-notification-grid></div><p data-notification-message class="small muted" role="status"></p></details>{% endif %}
       <details class="console-diagnostics"><summary>{{ _('Verbindungsdiagnose') }}</summary><div id="console-diagnostics" class="small muted"></div></details>
         {% endif %}
@@ -106,7 +111,6 @@
         </form>
       </details>
       {% endif %}
-      {% if console_embedded and own %}<div class="stack technical-options"><a href="#prepare-games">{{ _('Mein Spiel, Dateien & Verbindung') }}</a>{% if not archived %}<a href="#completion">{{ _('Spielabschluss bestätigen') }}</a>{% endif %}</div>{% endif %}
     </section>
   </aside>
   {% endif %}

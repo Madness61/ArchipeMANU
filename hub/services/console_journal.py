@@ -90,11 +90,17 @@ def record(path, build_id, user_id, kind, payload, key=None, hosted_id=None, *, 
                                (build_id,user_id,kind,db.dumps(payload),time.time() if observed_at is None else observed_at,key,hosted_id)).rowcount
 
 
-def record_goal(path, build_id, hosted_id, slot, *, transaction=None):
+def record_goal(path, build_id, hosted_id, slot, *, transaction=None, synchronized=False):
     return record(path, build_id, None, 'system',
                   dict(origin='hub', text='{v0} hat das Spielziel erreicht.', values={'v0': slot},
-                       public_type='Goal', player_slot=slot),
+                       public_type='Goal', player_slot=slot, synchronized=synchronized),
                   f'goal:{hosted_id}:{slot}', hosted_id, transaction=transaction)
+
+
+def observed_goals(build_id):
+    return {row['slot'] for row in db.query("""SELECT DISTINCT json_extract(payload,'$.player_slot') AS slot
+        FROM console_events WHERE build_id=? AND hosted_id IS NOT NULL AND user_id IS NULL
+        AND kind='system' AND json_extract(payload,'$.public_type')='Goal'""", (build_id,))}
 
 
 def catalog(conn, build_id):
@@ -182,7 +188,7 @@ def stream_text(kind, payload, packages):
 
 
 def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False,
-           stream=False, show_chat=True):
+           stream=False, show_chat=True, hints='none'):
     conn = db.get()
     args = [build_id, user_id, *_TECHNICAL_NOTICES]
     scope = f"build_id=? AND (user_id IS NULL OR user_id=?) AND NOT ({_TECHNICAL_SCOPE})"
@@ -199,6 +205,21 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         AND shared.event_key=json_extract(console_events.payload,'$.hint_key') AND shared.user_id IS NULL))"""
     players = identities(build_id) if players is None else players
     own=[player['slot'] for player in players if player['user_id']==user_id]
+    if not stream and hints != 'all':
+        is_hint = """(json_extract(payload,'$.public_type') IS 'Hint'
+            OR json_extract(payload,'$.message_type') IS 'Hint'
+            OR json_extract(payload,'$.hint_key') IS NOT NULL)"""
+        scope += f" AND (NOT {is_hint}"
+        if hints == 'own' and own:
+            # Previously journaled structured AP hints use the recipient player-ID
+            # part after the prefix. Require a structured key and placement parts.
+            legacy = """CASE WHEN json_extract(payload,'$.hint_key') IS NOT NULL
+                AND json_extract(payload,'$.parts[3].kind')='items'
+                AND json_extract(payload,'$.parts[5].kind')='locations'
+                THEN json_extract(payload,'$.parts[1].player_slot') END"""
+            scope += f" OR COALESCE(json_extract(payload,'$.hint_recipient'),{legacy}) IN ({','.join('?' for _ in own)})"
+            args.extend(own)
+        scope += ")"
     if kind in ('for_me','from_me','others'):
         names=','.join('?' for _ in own) or 'NULL'
         scope += " AND kind='items' AND json_extract(payload,'$.type')='item'"

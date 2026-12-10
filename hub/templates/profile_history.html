@@ -24,7 +24,7 @@
   {% if personal_history.total %}
   <form method="get" action="{{ url_for('profile', _anchor='archive-rounds') }}" class="archive-filters">
     <label>{{ _('Rundenstatus') }}<select name="state">
-      {% for value, label in [('', _('Alle Runden')), ('running', _('Laufende Runden')), ('completed', _('Abgeschlossene Runden')), ('generated', _('Generiert'))] %}
+      {% for value, label in [('', _('Alle Runden')), ('running', _('Laufende Runden')), ('completed', _('Alle Spielziele erreicht')), ('archived', _('Archiviert')), ('generated', _('Generiert'))] %}
         <option value="{{ value }}" {{ 'selected' if personal_history.state == value }}>{{ label }}</option>
       {% endfor %}
     </select></label>
@@ -38,10 +38,10 @@
     {% for round in personal_history.rounds %}<li>
       <div class="archive-round">
         <div class="row spread">
-          <div><strong>{{ round.name }}</strong> <span class="chip">{{ _('Abgeschlossen') if round.completed else _('Läuft') if round.state == 'running' else _('Generiert') }}</span>
+          <div><strong>{{ round.name }}</strong> <span class="chip">{{ _('Archiviert') if round.archived else _('Läuft') if round.state == 'running' else _('Generiert') }}</span>{% if round.completed %} <span class="chip ok">{{ _('Alle Spielziele erreicht') }}</span>{% endif %}
           <p class="small muted">{{ _('Seed #') }}{{ round.id }}{% if round.seed %} · {{ round.seed }}{% endif %} · {{ round.created_at|localdate }}</p></div>
           <div class="row"><a class="btn small" href="{{ url_for('live.dashboard',sid=round.session_id,build_id=round.id) }}">{{ _('Statistik ansehen') }}</a>
-          {% if round.completed %}<a class="small" href="{{ url_for('live.dashboard',sid=round.session_id,build_id=round.id,compare=1) }}">{{ _('Runden vergleichen') }}</a>{% endif %}</div>
+          {% if round.completed or round.archived %}<a class="small" href="{{ url_for('live.dashboard',sid=round.session_id,build_id=round.id,compare=1) }}">{{ _('Runden vergleichen') }}</a>{% endif %}</div>
         </div>
         {% if not round.activity %}<p class="small muted">{{ _('Keine eigene Spielaktivität beobachtet.') }}</p>{% endif %}
         <ul class="archive-slots">
@@ -58,8 +58,8 @@
           </details>{% endif %}
         </li>{% endfor %}
         </ul>
-      {% if round.finished %}<p class="small">{{ _('Persönlich bestätigt') }}</p>{% endif %}
-      {% if round.records %}<p class="small">{{ _('Gewonnene Rekorde') if round.completed else _('Vorläufige Rekorde') }}: {% for record in round.records %}{{ _(record.title) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</p>{% endif %}</div>
+      {% if round.finished %}<p class="small">{{ _('Frühere persönliche Bestätigung vorhanden') }}</p>{% endif %}
+      {% if round.records %}<p class="small">{{ _('Gewonnene Rekorde') if round.archived else _('Vorläufige Rekorde') }}: {% for record in round.records %}{{ _(record.title) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</p>{% endif %}</div>
     </li>{% endfor %}
   </ul>
   {% if personal_history.pages > 1 %}<nav class="row" aria-label="{{ _('Seiten der Spielhistorie') }}">

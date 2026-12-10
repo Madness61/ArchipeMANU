@@ -122,6 +122,7 @@ class ConsoleTests(unittest.TestCase):
     def test_commands_private_hints_and_received_items(self):
         self.connect()
         self.wait_for(lambda: self.state()["catalog_version"]>0)
+        self.assertEqual(self.post(self.url+'/personal', dict(action='hints', mode='all')).status_code, 200)
         self.assertEqual(self.post(self.url+"/command",{"text":"/hint Progression Key"}).status_code,202)
         self.wait_for(lambda:any("Privater Hinweis für Host" in e["text"] for e in self.state()["events"]))
         self.assertFalse(any("Privater Hinweis" in e["text"] for e in self.state(self.friend)["events"]))

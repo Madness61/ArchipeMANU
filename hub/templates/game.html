@@ -21,9 +21,10 @@
 {% else %}
 <section class="panel game-catalog-details">
   {% with game_slug=schema.slug %}{% include "game_catalog_details.html" %}{% endwith %}
-  <details class="technical-options"><summary>{{ _('Checks und APWorld') }}</summary>
-    {% with check_slug=schema.slug %}{% include "check_preview.html" %}{% endwith %}
-    <p class="small"><a href="{{ url_for('games', session=lobby, _anchor='library-management') }}">{{ _('APWorlds verwalten') }}</a> · {{ schema.options|length }} {{ _('Optionen') }}</p>
+  {% with check_slug=schema.slug %}{% include "check_preview.html" %}{% endwith %}
+  <p class="small">{{ schema.options|length|localnumber }} {{ _('Optionen') }}</p>
+  <details class="technical-options"><summary>{{ _('Technische Details') }}</summary>
+    <a href="{{ url_for('games', session=lobby, _anchor='library-management') }}">{{ _('APWorlds verwalten') }}</a>
   </details>
 </section>
 {% endif %}

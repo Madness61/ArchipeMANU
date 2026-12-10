@@ -47,7 +47,8 @@ def test_upload_on_mobile_updates_the_lobby_and_admin(actors, live_server, artif
     }""", sample.decode())
     form.locator("[data-rom-drop]").dispatch_event("drop", {"dataTransfer": drag_data})
     form.get_by_role("button", name="Upload ROM").click()
-    expect(panel).to_contain_text("ROM available")
+    expect(panel.locator("h2 + .chip")).to_have_text("ROM available")
+    player.wait_for_load_state("load")
     player.goto(lobby)
     expect(player.locator("#round-rom-status")).to_contain_text("ROM available")
 

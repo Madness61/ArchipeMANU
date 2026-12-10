@@ -20,7 +20,7 @@ def test_deathlink_polling_safe_text_and_responsive_statistics(actors, artifact_
         host.get_by_role('button',name='Verbindung speichern',exact=True).click()
         expect(a.locator('#console-log')).to_contain_text('Progression Key',timeout=20000)
         round_url = a.url
-        expect(a.locator('#console-notifications')).not_to_be_checked()
+        expect(a.locator('#console-notifications')).to_have_count(0)
         a.get_by_role('link',name='Statistiken',exact=True).click()
         a.get_by_role('tab', name='DeathLink', exact=True).click()
         expect(a.locator('#deathlink-total')).to_have_text('0')

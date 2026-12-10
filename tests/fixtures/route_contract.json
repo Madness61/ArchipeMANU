@@ -442,6 +442,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/archive",
+    "endpoint": "mvp.archive_round",
+    "methods": [
+      "POST"
+    ]
+  },
+
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/finish",
     "endpoint": "mvp.finish_game",
     "methods": [

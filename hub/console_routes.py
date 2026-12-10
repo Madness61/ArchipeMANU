@@ -114,6 +114,31 @@ def page(sid, build_id):
     return response
 
 
+def _notices(build, own):
+    build_id = build['id']
+    high = round_visits.heads(build_id, g.user['id'])
+    prefs = round_visits.preferences(g.user)
+    categories = set(round_visits.CATEGORIES)
+    if build_id not in session.get('progression_spoilers', []):
+        categories -= {'checks', 'requests'}
+    notices = dict(notice_cursor=high, notice_events=[], notice_preferences=prefs,
+                   notice_allowed=sorted(categories))
+    if prefs and request.args.get('notice_events') is not None:
+        try:
+            low = {key: int(request.args.get('notice_' + key, 0)) for key in ('events', 'deaths')}
+            low['analysis'] = float(request.args.get('notice_analysis', 0))
+            if any(not 0 <= low[key] < 2**63 for key in low):
+                raise ValueError()
+            low = {key: min(low[key], high[key]) for key in low}
+        except ValueError:
+            abort(400, 'Ungültiger Protokoll-Cursor.')
+        categories &= {key for key, channels in prefs.items() if any(channels.values())}
+        if categories:
+            recent = round_visits.journal(build, own, g.user['id'], low, high, categories)
+            notices.update(notice_events=recent['events'], notice_cursor=recent['cursor'])
+    return notices
+
+
 @bp.route(PREFIX + "/data")
 def data(sid, build_id):
     _, build, own = access(sid, build_id)
@@ -140,6 +165,11 @@ def data(sid, build_id):
     stream = request.args.get('stream') == '1'
     if stream and kind not in ('all', 'items', 'chat', 'system', 'deathlinks'):
         abort(400)
+    if not stream and request.args.get('notices_only') == '1':
+        notices = _notices(build, own) if not build['completed_at'] else {}
+        response = jsonify(viewer_id=g.user['id'], **notices)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     # Read invalidation metadata first: a package arriving during event rendering
     # must trigger a reload next time, rather than permanently caching raw IDs.
     catalog_version = db.query("SELECT COALESCE(MAX(updated_at),0) AS version FROM console_packages WHERE build_id=?", (build_id,), one=True)["version"]
@@ -164,8 +194,9 @@ def data(sid, build_id):
     if linked and not build['completed_at']:
         live_routes.collector()
     players = identities(build_id)
+    hints = round_visits.hint_preference(g.user)
     rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query,
-                             live_only=source == 'live')
+                             live_only=source == 'live', hints=hints)
     deaths = deathlink_messages(build_id, death_after, death_before, query) if kind in ('all', 'deathlinks') else []
     if not current_app.testing and not build['completed_at']:
         recording.start_supervisor()
@@ -189,27 +220,8 @@ def data(sid, build_id):
         dashboard = dict(dashboard_version=version)
         if request.args.get('dashboard_version') != version:
             dashboard['dashboard'] = overview
-    notices = {}
-    if request.args.get('notices') == '1' and not build['completed_at']:
-        high = round_visits.heads(build_id, g.user['id'])
-        prefs = round_visits.preferences(g.user)
-        notices = dict(notice_cursor=high, notice_events=[], notice_preferences=prefs)
-        if prefs and request.args.get('notice_events') is not None:
-            try:
-                low = {key: int(request.args.get('notice_' + key, 0)) for key in ('events', 'deaths')}
-                low['analysis'] = float(request.args.get('notice_analysis', 0))
-                if any(not 0 <= low[key] < 2**63 for key in low):
-                    raise ValueError()
-                low = {key: min(low[key], high[key]) for key in low}
-            except ValueError:
-                abort(400, 'Ungültiger Protokoll-Cursor.')
-            categories = {key for key, channels in prefs.items() if any(channels.values())}
-            if build_id not in session.get('progression_spoilers', []):
-                categories -= {'checks', 'requests'}
-            if categories:
-                recent = round_visits.journal(build, own, g.user['id'], low, high, categories)
-                notices.update(notice_events=recent['events'], notice_cursor=recent['cursor'])
-    response = jsonify(**personal, viewer_id=g.user["id"],
+    notices = _notices(build, own) if request.args.get('notices') == '1' and not build['completed_at'] else {}
+    response = jsonify(**personal, viewer_id=g.user["id"], hints=hints,
                    room_connection=room_state, room_start=room_start, slot_status=slot_status, diagnosis=diagnosis,
                    game_client_connection=slot_status.get(personal['slot'], {}).get('state', 'unknown'),
                    players=players, events=rows, cursor=rows[-1]["id"] if rows else after,
@@ -226,10 +238,14 @@ def data(sid, build_id):
 
 @bp.route(PREFIX + '/personal', methods=['GET', 'POST'])
 def personal(sid, build_id):
-    _, build, own = access(sid, build_id, mutate=request.method == 'POST')
+    action = request.form.get('action') if request.method == 'POST' else None
+    _, build, own = access(sid, build_id, mutate=request.method == 'POST' and action not in ('hints', 'preferences'))
     uid = g.user['id']
-    if request.method == 'POST' and request.form.get('action') == 'preferences':
-        return jsonify(preferences=round_visits.save_preferences(uid, request.form))
+    if request.method == 'POST':
+        if action == 'preferences':
+            return jsonify(preferences=round_visits.save_preferences(uid, request.form))
+        if action == 'hints':
+            return jsonify(hints=round_visits.save_hint_preference(uid, request.form.get('mode')))
     if not own:
         abort(403)
     if request.method == 'POST':

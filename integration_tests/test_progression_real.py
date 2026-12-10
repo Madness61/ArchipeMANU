@@ -757,6 +757,8 @@ class RealProgressionTests(unittest.TestCase):
                         wait(lambda:any(row.get('packet_type')=='CommandResult' for row in events()))
                         expected_hint=f"[Hint]: NativeB's {item_name} is at {target['name']} in NativeB's World"
                         for client in clients:
+                            self.assertFalse(any(row.get('packet_type') == 'Hint' for row in client.get(base+'/data').json['events']))
+                            self.assertEqual(post(client, personal_url, dict(action='hints', mode='all')).status_code, 200)
                             rows=client.get(base+'/data').json['events']
                             hint, = [row for row in rows if row.get('packet_type')=='Hint' and row['text']==expected_hint]
                             request, = [row for row in rows if row['text']==f'NativeB: !hint {item_name}']
@@ -768,6 +770,27 @@ class RealProgressionTests(unittest.TestCase):
                             self.assertFalse(any(row['text']==external_error or row.get('packet_type')=='InvalidPacket'
                                                  for row in rows))
                         self.assertEqual(sum(value.thread.is_alive() for value in ap_console._clients.values()),1)
+                        # Complete one goal while the reader is offline. The live
+                        # event cannot be recovered, but the verified slot status can.
+                        previous = reader.connected_at
+                        with patch.object(ap_console, 'RETRY_BASE', 3):
+                            reader.wire.close(1012)
+                            wait(lambda: reader.state != 'connected')
+                            wire.send(json.dumps([dict(cmd='StatusUpdate', status=30)]))
+                            receive('Goal')
+                        round_summary = f'/sessions/{sid}/builds/{bid}/live/data?summary=1'
+                        wait(lambda: reader.connected_at > previous and
+                             any(player['name'] == 'NativeB' and player['goal'] is True
+                                 for player in clients[0].get(round_summary).json['players']))
+                        with ap_console.open_socket('127.0.0.1', port, False) as native:
+                            json.loads(native.recv(timeout=5))
+                            native.send(json.dumps([{**handshake, 'name': 'NativeA', 'game': 'ChecksFinder',
+                                                     'uuid': 'native-goal-client', 'tags': ['AP']}]))
+                            wait(lambda: slot_presence(clients[0], 'NativeA').get('state') == 'connected')
+                            native.send(json.dumps([dict(cmd='StatusUpdate', status=30)]))
+                            wait(lambda: clients[0].get(round_summary).json['goals_reached'])
+                        with app.app_context():
+                            self.assertIsNone(db.query('SELECT completed_at FROM seed_builds WHERE id=?', (bid,), one=True)['completed_at'])
                     for client,slot in zip(clients,('NativeA','NativeB')):
                         self.assertEqual(post(client,base+'/command',dict(text=f'/hint {invalid}')).status_code,202)
                         wait(lambda:any(row.get('packet_type')=='CommandResult' and row.get('actor',{}).get('slot')==slot

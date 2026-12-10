@@ -134,7 +134,11 @@
       ? number(summary.goals) + ' / ' + number(summary.players.length) : '—';
     overview.querySelector('[data-popout-deaths]').textContent = number(summary.deathlinks);
     const notes = [];
+    if (summary.goals_reached) notes.push(t('Alle Spielziele erreicht'));
     if (summary.completed) notes.push(t('Historischer Stand'));
+    if (!streaming && !summary.completed && presence.some(state => !['connected', 'disconnected'].includes(state))) {
+      notes.push(t('Spielclient-Verbindungsstatus derzeit nicht bestätigt.'));
+    }
     else if (summary.stale) notes.push(t('Fortschrittsdaten fehlen oder sind veraltet'));
     if (summary.known_goals && summary.known_goals < summary.players.length) {
       notes.push(t('{v0} Zielstatus unbekannt', {v0: number(summary.players.length - summary.known_goals)}));
@@ -173,11 +177,14 @@
         + ' · ' + t('{v0} DeathLinks', {v0: number(player.deaths)});
       facts.append(progressFacts);
       li.append(facts);
-      if (!summary.completed) {
+      if (!streaming && !summary.completed && ['connected', 'disconnected'].includes(presence[index])) {
         const status = document.createElement('span');
-        status.className = 'player-status';
-        window.HUB_CONNECTION.badge(status, presence[index]);
-        facts.append(status);
+        status.className = 'player-status popout-presence';
+        status.dataset.presence = presence[index];
+        status.setAttribute('role', 'img');
+        status.setAttribute('aria-label', presence[index] === 'connected' ? t('Spielclient verbunden') : t('Spielclient nicht verbunden'));
+        status.title = status.getAttribute('aria-label');
+        heading.prepend(status);
       }
       return li;
     }));
@@ -185,17 +192,19 @@
   const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base + (streaming ? ':stream' : '');
   const sourceKey = 'hub.console.source.v1:' + root.dataset.user + (streaming ? ':stream' : '');
   const notice = document.getElementById('console-new');
-  const notifications = document.getElementById('console-notifications');
+  const hints = document.getElementById('console-hints');
+  const hintKey = 'hub.console.hints:' + root.dataset.user;
+  let hintMode, hintSaving, legacyEnabled = false;
   let unseen = 0, deathCursor = 0, deathFirst = 0, searchTimer;
   try {
     source.value = localStorage.getItem(sourceKey) === 'live' ? 'live' : 'all';
     const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
     if ([...kind.options].some(option => option.value === saved.kind)) kind.value = saved.kind;
     if (search && typeof saved.query === 'string') search.value = saved.query;
-    if (notifications) notifications.checked = saved.notifications === true && window.Notification?.permission === 'granted';
+    legacyEnabled = saved.notifications === true;
     if (streamChat) streamChat.checked = localStorage.getItem(preferenceKey + ':chat') !== '0';
   } catch {}
-  const personal = !streaming && !archived ? window.HUB_CONSOLE_PERSONAL?.(root, api, notifications?.checked) : null;
+  const personal = !streaming && !archived ? window.HUB_CONSOLE_PERSONAL?.(root, api, legacyEnabled) : null;
   function showSearchScope() {
     searchScope.hidden = source.value !== 'live' || !search.value.trim();
   }
@@ -210,20 +219,8 @@
   }));
   kind.addEventListener('change', syncFilters);
   syncFilters();
-  function notificationStatus() {
-    if (!notifications) return;
-    const unavailable = !window.isSecureContext || !window.Notification;
-    const denied = window.Notification?.permission === 'denied';
-    notifications.disabled = unavailable || denied;
-    if (notifications.disabled) notifications.checked = false;
-    const status = document.getElementById('console-notifications-status');
-    status.hidden = !notifications.disabled;
-    status.textContent = unavailable ? window.HUB_I18N.t('Browserbenachrichtigungen sind hier nicht verfügbar.')
-      : denied ? window.HUB_I18N.t('Benachrichtigungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.') : '';
-  }
-  notificationStatus();
   function savePreferences() {
-    try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', notifications: notifications?.checked || false})); } catch {}
+    try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', ...(legacyEnabled ? {notifications: true} : {})})); } catch {}
   }
   log.addEventListener('scroll', () => { if (nearBottom()) { unseen = 0; notice.hidden = true; } });
   notice?.addEventListener('click', () => { log.scrollTop = log.scrollHeight; unseen = 0; notice.hidden = true; });
@@ -486,8 +483,8 @@
         : window.HUB_I18N.t('{v0} neue Ereignisse', {v0: unseen.toLocaleString(window.HUB_I18N.locale)});
     }
   }
-  async function load(previous=false) {
-    if (fetching || authLost || searchTimer) return;
+  async function load(previous=false, background=false) {
+    if (fetching || authLost || searchTimer || hintSaving) return;
     const requestGeneration = generation;
     fetching = true;
     const request = new AbortController();
@@ -499,6 +496,7 @@
         if (!streamChat.checked) params.set('chat', '0');
       }
       if (!previous) personal?.prepare(params);
+      if (background) params.set('notices_only', '1');
       if (playerConnection?.open) params.set('diagnosis', '1');
       if (overview?.open && !overview.hidden && (performance.now() >= dashboardDue || !dashboardSummary)) {
         params.set('dashboard', '1');
@@ -520,8 +518,17 @@
         revokePopout();
         throw new Error(window.HUB_I18N.t('Dieses Popout gehört zu einer anderen Anmeldung. Öffne es erneut.'));
       }
+      if (!background && hints) {
+        const changed = hintMode !== undefined && hintMode !== data.hints;
+        hintMode = hints.value = data.hints;
+        hints.disabled = false;
+        if (changed) {
+          clearHistory();
+          return;
+        }
+      }
       await personal?.receive(data);
-      if (requestGeneration !== generation || authLost) return;
+      if (requestGeneration !== generation || authLost || background) return;
       lastData=data;
       diagnostics(data);
       if(data.recording){
@@ -676,6 +683,30 @@
     source.value = event.newValue === 'live' ? 'live' : 'all';
     reloadHistory();
   });
+  hints?.addEventListener('change', async () => {
+    hintSaving = hints.disabled = true;
+    generation++;
+    reading?.abort();
+    clearHistory();
+    try {
+      const data = await api('/personal', new URLSearchParams({action: 'hints', mode: hints.value}));
+      hintMode = hints.value = data.hints;
+      try { localStorage.setItem(hintKey, JSON.stringify([data.hints, Date.now()])); } catch {}
+    } catch (error) {
+      hints.value = hintMode;
+      fail(error.message);
+    } finally {
+      hintSaving = hints.disabled = false;
+      archiveLoaded = false;
+      load();
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (!hints || event.key !== hintKey) return;
+    reading?.abort();
+    archiveLoaded = false;
+    reloadHistory();
+  });
   search?.addEventListener('input',() => {
     showSearchScope();
     savePreferences();
@@ -758,8 +789,12 @@
   document.getElementById('console-command')?.addEventListener('submit',()=>showCommands(false));
   async function poll() {
     if (authLost || archiveLoaded) return;
-    if (!document.hidden && !root.closest('[data-round-panel]')?.hidden) await load();
-    if (!authLost && !archiveLoaded) setTimeout(poll, 2000 * 2 ** readFailures);
+    const background = document.hidden || Boolean(root.closest('[data-round-panel]')?.hidden);
+    if (!background || personal) await load(false, background);
+    if (!authLost && !archiveLoaded) setTimeout(poll, (background ? 6000 : 2000) * 2 ** readFailures);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !root.closest('[data-round-panel]')?.hidden && !archiveLoaded) load();
+  });
   poll();
 })();

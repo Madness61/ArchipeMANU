@@ -71,16 +71,18 @@ def editor(room):
 
 
 def _draft_state(room, slug, selected_ref=None, reuse=True):
-    from hub.services.selection import capture_template, group_default_ref, entry_preset
+    from hub.services.selection import capture_template, lobby_default, templates_for, entry_preset
 
     schema = ap_bridge.schema(slug)
     if schema is None:
         abort(404, "Diese APWorld ist nicht verfügbar oder noch nicht eingelesen.")
     existing = _existing(room["id"])
-    if selected_ref is not None:
-        ref = selected_ref or group_default_ref(slug)
+    if selected_ref:
+        ref = selected_ref
+    elif selected_ref is None and existing and existing["game"] == slug:
+        ref = existing["template_ref"]
     else:
-        ref = existing["template_ref"] if existing and existing["game"] == slug else group_default_ref(slug)
+        ref = lobby_default(templates_for(schema))['ref']
     same = reuse and existing and existing["game"] == slug and existing["template_ref"] == ref
     try:
         if same:

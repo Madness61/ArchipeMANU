@@ -1,10 +1,11 @@
-"""Manual goal confirmations belong to seed participants, not mutable lobby entries."""
+"""Verified slot goals and administrative archival have independent lifecycles."""
 import json
 import unittest
 import zipfile
 
 import test_mvp as fixtures
-from hub import config, db, mvp
+from hub import config, db, live_store, mvp
+from hub.services.console_journal import record_goal
 
 
 class CompletionTests(unittest.TestCase):
@@ -40,94 +41,96 @@ class CompletionTests(unittest.TestCase):
         with self.app.app_context():
             return dict(db.query("SELECT * FROM seed_builds WHERE id=?", (bid,), one=True))
 
-    def test_all_players_finish_once_and_round_remains_in_history(self):
-        sid, bid, url = self.seed(duplicate=True, race=True)
-        page = self.client.get(url + "/play")
-        self.assertIn(b"0 von 2 fertig", page.data)
-        self.assertIn(b"Ich bin fertig", page.data)
-        self.post(url + "/finish", {"finished": "1"})
-        self.post(url + "/finish", {"finished": "1"})
-        self.assertIsNone(self.state(bid)["completed_at"])
-        self.assertIn(b"1 von 2 fertig", self.friend.get(url + "/play").data)
-        self.post(url + "/finish", {"finished": "1"}, client=self.friend)
-        self.assertTrue(self.state(bid)["completed_at"])
+    def record(self, bid, slot, synchronized=False):
         with self.app.app_context():
-            room = db.query("SELECT * FROM sessions WHERE id=?", (sid,), one=True)
-            self.assertTrue(room["locked"] and room["completed_at"])
-            self.assertEqual(db.query("SELECT COUNT(*) AS n FROM seed_completions", one=True)["n"], 2)
-        page = self.client.get(url + "/play")
+            endpoint = db.query('SELECT id FROM hosted_rooms WHERE build_id=?', (bid,), one=True)
+            record_goal(config.DB_PATH, bid, endpoint['id'], slot, synchronized=synchronized)
+
+    def test_verified_goal_completion_uses_every_snapshot_slot_and_keeps_recording_open(self):
+        sid, bid, url = self.seed(duplicate=True)
+        self.record(bid, 'Host', synchronized=True)
+        self.record(bid, 'Friend')
+        with self.app.app_context():
+            db.execute("INSERT INTO seed_completions(build_id,user_id,finished_at) VALUES (?,1,?)", (bid, mvp.utc_now()))
+        summary = self.client.get(url + '/live/data?summary=1').json
+        self.assertEqual((summary['goals'], summary['known_goals'], summary['goals_reached']), (2, 2, False))
+        self.assertEqual(self.post(url + '/finish', {'finished': '1'}).status_code, 410)
+        self.record(bid, 'Host2')
+        summary = self.client.get(url + '/live/data?summary=1').json
+        self.assertTrue(summary['goals_reached'])
+        self.assertIsNone(self.state(bid)['completed_at'])
+        self.assertIn(b'Alle Spielziele erreicht', self.client.get(url + '/play').data)
+        self.assertIn(b'Alle Spielziele erreicht', self.client.get('/seeds').data)
+        self.assertIn(b'Finish test', self.client.get('/profile?state=completed').data)
+        self.assertIn(b'data-phase="running"', self.client.get(f'/sessions/{sid}').data)
+        with self.app.app_context():
+            self.assertEqual(db.query('SELECT COUNT(*) AS n FROM seed_completions', one=True)['n'], 1)
+
+    def test_archival_preserves_unknown_goals_and_history(self):
+        sid, bid, url = self.seed()
+        self.post(url + '/archive', {})
+        self.assertTrue(self.state(bid)['completed_at'])
+        self.assertIn(b'Archiviert', self.client.get('/seeds').data)
+        page = self.client.get(f'/sessions/{sid}')
+        self.assertIn(b'Historischer Zielstatus unvollst', page.data)
         self.assertIn(b'data-phase="completed"', page.data)
         self.assertIn(b'data-completed="1"', page.data)
-        self.assertNotIn(b">Ich bin fertig</button>", page.data)
-        self.assertNotIn(b">Verbindung speichern</button>", page.data)
-        self.assertNotIn(b'class="nav-count"', self.client.get("/seeds").data)
-        self.assertIn(b"Abgeschlossen", self.client.get("/seeds").data)
-        self.assertIn(b"Abgeschlossen", self.client.get(f"/sessions/{sid}").data)
-        download = self.client.get(url + "/download")
+        self.assertNotIn(b'>Verbindung speichern</button>', page.data)
+        self.assertEqual(self.client.get(url + '/live/data?summary=1').json['known_goals'], 0)
+        download = self.client.get(url + '/download')
         self.assertEqual(download.status_code, 200)
         download.close()
-        # A stale page cannot undo completion or resurrect the seed via hosting.
-        self.post(url + "/finish", {"finished": "0"})
-        self.assertTrue(self.state(bid)["completed_at"])
-        self.assertEqual(self.post(url + "/hosting", {"host": "archipelago.gg", "port": "38281"}).status_code, 409)
+        self.assertEqual(self.post(url + '/hosting', {'host': 'archipelago.gg', 'port': '38281'}).status_code, 409)
 
-    def test_confirmation_can_be_retracted_until_everyone_finishes(self):
-        _, bid, url = self.seed()
-        self.post(url + "/finish", {"finished": "1"})
-        self.post(url + "/finish", {"finished": "0"})
-        self.post(url + "/finish", {"finished": "1"}, client=self.friend)
-        self.assertIsNone(self.state(bid)["completed_at"])
-        self.assertIn(b"1 von 2 fertig", self.client.get(url + "/play").data)
-
-    def test_completion_requires_own_slot_csrf_and_hosted_successful_seed(self):
+    def test_archival_requires_manager_csrf_and_successful_seed(self):
         sid, _, url = self.seed()
         outsider = self.app.test_client()
-        self.post("/login", {"username": "Visitor"}, client=outsider)
-        self.assertEqual(self.post(url + "/finish", {"finished": "1"}, client=outsider).status_code, 403)
-        self.assertEqual(self.client.post(url + "/finish", data={"finished": "1"}).status_code, 403)
-        with self.app.app_context():
-            # Even an administrator with room access cannot finish for someone else.
-            db.execute("UPDATE users SET is_admin=1 WHERE username='Visitor'")
-        self.assertEqual(self.post(url + "/finish", {"finished": "1"}, client=outsider).status_code, 403)
-        for kwargs in (dict(hosted=False), dict(status="running"), dict(status="failed")):
-            _, _, other = self.seed(sid=sid, **kwargs)
-            self.assertEqual(self.post(other + "/finish", {"finished": "1"}).status_code, 409)
+        self.post('/login', {'username': 'Visitor'}, client=outsider)
+        self.assertEqual(self.post(url + '/archive', {}, client=outsider).status_code, 403)
+        self.assertEqual(self.post(url + '/archive', {}, client=self.friend).status_code, 403)
+        self.assertEqual(self.client.post(url + '/archive').status_code, 403)
+        for status in ('running', 'failed'):
+            _, _, other = self.seed(sid=sid, status=status)
+            self.assertEqual(self.post(other + '/archive', {}).status_code, 409)
+        _, _, unhosted = self.seed(sid=sid, hosted=False)
+        self.assertEqual(self.post(unhosted + '/archive', {}).status_code, 302)
 
     def test_completed_latest_connection_does_not_resurrect_old_seed(self):
         sid, _, old = self.seed()
         _, bid, current = self.seed(sid=sid)
         _, _, another = self.seed()
-        self.post(current + "/finish", {"finished": "1"})
-        self.post(current + "/finish", {"finished": "1"}, client=self.friend)
+        self.post(current + "/archive", {})
         target = self.client.get("/active-lobby")
         self.assertEqual(target.status_code, 302)
         self.assertTrue(target.location.endswith(another + "/play"))
         self.assertTrue(self.state(bid)["completed_at"])
         self.assertEqual(self.client.get(old + "/play").status_code, 200)
 
-    def test_finishing_old_seed_or_reopened_lobby_does_not_close_new_preparation(self):
+    def test_archiving_old_seed_or_reopened_lobby_does_not_close_new_preparation(self):
         sid, bid, old = self.seed()
         _, _, current = self.seed(sid=sid)
-        self.post(old + "/finish", {"finished": "1"})
-        self.post(old + "/finish", {"finished": "1"}, client=self.friend)
+        self.post(old + "/archive", {})
         self.assertTrue(self.state(bid)["completed_at"])
         with self.app.app_context():
             self.assertIsNone(db.query("SELECT completed_at FROM sessions WHERE id=?", (sid,), one=True)["completed_at"])
         self.post(f"/sessions/{sid}/lock", {})
-        self.post(current + "/finish", {"finished": "1"})
-        self.post(current + "/finish", {"finished": "1"}, client=self.friend)
+        self.post(current + "/archive", {})
         with self.app.app_context():
             room = db.query("SELECT locked,completed_at FROM sessions WHERE id=?", (sid,), one=True)
             self.assertFalse(room["locked"])
             self.assertIsNone(room["completed_at"])
 
-    def test_deleted_accounts_do_not_block_and_seed_deletion_cleans_confirmations(self):
-        _, bid, url = self.seed()
+    def test_deleted_account_slots_still_count_and_seed_deletion_cleans_confirmations(self):
+        _, bid, _ = self.seed()
         with self.app.app_context():
             db.execute("DELETE FROM users WHERE id=2")
-        self.post(url + "/finish", {"finished": "1"})
-        self.assertTrue(self.state(bid)["completed_at"])
-        self.assertIn("Account gelöscht".encode(), self.client.get(url + "/play").data)
+            db.execute("INSERT INTO seed_completions(build_id,user_id,finished_at) VALUES (?,1,?)", (bid, mvp.utc_now()))
+        self.record(bid, 'Host')
+        with self.app.app_context():
+            self.assertFalse(live_store.goals_reached(self.state(bid)))
+        self.record(bid, 'Friend')
+        with self.app.app_context():
+            self.assertTrue(live_store.goals_reached(self.state(bid)))
         self.assertEqual(self.post(f"/admin/seeds/{bid}/delete", {}).status_code, 302)
         with self.app.app_context():
             self.assertFalse(db.query("SELECT 1 FROM seed_completions WHERE build_id=?", (bid,), one=True))
