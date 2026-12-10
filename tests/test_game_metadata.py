@@ -207,7 +207,9 @@ class GameMetadataTests(unittest.TestCase):
             self.assertIn("Spielbeschreibung", page)
         self.assertEqual(yaml.safe_load(self.friend.get(f"{game_url}/yaml").data)["game"], "Test World")
         self.assertEqual(self.app.test_client().get(cover_url).status_code, 404)
+        community.migrate()
         uploaded = self.friend.get(cover_url)
+        self.assertIn(title, self.friend.get(game_url).text)
         self.assertEqual(uploaded.mimetype, "image/webp")
         with Image.open(io.BytesIO(uploaded.data)) as image:
             self.assertEqual(image.size, (40, 20))

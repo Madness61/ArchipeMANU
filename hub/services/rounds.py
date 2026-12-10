@@ -470,7 +470,8 @@ def generation_status(build, *, diagnostics=False):
     labels = [t(generation_process.EVENTS[event.split(':', 1)[0]]) for event in events]
     snapshot = db.loads(build['snapshot']) if diagnostics and module else {}
     affected = next((slot for slot in snapshot.get('slots', []) if slot['game'] == module), None)
-    if snapshot.get('race') or code not in ('rom_missing_error', 'world_error'):
+    rom_error = code in generation_process.ROM_ERRORS
+    if snapshot.get('race') or not (rom_error or code == 'world_error'):
         affected = None
     version = None
     if affected and code == 'world_error':
@@ -493,6 +494,7 @@ def generation_status(build, *, diagnostics=False):
         "log": labels,
         "diagnostics": entries,
         "issue": code if diagnostics and code in GENERATION_REASONS else None,
+        "rom_error": diagnostics and rom_error,
         "game": dict(name=affected['game_name'], slug=affected['game']) if affected else None,
         "version": version,
     }

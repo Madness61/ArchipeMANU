@@ -139,6 +139,36 @@ class RoundPreviewTests(unittest.TestCase):
             self.assertEqual(list((config.DATA / "check_previews" / "_work").iterdir()), [])
             self.assertFalse(ap_bridge.ap_lock.locked())
 
+    def test_rom_worker_failure_shows_game_and_safe_reason(self):
+        sid = self.lobby()
+        error = "rom_review_error:test_world"
+
+        def worker(args, timeout, *, control, workspace):
+            path = control.root / "generation-events"
+            path.write_text(f"rom\nrom_review_error:C:/private/File\n{error}\n", encoding="ascii")
+            events, _ = generation_process.events(control.root)
+            self.assertEqual(events, ["rom", error])
+            raise generation_process.GenerationError(events[-1])
+
+        with self.runtime(), patch.object(ap_bridge, "ap_ready", return_value=True), \
+                patch.object(ap_bridge, "_run", side_effect=worker):
+            url = f"/sessions/{sid}/preview"
+            headers = {"Accept": "application/json"}
+            response = self.post(url, {}, headers=headers)
+            self.assertEqual(response.json["state"], "waiting")
+            identity = (str(config.DATA), "round", sid)
+            try:
+                check_preview._jobs[identity].result(timeout=10)
+                result = self.client.get(url, headers=headers).json
+                self.assertEqual(result["state"], "failed")
+                self.assertIn("Test World", result["html"])
+                self.assertIn("Die ROM-Anforderungen dieser APWorld-Version müssen geprüft werden.", result["html"])
+                self.assertNotIn("C:/private", result["html"])
+            finally:
+                with check_preview._lock:
+                    check_preview._jobs.pop(identity, None)
+                    round_preview._probes.pop(identity, None)
+
     def test_incomplete_worker_payload_and_item_links_cannot_be_counted_as_regular_slots(self):
         slots = [dict(slot="A", game_name="Game A"), dict(slot="B", game_name="Game B")]
         self.assertIsNone(round_preview._counts([dict(slot="A", game="Game A", checks=1)], slots))

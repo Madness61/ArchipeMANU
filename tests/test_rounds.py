@@ -216,6 +216,11 @@ class RoundTests(unittest.TestCase):
                 failed = dict(row, status='failed', log=log, generation_reason='')
                 self.assertIn('Ursache konnte nicht bestimmt werden', mvp.generation_status(failed)['reason'])
             self.assertIn('Itemverteilung', mvp.generation_status(dict(failed, generation_reason='fill_error'))['reason'])
+            rom_failure = dict(failed, generation_reason='rom_incompatible_error:test_world')
+            details = mvp.generation_status(rom_failure, diagnostics=True)
+            self.assertIn('Validierung nicht bestanden', details['reason'])
+            self.assertEqual(details['game'], dict(name='Test World', slug='test_world'))
+            self.assertIsNone(mvp.generation_status(rom_failure, diagnostics=False)['game'])
 
     def test_participant_summary_validates_readiness_and_includes_unselected_members(self):
         self.seed()

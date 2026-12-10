@@ -150,11 +150,13 @@ class RealProgressionTests(unittest.TestCase):
             with app.test_request_context():
                 alice = db.execute("INSERT INTO users(username,slot_name) VALUES ('Alice','Alice')")
                 bob = db.execute("INSERT INTO users(username,slot_name) VALUES ('Bob','Bob')")
+                chris = db.execute("INSERT INTO users(username,slot_name) VALUES ('Chris','Chris')")
                 g.user = db.query("SELECT * FROM users WHERE id=?", (alice,), one=True)
                 sid = db.execute("INSERT INTO sessions(name,created_by) VALUES ('Mixed preview',?)", (alice,))
                 for uid, slug, options in [
                     (alice, "checksfinder", {"start_inventory": {"Map Width": 1}}),
                     (bob, "shorthike", {"goal": 0, "coins_in_shops": 1, "golden_feathers": 19}),
+                    (chris, "sm", {}),
                 ]:
                     db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)", (sid, uid))
                     db.execute("""INSERT INTO entries(session_id,user_id,game,option_overrides)
@@ -164,6 +166,8 @@ class RealProgressionTests(unittest.TestCase):
                 self.assertIn("Map Width: 1", dict(files)["Alice.yaml"])
                 self.assertIn("golden_feathers: 19", dict(files)["Bob.yaml"])
                 roms = rom_library.statuses(s["game"] for s in selected)
+                self.assertEqual(roms["sm"]["state"], rom_library.NONE)
+                self.assertTrue(roms["sm"]["capability"]["candidates"])
                 root_before = {p.name for p in self.source.iterdir()}
                 self.assertEqual(round_preview.status(sid, selected, files, roms, start=True)["state"], "waiting")
                 deadline = time.monotonic() + 130
@@ -173,7 +177,8 @@ class RealProgressionTests(unittest.TestCase):
                         break
                     time.sleep(.15)
                 self.assertEqual(result["state"], "ready", result)
-                self.assertEqual(set(result["counts"]), {"Alice", "Bob"})
+                self.assertEqual(set(result["counts"]), {"Alice", "Bob", "Chris"})
+                self.assertGreater(result["counts"]["Chris"], 0)
                 self.assertNotEqual(result["counts"]["Alice"], result["counts"]["Bob"])
                 self.assertEqual(root_before, {p.name for p in self.source.iterdir()})
                 self.assertFalse(list((data / "check_previews" / "_work").iterdir()))
@@ -201,7 +206,7 @@ class RealProgressionTests(unittest.TestCase):
                                                       snapshot.get("round_preview"))
             self.assertEqual(summary["preview"], result["counts"])
             self.assertEqual(summary["checks"], result["counts"])
-            self.report.append(dict(game="ChecksFinder + A Short Hike", trial=summary["preview"],
+            self.report.append(dict(game="ChecksFinder + A Short Hike + Super Metroid", trial=summary["preview"],
                                     seed=summary["checks"]))
 
     def run_game(self,game,slug,options='{}'):
@@ -466,7 +471,7 @@ class RealProgressionTests(unittest.TestCase):
         from flask import Flask
         from werkzeug.datastructures import FileStorage
         from hub import ap_bridge, config, db
-        from hub.services import rom_library, rounds
+        from hub.services import rom_library, round_preview, rounds
         from rom_fixture import apworld
 
         root = self.root / "rom-flow"
@@ -479,13 +484,14 @@ class RealProgressionTests(unittest.TestCase):
         for slug, (game, _) in games.items():
             (players / f"{slug}.yaml").write_text(f"name: {slug}\ngame: {game}\n{game}: {{}}\n", encoding="utf-8")
         local_red = root / "local-red.bin"
-        local_blue = root / "local-blue.bin"
+        local_blue = self.source / "local-blue.bin"
+        self.addCleanup(local_blue.unlink, missing_ok=True)
         local_red.write_bytes(also_valid)
         local_blue.write_bytes(fallback)
         host = self.source / "host.yaml"
         host_configuration = {
             "fixture_red_options": {"rom_file": str(local_red)},
-            "fixture_blue_options": {"rom_file": str(local_blue)},
+            "fixture_blue_options": {"rom_file": local_blue.name},
         }
         host.write_text(json.dumps(host_configuration), encoding="utf-8")
         with ExitStack() as context:
@@ -524,6 +530,18 @@ class RealProgressionTests(unittest.TestCase):
             self.assertIsNone(archive)
             self.assertIn("Fixture Blue: Keine kompatible Basis-ROM verfügbar", log)
             local_blue.write_bytes(fallback)
+
+            files = [(f"{slug}.yaml", (players / f"{slug}.yaml").read_text(encoding="utf-8")) for slug in games]
+            slots = [dict(slot=slug, game=slug, game_name=game, player_id=index, configuration_hash="fixture",
+                          game_version=ap_bridge.schema(slug)["version"],
+                          apworld_sha256=ap_bridge.schema(slug)["world_sha256"])
+                     for index, (slug, (game, _)) in enumerate(games.items(), 1)]
+            status = rom_library.statuses(games)
+            self.assertTrue(status["fixture_red"]["fields"][0]["stored"])
+            self.assertTrue(status["fixture_blue"]["fields"][0]["local"])
+            key, runtime = round_preview._inputs(slots, round_preview.yaml_hashes(files), status)
+            preview = round_preview._run(1, key, runtime, slots, files, status, round_preview._Probe())
+            self.assertEqual(preview, dict(state="ready", counts={slug: 1 for slug in games}))
 
             ok, log, archive = ap_bridge.generate(players, root / "generated", 0, False)
             self.assertTrue(ok, log)

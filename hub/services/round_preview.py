@@ -213,7 +213,10 @@ def _run(sid, key, runtime, selected, files, roms, probe):
         game = next((slot["game_name"] for slot in selected if slot["game"] == slug), None)
         if reason == "probe_world_error" and not game:
             reason = "ap_error"
-        return dict(state="failed", reason=reason, game=game)
+        result = dict(state="failed", reason=reason, game=game)
+        if reason in generation_process.ROM_ERRORS:
+            result["rom_error"] = generation_process.ROM_ERRORS[reason]
+        return result
     except Exception:
         _logger.warning("Round preview for lobby %s could not be completed", sid)
         return dict(state="failed", reason="worker")

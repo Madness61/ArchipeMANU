@@ -6,12 +6,12 @@ import zipfile
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from hub.services import artifact_changes
 from hub import ap_bridge, config, db, yamlgen, mvp, live_routes, live_store, ap_console
-from hub import game_catalog
+from hub import game_catalog, i18n
 from hub.web import app
 from hub.services.selection import get_schema, lobby_default, group_default_warning, resolve_template, capture_template, template_info, templates_for, session_entries, session_yamls, get_session, can_manage_session
 from hub.routes.security import login_required
 from hub.routes.admin import admin_delete_round
-from hub.services import rom_library, round_preview
+from hub.services import game_metadata, rom_library, round_preview
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -34,10 +34,11 @@ def session_view(sid, selection=None, build_id=None):
     entries = session_entries(sid)
     for e in entries:
         e["summary"] = yamlgen.summarize(ap_bridge.schema(e["game"]), e["values"]) if e["installed"] else []
-    games = sorted(ap_bridge.index()["games"].items(), key=lambda kv: kv[1]["game"].casefold())
+    games = [(slug, dict(info, title=game_metadata.display_name(slug, info["game"])))
+             for slug, info in ap_bridge.index()["games"].items()]
     recent_games = {r['game']: r['last_used'] for r in db.query(
         'SELECT game,MAX(id) AS last_used FROM entries WHERE user_id=? GROUP BY game', (g.user['id'],))}
-    games.sort(key=lambda kv: -recent_games.get(kv[0], 0))
+    games.sort(key=lambda kv: (-recent_games.get(kv[0], 0), kv[1]["title"].casefold()))
     history = [dict(build) for build in mvp.builds(sid)]
     hosting = {row["build_id"]: dict(row) for row in db.query("""SELECT h.* FROM hosted_rooms h
         JOIN seed_builds b ON b.id=h.build_id WHERE b.session_id=?
@@ -153,13 +154,14 @@ def session_view(sid, selection=None, build_id=None):
 
 def _preview_context(sid, entries, roms, *, race, start=False):
     selected, files, errors = mvp.preflight(sid, require_ready=False, entries=entries)
-    rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in roms.values())
+    rom_issues = [f"{row['game']} – {i18n.t(row['message'])}" for row in roms.values()
+                  if row["state"] not in (rom_library.AVAILABLE, rom_library.NONE)] if not race else []
     result = (dict(state="race") if race else
-              round_preview.status(sid, selected, [] if rom_blocked else files, roms,
-                                   start=start and not rom_blocked))
+              round_preview.status(sid, selected, [] if rom_issues else files, roms,
+                                   start=start and not rom_issues))
     accounts = {e["user_id"] for e in entries}
     accounts.update(row["user_id"] for row in db.query("SELECT user_id FROM lobby_members WHERE session_id=?", (sid,)))
-    return dict(result, errors=errors, rom_blocked=rom_blocked, players=len(accounts),
+    return dict(result, errors=[*errors, *rom_issues], rom_blocked=bool(rom_issues), players=len(accounts),
                 world_blocked=any(not e["installed"] or e["world_error"] for e in entries),
                 entries=[dict(slot=e["slot"], game_name=e["game_name"],
                               template=e["template_label"], default_template=e["template_ref"] == "default",

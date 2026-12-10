@@ -11,6 +11,15 @@ from uuid import uuid4
 STOP_GRACE = 3
 STOP_RETRY_NOTICE = 5
 POLL_INTERVAL = 0.1
+ROM_ERRORS = {
+    "rom_error": "Die Basis-ROMs konnten nicht bereitgestellt werden.",
+    "rom_missing_error": "Eine kompatible Basis-ROM fehlt.",
+    "rom_review_error": "Die ROM-Anforderungen dieser APWorld-Version müssen geprüft werden.",
+    "rom_invalid_setting_error": "Die AP-Einstellung für die Basis-ROM ist ungültig.",
+    "rom_incompatible_error": "Die vorhandene Basis-ROM hat die Validierung nicht bestanden.",
+    "rom_access_error": "Die Basis-ROM konnte nicht gelesen oder kopiert werden.",
+    "rom_conflict_error": "Dieselbe AP-Einstellung verlangt unterschiedliche Basis-ROMs.",
+}
 EVENTS = {
     "prepare": "Archipelago wird vorbereitet.",
     "rom": "Basis-ROMs werden geprüft und bereitgestellt.",
@@ -18,8 +27,7 @@ EVENTS = {
     "generate": "Archipelago erstellt die Multiworld.",
     "output": "Archipelago erstellt die Ausgabedateien.",
     "verify": "Der Seed wird geprüft.",
-    "rom_error": "Die Basis-ROMs konnten nicht bereitgestellt werden.",
-    "rom_missing_error": "Eine kompatible Basis-ROM fehlt.",
+    **ROM_ERRORS,
     "world_error": "Eine benötigte APWorld fehlt oder ist inkompatibel.",
     "settings_error": "Archipelago hat Spieleinstellungen zurückgewiesen.",
     "fill_error": "Archipelago konnte keine gültige Itemverteilung erstellen.",
@@ -214,8 +222,12 @@ def events(root):
     except OSError:
         return [], None
     lines = raw.rpartition("\n")[0].splitlines()
-    valid = [line for line in lines if line in EVENTS or re.fullmatch(
-        r'(?:world_error|rom_missing_error|probe_world_error):[A-Za-z0-9_]{1,80}', line)]
+    valid = []
+    for line in lines:
+        code, _, module = line.partition(":")
+        if line in EVENTS or (code in ROM_ERRORS or code in ("world_error", "probe_world_error")) and re.fullmatch(
+                r'[A-Za-z0-9_]{1,80}', module):
+            valid.append(line)
     return valid[-30:], activity
 
 

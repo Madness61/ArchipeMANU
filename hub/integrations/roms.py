@@ -34,13 +34,16 @@ def describe(world):
     setting by itself may only be used by a client or a procedure patch.
     """
     import settings
+    from worlds import __file__ as worlds_source
     from worlds.Files import APDeltaPatch, AutoPatchRegister
 
     group = world.settings_key
     source = Path(sys.modules[world.__module__].__file__)
     slug = world.__module__.split(".")[1]
     archive = next((p for p in source.parents if p.suffix == ".apworld" and p.is_file()), None)
-    builtin = archive is None and source.is_relative_to(Path.cwd() / "worlds")
+    # The round preview changes cwd to a private workspace. The imported AP
+    # package still identifies the built-in worlds for both worker commands.
+    builtin = archive is None and source.is_relative_to(Path(worlds_source).parent)
     revision = hashlib.sha256()
     if archive:
         with archive.open("rb") as stream:
@@ -166,9 +169,10 @@ class WorldUnavailable(KeyError):
     pass
 
 
-class MissingBasisRom(ValueError):
-    def __init__(self, module, message):
+class RomPreparationError(ValueError):
+    def __init__(self, reason, module, message):
         super().__init__(message)
+        self.reason = reason
         self.module = module
 
 
@@ -188,11 +192,15 @@ def prepare(players, plan, working):
         if world is None:
             raise WorldUnavailable(game)
         slug = world.__module__.split(".")[1]
-        capability = describe(world)
+        try:
+            capability = describe(world)
+        except (OSError, ValueError) as exc:
+            raise RomPreparationError("rom_error", slug, f"{game}: ROM-Anforderungen konnten nicht gelesen werden.") from exc
         mapping = plan["mappings"].get(slug)
         mode, rules = requirements(capability, mapping)
         if mode == "review" or mapping and mapping["revision"] != capability["revision"]:
-            raise ValueError(f"{game}: ROM-Anforderungen für diese APWorld-Version prüfen.")
+            raise RomPreparationError("rom_review_error", slug,
+                                      f"{game}: ROM-Anforderungen für diese APWorld-Version prüfen.")
         if not rules:
             continue
         section = capability["group"]
@@ -204,9 +212,11 @@ def prepare(players, plan, working):
             key = rule["key"]
             raw = group.get(key) if isinstance(group, dict) else getattr_raw(group, key)
             if key in capability["executable_settings"]:
-                raise ValueError("Ausführbare AP-Einstellungen sind für Basis-ROMs gesperrt.")
+                raise RomPreparationError("rom_invalid_setting_error", slug,
+                                          f"{game}: Ausführbare AP-Einstellungen sind für Basis-ROMs gesperrt ({key}).")
             if raw is not None and not isinstance(raw, str):
-                raise ValueError(f"{game}: Die AP-Einstellung {key} ist kein Dateipfad.")
+                raise RomPreparationError("rom_invalid_setting_error", slug,
+                                          f"{game}: Die AP-Einstellung {key} ist kein Dateipfad.")
             assigned = matching_uploads(plan["uploads"], slug, rule)
             sources = [(Path(plan["blobs"]) / row["sha256"], row["extension"], row["sha256"])
                        for row in assigned]
@@ -227,6 +237,7 @@ def prepare(players, plan, working):
                 if expected or not host_paths:
                     sources.append((local, local_extension(local, rule), expected))
             copy = None
+            inaccessible = incompatible = False
             for source, extension, expected in sources:
                 if extension not in rule["extensions"]:
                     continue
@@ -235,22 +246,35 @@ def prepare(players, plan, working):
                     with source.open("rb") as stream, target.open("xb") as destination:
                         metadata = fingerprint(stream, destination)
                     if not matches(rule, metadata, extension) or expected and metadata["sha256"] != expected:
+                        incompatible = True
                         continue
                     if isinstance(raw, settings.FilePath):
                         type(raw).validate(str(target))
                     copy = target
                     used.append(metadata)
                     break
-                except (OSError, ValueError):
-                    continue
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    inaccessible = True
+                except ValueError:
+                    incompatible = True
                 finally:
                     if copy is None:
                         target.unlink(missing_ok=True)
             if copy is None:
-                raise MissingBasisRom(slug, f"{game}: Keine kompatible Basis-ROM verfügbar ({key}).")
+                if inaccessible:
+                    raise RomPreparationError("rom_access_error", slug,
+                                              f"{game}: Die Basis-ROM konnte nicht gelesen oder kopiert werden ({key}).")
+                if incompatible:
+                    raise RomPreparationError("rom_incompatible_error", slug,
+                                              f"{game}: Die Basis-ROM hat die Validierung nicht bestanden ({key}).")
+                raise RomPreparationError("rom_missing_error", slug,
+                                          f"{game}: Keine kompatible Basis-ROM verfügbar ({key}).")
             setting = (section, key)
             if setting in installed and installed[setting] != metadata["sha256"]:
-                raise ValueError(f"{game}: Widersprüchliche Basis-ROMs für dieselbe AP-Einstellung.")
+                raise RomPreparationError("rom_conflict_error", slug,
+                                          f"{game}: Widersprüchliche Basis-ROMs für dieselbe AP-Einstellung ({key}).")
             installed[setting] = metadata["sha256"]
             group[key] = type(raw)(str(copy)) if isinstance(raw, settings.FilePath) else str(copy)
         if capability["isolate_oot"]:

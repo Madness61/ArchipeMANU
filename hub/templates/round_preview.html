@@ -18,15 +18,13 @@
   'runtime': _('Die Archipelago-Laufzeit oder die aktiven APWorld-Dateien konnten nicht geprüft werden.'),
   'world_error': _('Archipelago konnte mindestens eine ausgewählte APWorld nicht laden.'),
   'probe_world_error': _('Die angegebene APWorld konnte den Probelauf ohne Spieldateien mit diesen Einstellungen nicht abschließen.'),
-  'rom_missing_error': _('Der AP-Worker konnte keine kompatible Basis-ROM bereitstellen.'),
-  'rom_error': _('Der AP-Worker konnte die Basis-ROM-Anforderungen nicht erfüllen.'),
   'settings_error': _('Archipelago hat Einstellungen des Probelaufs zurückgewiesen.'),
   'fill_error': _('Archipelago konnte im Probelauf keine gültige Itemverteilung erstellen.'),
   'incomplete': _('Der Probelauf lieferte keine verifizierbaren Daten für alle Slots.')
 } %}
 {% set total = preview.counts.values()|sum if preview.state == 'ready' else none %}
 <p role="status" class="small {{ 'muted' if preview.state != 'failed' else 'status-note warn' }}">{% if total is not none %}<strong>{{ _("{v0} Checks im Probelauf", v0=total) }}</strong>{% else %}{{ messages[preview.state] }}{% endif %}
-  {% if preview.reason in failures %}{{ failures[preview.reason] }}{% endif %}
+  {% if preview.rom_error %}{{ _(preview.rom_error) }}{% elif preview.reason in failures %}{{ failures[preview.reason] }}{% endif %}
   {% if preview.game %}<strong>{{ preview.game }}</strong>{% endif %}
 </p>
 {% if preview.entries and not preview.errors %}<p class="small muted">{{ _("APWorlds für alle gewählten Slots verfügbar.") }}</p>{% endif %}

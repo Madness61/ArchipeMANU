@@ -317,7 +317,7 @@ def enrich(rows):
 def matches(row, q="", kind="all", state="all", genre="all", setup="all"):
     info = row["catalog"]
     terms = info["genres"]
-    haystack = " ".join([row["name"], row["slug"], row["added_by"], info["description"], *terms,*(label(value) for value in terms)]).lower()
+    haystack = " ".join([row["name"], row.get("native_name", ""), row["slug"], row["added_by"], info["description"], *terms,*(label(value) for value in terms)]).lower()
     return (q.lower().strip() in haystack
             and (kind == "all" or row["custom"] == (kind == "custom"))
             and (state == "all" or row["support_state"] == state)

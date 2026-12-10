@@ -114,12 +114,13 @@ def all_games(search=""):
     metadata = game_metadata.by_slug()
     owned_modules = {row["module"] for row in uploads if g.get("user") and row["created_by"] == g.user["id"]}
     for item in library.values():
-        item["name"] = game_metadata.display_name(item["slug"], item["name"])
+        item["native_name"] = item["name"]
+        item["name"] = game_metadata.display_name(item["slug"], item["native_name"])
         item["metadata"] = metadata.get(item["slug"], {})
         item["guide"] = saved_guides.get(item["slug"])
         item["can_edit_metadata"] = bool(g.get("user") and (g.user["is_admin"] or item["slug"] in owned_modules))
     return sorted([v for v in library.values() if
-                   search.casefold() in (v["name"] + " " + v["slug"] + " " + v["added_by"]).casefold()],
+                   search.casefold() in " ".join((v["name"], v["native_name"], v["slug"], v["added_by"])).casefold()],
                   key=lambda v: v["name"].casefold())
 
 
