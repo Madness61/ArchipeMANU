@@ -1,6 +1,9 @@
 """Two real browsers and the real bridge against an inert localhost AP protocol server."""
 import json
 import re
+import sqlite3
+import time
+from contextlib import closing
 
 from playwright.sync_api import expect
 
@@ -70,7 +73,7 @@ def test_long_merged_history_quick_filters_and_unavailable_notifications(actors,
 def test_recovered_delivery_batch_in_console_and_popout(actors, artifact_dir):
     from .test_preferences import set_preference
     a = actors.alice
-    a.add_init_script("""window.itemNotifications = [];
+    a.context.add_init_script("""window.itemNotifications = [];
       window.Notification = class {
         static permission = 'granted';
         static requestPermission() { return Promise.resolve('granted'); }
@@ -139,7 +142,14 @@ def test_recovered_delivery_batch_in_console_and_popout(actors, artifact_dir):
         expect(a.locator('#console-search-scope')).to_be_hidden()
         expect(a.locator('#console-log .console-item-place')).to_contain_text('Check #3000')
         a.locator('#console-search').fill('')
+        popup.locator('#console-search').fill('')
+        expect(popup.locator('#console-log > .console-items .console-item-name')).to_have_text('Potion')
         assert len(a.evaluate('itemNotifications')) == 1
+        popup.wait_for_function('window.itemNotifications.length === 0')
+        server.send(server.clients[0], [dict(cmd='PrintJSON', type='ItemSend', receiving=1, item=[501, 2888, 1, 1])])
+        expect(popup.locator('#console-log .console-item-place').filter(has_text='Check #2888')).to_be_visible()
+        expect(a.locator('#console-log .console-item-place').filter(has_text='Check #2888')).to_be_visible()
+        assert len(a.evaluate('itemNotifications')) + len(popup.evaluate('itemNotifications')) == 2
         popup.close()
         set_preference(a, 'language', 'en')
         set_preference(a, 'theme', 'light')
@@ -147,6 +157,78 @@ def test_recovered_delivery_batch_in_console_and_popout(actors, artifact_dir):
         expect(batch.locator('summary').first).to_have_text('128 earlier items synced')
         assert a.evaluate('document.documentElement.scrollWidth <= innerWidth')
         a.locator('#console-log').screenshot(path=str(artifact_dir / 'compact-console-mobile-light.png'))
+
+
+def test_popout_stream_removes_private_content_and_filters_public_chat(actors, live_server, artifact_dir):
+    from .test_preferences import set_preference
+    alice = actors.alice
+    register(alice, 'Alice'); upload_world(alice); create_lobby(alice, 'Stream test')
+    select_game(alice); mark_ready(alice, 'Alice'); alice.reload()
+    alice.get_by_role('button', name='Seed generieren', exact=True).click()
+    generated(alice)
+    area(alice, 'Spielen')
+    visit = alice.locator('#round-visit')
+    if visit.get_attribute('open') is None:
+        visit.locator('summary').click()
+    expect(visit.locator('[data-visit-status]')).to_contain_text('Erster Besuch')
+    visit.get_by_role('button', name='Als gesehen markieren').click()
+    expect(visit).not_to_have_attribute('open', '')
+    with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn:
+        build = conn.execute('SELECT id FROM seed_builds').fetchone()[0]
+        uid = conn.execute("SELECT id FROM users WHERE username='Alice'").fetchone()[0]
+        for owner, kind, payload in [(uid, 'system', {'text': 'Private response'}),
+                                     (None, 'chat', {'text': 'Public stream chat'}),
+                                     (None, 'items', dict(type='item', item_id=42, location_id=8, source='live',
+                                               sender='Alice', recipient='Alice', sender_game=GAME, recipient_game=GAME))]:
+            conn.execute('INSERT INTO console_events(build_id,user_id,kind,payload,observed_at) VALUES (?,?,?,?,?)',
+                         (build, owner, kind, json.dumps(payload), time.time()))
+        conn.commit()
+    popup = alice.context.new_page()
+    popup.set_viewport_size(dict(width=390, height=800))
+    base = f'{live_server.url}/sessions/1/builds/{build}/console'
+    popup.goto(base + '?popout=1')
+    expect(popup.locator('#console-log')).to_contain_text('Private response')
+    expect(popup.locator('#console-log')).to_contain_text('Check #8')
+    delayed = []
+
+    def handle(route):
+        if 'stream=1' not in route.request.url and not delayed:
+            delayed.append(route)
+        else:
+            route.continue_()
+
+    popup.route('**/console/data?*', handle)
+    with popup.expect_request(lambda request: '/console/data?' in request.url):
+        pass
+    popup.get_by_role('link', name='Stream-Modus aktivieren', exact=True).click()
+    expect(popup.locator('.stream-status')).to_contain_text('Stream-Modus aktiv')
+    expect(popup.locator('#console-command,#console-player-connection,#console-notifications')).to_have_count(0)
+    expect(popup.locator('#console-log')).to_contain_text('Public stream chat')
+    expect(popup.locator('#console-log')).not_to_contain_text('Private response')
+    expect(popup.locator('#console-log')).not_to_contain_text('Check #8')
+    popup.locator('#console-settings > summary').click()
+    popup.get_by_role('checkbox', name='Öffentlichen Chat anzeigen').uncheck()
+    expect(popup.locator('#console-log')).not_to_contain_text('Public stream chat')
+    popup.get_by_role('button', name='Dashboard', exact=True).click()
+    expect(popup.locator('#popout-overview .popout-players')).to_contain_text('Alice')
+    fullscreen = popup.locator('#popout-fullscreen')
+    if fullscreen.is_visible():
+        fullscreen.click()
+        expect(fullscreen).to_have_text('Vollbild verlassen')
+        fullscreen.click()
+    for width in (390, 1280):
+        popup.set_viewport_size(dict(width=width, height=800))
+        assert popup.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        popup.screenshot(path=str(artifact_dir / f'stream-mode-{width}.png'))
+    set_preference(alice, 'language', 'en')
+    set_preference(alice, 'theme', 'light')
+    popup.set_viewport_size(dict(width=390, height=800))
+    popup.reload()
+    expect(popup.locator('.stream-status')).to_contain_text('Stream mode active')
+    expect(popup.locator('#popout-overview .popout-players')).to_contain_text('Alice')
+    popup.screenshot(path=str(artifact_dir / 'stream-mode-en-light.png'))
+    popup.get_by_role('link', name='Exit stream mode', exact=True).click()
+    expect(popup.locator('#console-log')).to_contain_text('Private response')
 
 
 def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):

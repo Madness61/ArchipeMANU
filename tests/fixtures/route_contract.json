@@ -650,6 +650,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/console/personal",
+    "endpoint": "console.personal",
+    "methods": [
+      "GET",
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/console/recording/start",
     "endpoint": "console.recording_start",
     "methods": [

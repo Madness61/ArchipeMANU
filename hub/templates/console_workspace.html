@@ -1,4 +1,4 @@
-<div id="ap-console" class="console-workspace" data-user="{{ g.user.id }}" data-round="{{ url_for('mvp.play_page',sid=room.id,build_id=build.id) }}" data-base="{{ url_for('console.page',sid=room.id,build_id=build.id) }}" data-csrf="{{ csrf_token }}" data-archived="{{ '1' if archived else '0' }}">
+<div id="ap-console" class="console-workspace" data-user="{{ g.user.id }}" data-round="{{ url_for('mvp.play_page',sid=room.id,build_id=build.id) }}" data-base="{{ url_for('console.page',sid=room.id,build_id=build.id) }}" {% if not stream %}data-csrf="{{ csrf_token }}"{% endif %} data-stream="{{ '1' if stream else '0' }}" data-archived="{{ '1' if archived else '0' }}">
   <section class="panel console-main">
     <div class="row spread console-heading">
       {% if console_popout %}
@@ -9,29 +9,29 @@
       {% endif %}
       <span id="console-state" class="chip" role="status">{{ _("Verbindung wird geprüft …") }}</span>
     </div>
-    {% if console_popout and not archived %}
+    {% if console_popout and not archived and not stream %}
     {% with connection_id='console-player-connection' %}{% include 'player_connection.html' %}{% endwith %}
     {% endif %}
     {% if not console_popout %}<p id="console-popout-error" class="small muted" role="status" hidden>{{ _("Klicke erneut auf „Popout öffnen“, um die Konsole im Browser zu öffnen.") }}</p>{% endif %}
     <div class="row console-filters">
       <div class="console-quick-filters" role="group" aria-label="{{ _('Schnellfilter') }}">
-        {% for value,label in [('all',_('Alle')),('for_me',_('Für mich')),('items',_('Items')),('chat',_('Chat')),('deathlinks',_('DeathLink'))] %}<button type="button" class="small" data-console-filter="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}">{{ label }}</button>{% endfor %}
+        {% for value,label in [('all',_('Alle')),('for_me',_('Für mich')),('items',_('Items')),('chat',_('Chat')),('deathlinks',_('DeathLink'))] if not stream or value != 'for_me' %}<button type="button" class="small" data-console-filter="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}">{{ label }}</button>{% endfor %}
       </div>
       <input type="search" id="console-search" maxlength="100" aria-label="{{ _('Gesamte gespeicherte Historie durchsuchen') }}" placeholder="{{ _('Suchen') }}">
       <details id="console-more"><summary>{{ _('Weitere Filter') }}</summary>
       <label>{{ _("Nachrichtenart") }}
         <select id="console-kind" aria-label="{{ _("Nachrichtenart") }}">
           <option value="all">{{ _("Alle") }}</option>
-          <option value="for_me">{{ _("Für mich") }}</option>
+          {% if not stream %}<option value="for_me">{{ _("Für mich") }}</option>
 
           <option value="from_me">{{ _("Von mir") }}</option>
-          <option value="others">{{ _("Andere Spieler") }}</option>
+          <option value="others">{{ _("Andere Spieler") }}</option>{% endif %}
 
           <option value="items">{{ _("Items") if console_popout else _("Item-Sendungen") }}</option>
           <option value="deathlinks">{{ _("DeathLinks") }}</option><option value="chat">{{ _("Chat") }}</option>
 
-          <option value="system">{{ _("System & Antworten") }}</option>
-          <option value="sent">{{ _("Gesendete Befehle") }}</option>
+          <option value="system">{{ _('Spielziele') if stream else _("System & Antworten") }}</option>
+          {% if not stream %}<option value="sent">{{ _("Gesendete Befehle") }}</option>{% endif %}
 
         </select>
       </label>
@@ -44,9 +44,13 @@
             <option value="live">{{ _('Nur live aufgezeichnete Ereignisse') }}</option>
           </select>
         </label>
+        {% if stream %}<label class="small"><input type="checkbox" id="stream-chat" checked> {{ _('Öffentlichen Chat anzeigen') }}</label>
+        {% else %}
         <label class="small"><input type="checkbox" id="console-notifications"> {{ _('Neue eigene Items melden (optional)') }}</label>
         <p id="console-notifications-status" class="small muted" role="status" hidden></p>
+        {% if not archived %}<details id="console-notification-settings"><summary>{{ _('Benachrichtigungen nach Kategorie') }}</summary><div data-notification-grid></div><p data-notification-message class="small muted" role="status"></p></details>{% endif %}
       <details class="console-diagnostics"><summary>{{ _('Verbindungsdiagnose') }}</summary><div id="console-diagnostics" class="small muted"></div></details>
+        {% endif %}
 
       </details>
     </div>
@@ -54,6 +58,7 @@
     <div id="console-log" class="console-log" role="log" aria-label="{{ _("Archipelago-Protokoll") }}" aria-live="polite" tabindex="0"><p class="muted" id="console-empty">{{ _("Keine Meldungen für diesen Filter.") if console_popout else _("Noch keine Meldungen vorhanden. Neue öffentliche Ereignisse erscheinen hier automatisch.") }}</p></div>
     <button type="button" id="console-new" class="small" hidden></button>
     <p id="console-error" class="err" role="alert" hidden></p>
+    {% if not stream and not archived %}<p id="console-personal-notice" class="small" role="status" hidden></p>{% endif %}
     {% if own and not archived %}
     {% if console_popout %}<details id="console-compose"><summary>{{ _("Schreiben") }}</summary>{% endif %}
     <form id="console-command" class="row console-command" method="post" action="{{ url_for('console.command',sid=room.id,build_id=build.id) }}">

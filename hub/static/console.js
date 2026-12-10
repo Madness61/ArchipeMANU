@@ -59,6 +59,8 @@
   const searchScope = document.getElementById('console-search-scope');
   const older = document.getElementById('console-older');
   const archived = root.dataset.archived === '1';
+  const streaming = root.dataset.stream === '1';
+  const streamChat = document.getElementById('stream-chat');
   const playerConnection = document.getElementById('console-player-connection');
   const connectionSlot = playerConnection?.querySelector('[data-connection-slot]');
   const slotKey = 'hub.connection.slot.v1:' + root.dataset.user + ':' + root.dataset.base;
@@ -180,8 +182,8 @@
       return li;
     }));
   }
-  const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base;
-  const sourceKey = 'hub.console.source.v1:' + root.dataset.user;
+  const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base + (streaming ? ':stream' : '');
+  const sourceKey = 'hub.console.source.v1:' + root.dataset.user + (streaming ? ':stream' : '');
   const notice = document.getElementById('console-new');
   const notifications = document.getElementById('console-notifications');
   let unseen = 0, deathCursor = 0, deathFirst = 0, searchTimer;
@@ -191,7 +193,9 @@
     if ([...kind.options].some(option => option.value === saved.kind)) kind.value = saved.kind;
     if (search && typeof saved.query === 'string') search.value = saved.query;
     if (notifications) notifications.checked = saved.notifications === true && window.Notification?.permission === 'granted';
+    if (streamChat) streamChat.checked = localStorage.getItem(preferenceKey + ':chat') !== '0';
   } catch {}
+  const personal = !streaming && !archived ? window.HUB_CONSOLE_PERSONAL?.(root, api, notifications?.checked) : null;
   function showSearchScope() {
     searchScope.hidden = source.value !== 'live' || !search.value.trim();
   }
@@ -221,14 +225,6 @@
   function savePreferences() {
     try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', notifications: notifications?.checked || false})); } catch {}
   }
-  notifications?.addEventListener('change', async () => {
-    if (notifications.checked) {
-      try { notifications.checked = !!window.Notification && await Notification.requestPermission() === 'granted'; }
-      catch { notifications.checked = false; }
-    }
-    notificationStatus();
-    savePreferences();
-  });
   log.addEventListener('scroll', () => { if (nearBottom()) { unseen = 0; notice.hidden = true; } });
   notice?.addEventListener('click', () => { log.scrollTop = log.scrollHeight; unseen = 0; notice.hidden = true; });
   const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < (compact ? 40 : 90);
@@ -240,6 +236,7 @@
     }).observe(log);
   }
   let cursor = 0, first = 0, generation = 0, fetching = false, sending=false, catalogVersion = 0, endpointId, authLost=false, archiveLoaded=false;
+  let reading;
   let readFailures = 0;
   let historyLoaded = false;
   let olderEvents = false, olderDeaths = false;
@@ -280,6 +277,7 @@
   }
   const fail = (text) => { if(error.textContent!==text)error.textContent = text; error.hidden = !text; };
   function revokePopout() {
+    personal?.stop();
     authLost = true;
     log.replaceChildren();
     if (overview) overview.hidden = true;
@@ -338,10 +336,10 @@
     }
     box.replaceChildren(fragment);
   }
-  async function api(path, form) {
+  async function api(path, form, signal) {
     let response;
-    try{response = await fetch(root.dataset.base + path, form ? {method:'POST',body:form,headers:{'X-CSRF-Token':root.dataset.csrf},cache:'no-store'} : {cache:'no-store'});}
-    catch(error){hubReachable=false;diagnostics();throw new Error(window.HUB_I18N.t('Der Hub ist nicht erreichbar. Der letzte Datenstand bleibt sichtbar.'));}
+    try{response = await fetch(root.dataset.base + path, form ? {method:'POST',body:form,headers:{'X-CSRF-Token':root.dataset.csrf},cache:'no-store'} : {cache:'no-store',signal});}
+    catch(error){if (signal?.aborted) throw error;hubReachable=false;diagnostics();throw new Error(window.HUB_I18N.t('Der Hub ist nicht erreichbar. Der letzte Datenstand bleibt sichtbar.'));}
     hubReachable=true;
     if(response.ok)lastHubContact=Date.now()/1000;
     const data = await response.json().catch(() => ({error:response.status === 429 ? window.HUB_I18N.t('Zu viele Anfragen. Bitte kurz warten.') : window.HUB_I18N.t('Die Anfrage konnte nicht verarbeitet werden. Bitte gegebenenfalls erneut anmelden.')}));
@@ -384,9 +382,6 @@
       line.dataset.eventId = String(entry.id);
       if (entry.flags & 1) line.classList.add('console-progression');
       if (entry.packet_type === 'Goal') line.classList.add('console-goal');
-      if (live && entry.source === 'live' && entry.for_me && notifications?.checked && window.Notification?.permission === 'granted') {
-        try { new Notification(window.HUB_I18N.t('Neues Item für dich'), {body: entry.text, tag: root.dataset.base + ':' + entry.id}); } catch {}
-      }
       if (entry.hint_key && entry.visibility === 'personal') line.dataset.privateHint = entry.hint_key;
       if (entry.hint_key && entry.visibility === 'team') {
         log.querySelectorAll(`[data-private-hint="${CSS.escape(entry.hint_key)}"]`).forEach(node => node.remove());
@@ -495,8 +490,15 @@
     if (fetching || authLost || searchTimer) return;
     const requestGeneration = generation;
     fetching = true;
+    const request = new AbortController();
+    reading = request;
     try {
       const params = new URLSearchParams({kind:kind.value, source:source.value, q:search.value.trim()});
+      if (streaming) {
+        params.set('stream', '1');
+        if (!streamChat.checked) params.set('chat', '0');
+      }
+      if (!previous) personal?.prepare(params);
       if (playerConnection?.open) params.set('diagnosis', '1');
       if (overview?.open && !overview.hidden && (performance.now() >= dashboardDue || !dashboardSummary)) {
         params.set('dashboard', '1');
@@ -511,13 +513,15 @@
         if (cursor) params.set('after', cursor);
         if (deathCursor) params.set('death_after', deathCursor);
       }
-      const data = await api('/data?' + params);
+      const data = await api('/data?' + params, null, request.signal);
       readFailures = 0;
       if (requestGeneration !== generation || authLost) return;
       if (compact && String(data.viewer_id) !== root.dataset.user) {
         revokePopout();
         throw new Error(window.HUB_I18N.t('Dieses Popout gehört zu einer anderen Anmeldung. Öffne es erneut.'));
       }
+      await personal?.receive(data);
+      if (requestGeneration !== generation || authLost) return;
       lastData=data;
       diagnostics(data);
       if(data.recording){
@@ -566,10 +570,21 @@
         || (launch?.state==='reachable' && ['connecting','disconnected','not_started'].includes(shared.state)));
       identify(data.players);
       renderDashboard(data);
+      if (streaming) {
+        const tasks = document.getElementById('stream-tasks');
+        const list = tasks.querySelector('ul');
+        const items = data.stream_tasks || [];
+        tasks.hidden = items.length === 0;
+        list.replaceChildren(...items.map(task => {
+          const row = document.createElement('li');
+          row.textContent = [task.slot, task.title, task.note].filter(Boolean).join(' · ');
+          return row;
+        }));
+      }
       window.HUB_CONNECTION?.render(playerConnection, data);
       const stateLabel=archived ? window.HUB_I18N.t('Protokoll archiviert')
         : showLaunch ? window.HUB_UI.roomStartLabel(launch)
-        : !data.server ? window.HUB_I18N.t('Wartet auf Raumverbindung')
+        : !streaming && !data.server ? window.HUB_I18N.t('Wartet auf Raumverbindung')
         : (labels[shared.state] || shared.state) + (shared.state === 'connected' && shared.transport ? ' · ' + shared.transport.toUpperCase() : '');
       if(state.textContent!==stateLabel)state.textContent=stateLabel;
       state.className = 'chip ' + (shared.state === 'connected' || showLaunch && launch.state==='reachable'
@@ -591,6 +606,7 @@
       older.disabled = !olderEvents && !olderDeaths;
       if (archived) archiveLoaded = true;
     } catch (e) {
+      if (request.signal.aborted) return;
       readFailures = Math.min(readFailures + 1, 4);
       if (lastData && !authLost) {
         const stale = window.HUB_CONNECTION.stale(lastData);
@@ -599,7 +615,7 @@
       }
       if (requestGeneration === generation) fail(e.message);
     }
-    finally { fetching = false; }
+    finally { fetching = false; if (reading === request) reading = null; }
   }
   playerConnection?.addEventListener('toggle', () => { if (playerConnection.open) load(); });
   connectionSlot?.addEventListener('change', () => {
@@ -671,12 +687,37 @@
     }, 300);
   });
   older.addEventListener('click',() => load(true));
+  streamChat?.addEventListener('change', () => {
+    try { localStorage.setItem(preferenceKey + ':chat', streamChat.checked ? '1' : '0'); } catch {}
+    if (!streamChat.checked && kind.value === 'chat') kind.value = 'all';
+    const chat = kind.querySelector('option[value="chat"]');
+    chat.disabled = !streamChat.checked;
+    quickFilters.find(button => button.dataset.consoleFilter === 'chat').hidden = !streamChat.checked;
+    syncFilters();
+    reloadHistory();
+  });
+  if (streamChat && !streamChat.checked) streamChat.dispatchEvent(new Event('change'));
   // Commands are inserted into the composer. Selection never sends a request.
   const composer=document.getElementById('console-message'),menu=document.getElementById('console-command-menu'),toggle=document.getElementById('console-command-toggle');
   const draftKey='hub.console.draft.v1:'+root.dataset.user+':'+root.dataset.base+(compact?':popout':'');
   const historyKey = draftKey + ':commands';
   let commands = [], historyPosition = 0, commandDraft = '';
-  try { commands = JSON.parse(sessionStorage.getItem(historyKey) || '[]').filter(value => typeof value === 'string').slice(-50); } catch {}
+  if (composer) {
+    try { commands = JSON.parse(sessionStorage.getItem(historyKey) || '[]').filter(value => typeof value === 'string').slice(-50); } catch {}
+  }
+  document.getElementById('popout-stream')?.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || streaming) return;
+    authLost = true;
+    generation++;
+    reading?.abort();
+    personal?.stop();
+    lastData = dashboardSummary = null;
+    commands = [];
+    commandDraft = '';
+    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(historyKey); } catch {}
+    root.replaceChildren();
+    overview?.replaceChildren();
+  });
   historyPosition = commands.length;
   composer?.addEventListener('keydown', event => {
     if (!['ArrowUp','ArrowDown'].includes(event.key) || !commands.length || !menu?.hidden) return;

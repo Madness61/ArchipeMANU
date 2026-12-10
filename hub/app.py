@@ -9,7 +9,7 @@ from hub.routes.lobbies import session_view
 def create_app() -> Flask:
     from hub import recording
     from hub import progression, progression_routes
-    from hub.services import round_cooperation
+    from hub.services import round_cooperation, round_visits
     config.ensure_dirs()
     db.init()
     auth.migrate()
@@ -20,6 +20,7 @@ def create_app() -> Flask:
     recording.migrate()
     progression.migrate()
     round_cooperation.migrate()
+    round_visits.migrate()
     if "mvp" not in app.blueprints:
         app.register_blueprint(mvp.bp)
     if "community" not in app.blueprints:
