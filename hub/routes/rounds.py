@@ -356,6 +356,9 @@ def build_yamls(sid, build_id, slot_index):
     slots = snapshot.get('slots', [])
     if not slots or (slot_index is not None and slot_index >= len(slots)):
         abort(404, mvp._YAML_UNAVAILABLE)
+    inline = request.args.get('view') == '1' and slot_index is not None
+    if inline and slots[slot_index].get('player_id') != g.user['id']:
+        abort(403)
 
     files = []
     for slot in slots if slot_index is None else [slots[slot_index]]:
@@ -374,8 +377,8 @@ def build_yamls(sid, build_id, slot_index):
                              mimetype='application/zip')
     else:
         name, contents = files[0]
-        response = send_file(io.BytesIO(contents), as_attachment=True, download_name=name,
-                             mimetype='application/yaml')
+        response = send_file(io.BytesIO(contents), as_attachment=not inline, download_name=name,
+                             mimetype='text/plain' if inline else 'application/yaml')
     response.headers['Cache-Control'] = 'private, no-store'
     return response
 

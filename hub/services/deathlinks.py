@@ -127,7 +127,8 @@ def presentation(build, now=None, *, visual=False, summary_only=False, compact=F
     if compact:
         return dict(total=total if periods or total else None, ranking=ranking,
                     unassigned=total - sum(row['count'] for row in ranking),
-                    incomplete=bool(gaps or not periods or sum(p['invalid_events'] for p in periods)))
+                    incomplete=bool(gaps or not periods or sum(p['invalid_events'] for p in periods)),
+                    coverage_start=periods[0]['started_at'] if periods else None)
     unresolved = [dict(r) for r in conn.execute('''SELECT source,COUNT(*) AS count FROM deathlink_events
         WHERE build_id=? AND slot IS NULL GROUP BY source ORDER BY count DESC,source''', args)]
     recent = [dict(r) for r in conn.execute('''SELECT source,death_time,cause,slot,observed_at

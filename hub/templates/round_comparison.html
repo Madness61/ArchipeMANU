@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% macro amount(value) -%}
+  {{ value|localnumber if value is not none else _('Unbekannt') }}
+{%- endmacro %}
+{% macro suffix(text) -%}
+  <small class="muted compare-note">{{ text }}</small>
+{%- endmacro %}
+{% block title %}{{ _('Runden vergleichen') }} · {{ room.name }}{% endblock %}
+{% block content %}
+{% include 'round_header.html' %}
+{% include 'round_nav.html' %}
+<section class="panel stack" aria-labelledby="round-comparison-title">
+  <div class="row spread"><h2 id="round-comparison-title">{{ _('Runden vergleichen') }}</h2>
+    <a href="{{ url_for('live.dashboard',sid=room.id, build_id=build.id) }}">{{ _('Zur Rundenstatistik') }}</a>
+  </div>
+  {% if comparison.choices|length < 2 %}<p class="muted">{{ _('Sobald zwei zugängliche Runden abgeschlossen sind, kannst du sie hier vergleichen.') }}</p>
+  {% else %}
+  <form method="get" action="{{ url_for('live.dashboard', sid=room.id, build_id=build.id) }}" class="archive-filters">
+    <input type="hidden" name="compare" value="1">
+    {% for index in range(3) %}
+    <label>{{ _('Seed {v0}', v0=index+1) }}{% if index == 2 %} · {{ _('Optional') }}{% endif %}
+      <select name="seed" {% if index < 2 %}required{% endif %}>
+        <option value="">{{ _('Seed auswählen') }}</option>
+        {% for choice in comparison.choices %}
+          <option value="{{ choice.id }}" {{ 'selected' if comparison.selected[index] == choice.id }}>{{ choice.session_name }} · #{{ choice.id }}{% if choice.seed_name %} · {{ choice.seed_name }}{% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endfor %}
+    <button class="primary">{{ _('Vergleichen') }}</button>
+  </form>
+  {% endif %}
+  {% if comparison.error %}<p class="status-note warn" role="status">{{ _('Wähle zwei oder drei verschiedene zugängliche, abgeschlossene Seeds.') }}</p>{% endif %}
+  {% if comparison.columns %}
+  <p class="muted small">{{ _('Spiele, Einstellungen, APWorld-Versionen und Aufzeichnungszeiträume können sich unterscheiden.') }}</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ _('Runden vergleichen') }}">
+    <table class="comparison-table comparison-overview">
+      <thead><tr><th scope="col">{{ _('Kennzahl') }}</th>
+      {% for col in comparison.columns %}<th scope="col" data-seed-column="{{ col.id }}">
+        <a href="{{ url_for('live.dashboard', sid=col.session_id, build_id=col.id) }}">{{ col.session_name }} · #{{ col.id }}</a>
+        {% if col.seed_name %}{{ suffix(col.seed_name) }}{% endif %}
+        {{ suffix(col.completed_at|localdate) }}
+        {% if col.mixed %}{{ suffix(_('Mehrere beobachtete Spieldurchläufe')) }}{% endif %}
+        {% if col.race %}{{ suffix(_('Race-Modus')) }}{% endif %}
+      </th>{% endfor %}</tr></thead>
+      <tbody>
+      <tr><th scope="row">{{ _('Spieler') }}</th>{% for col in comparison.columns %}<td>{{ amount(col.accounts) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Spielslots') }}</th>{% for col in comparison.columns %}<td>{{ amount(col.slots) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Spiele') }}</th>{% for col in comparison.columns %}<td>{{ col.games|join(' · ') if col.games else _('Unbekannt') }}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Erreichte Spielziele') }}</th>{% for col in comparison.columns %}
+        <td>{{ amount(col.goals) }}{% if col.known_goals %} / {{ col.known_goals }}{% endif %}
+          {% if col.slots and col.known_goals < col.slots %}{{ suffix(_('{v0} von {v1} Slot-Zielen bekannt', v0=col.known_goals, v1=col.slots)) }}{% endif %}</td>
+      {% endfor %}</tr>
+      <tr><th scope="row">{{ _('Checks erledigt') }}</th>{% for col in comparison.columns %}<td>{{ amount(col.checks) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Verfügbare Checks') }}</th>{% for col in comparison.columns %}<td>{{ amount(col.total) }}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Gesamtfortschritt') }}</th>{% for col in comparison.columns %}<td>{{ amount(col.progress) }}{% if col.progress is not none %} %{% endif %}</td>{% endfor %}</tr>
+      <tr><th scope="row">{{ _('Beobachtete Zeitspanne') }}</th>{% for col in comparison.columns %}
+        <td>{% if col.span %}{{ _('{v0} h {v1} min {v2} s', v0=col.span.seconds//3600, v1=col.span.seconds//60%60, v2=col.span.seconds%60) }}<small class="muted compare-note">{{ col.span.start|localdate }} – {{ col.span.end|localdate }}</small>
+          {% else %}{{ _('Unbekannt') }}{% endif %}</td>
+      {% endfor %}</tr>
+      <tr><th scope="row">{{ _('Item-Sendungen an andere') }}</th>{% for col in comparison.columns %}
+        <td>{{ amount(col.sends) }}{% if col.gap %}{{ suffix(_('Aufzeichnungslücken')) }}{% elif col.sends_partial %}{{ suffix(_('Teilweise beobachtet')) }}{% endif %}</td>
+      {% endfor %}</tr>
+      <tr><th scope="row">{{ _('Aufgezeichnete DeathLinks') }}</th>{% for col in comparison.columns %}
+        <td>{{ amount(col.deaths) }}{% if col.deaths is not none and col.deaths_partial %}{{ suffix(_('Lückenhafte Aufzeichnung')) }}{% endif %}
+          {% if col.unassigned %}{{ suffix(_('{v0} ohne Slot-Zuordnung', v0=col.unassigned)) }}{% endif %}</td>
+      {% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="small muted">{{ _('Die Zeitspanne reicht vom ersten bis zum letzten belegten Live-Ereignis. Sie kann Pausen und unbeobachtete Abschnitte enthalten. DeathLinks zählen aufgezeichnete Auslöser.') }}</p>
+  {% endif %}
+</section>
+{% if comparison.games %}
+<section class="panel stack archive-lobbies" aria-labelledby="personal-comparison-title">
+  <h2 id="personal-comparison-title">{{ _('Mein Vergleich je Spiel') }}</h2>
+  {% for game in comparison.games %}
+  <div class="stack">
+    <h3>{{ game.name }}</h3>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="{{ game.name }}">
+      <table class="comparison-table">
+        <thead><tr>{% for label in (_('Seed'), _('Eigener Slot'), _('APWorld-Version'), _('Checks'), _('Spielziel'), _('Aufgezeichnete DeathLinks')) %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for seed in game.seeds %}{% for slot in seed.players %}<tr>
+          <th scope="row">{{ seed.name }} · #{{ seed.id }}</th>
+          <td>{{ slot.name }}</td>
+          <td>{{ slot.version if slot.version and slot.version != '?' else _('Unbekannt') }}</td>
+          <td>{{ slot.checks if slot.checks is not none else '—' }} / {{ slot.total if slot.total is not none else '—' }}{% if slot.progress is not none %} · {{ slot.progress }} %{% endif %}</td>
+          <td>{{ _('Erreicht') if slot.goal is sameas true else _('Offen') if slot.goal is sameas false else _('Unbekannt') }}</td>
+          <td>{{ amount(slot.deaths) }}{% if slot.deaths is not none and seed.deaths_partial %}{{ suffix(_('Teilweise beobachtet')) }}{% endif %}</td>
+        </tr>{% endfor %}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% set other = game.yaml_sources|rejectattr('0', 'equalto', game.yaml_sources[0][0])|first if game.yaml_sources else none %}
+    {% if other and game.slug in games_index %}
+    <form method="get" action="{{ url_for('game', slug=game.slug, _anchor='template-comparison') }}" class="archive-filters">
+      <input type="hidden" name="tab" value="templates"><input type="hidden" name="compare" value="1">
+      {% for side, label, default in [('left', _('Erste Original-YAML'), game.yaml_sources[0]), ('right', _('Zweite Original-YAML'), other)] %}
+      <label>{{ label }}<select name="{{ side }}">
+        {% for source in game.yaml_sources %}
+          <option value="seed:{{ source[0] }}:{{ source[1] }}" {{ 'selected' if source == default }}>#{{ source[0] }} · {{ source[2] }}</option>
+        {% endfor %}
+      </select></label>
+      {% endfor %}
+      <button>{{ _('Original-YAMLs vergleichen') }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

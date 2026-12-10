@@ -1,19 +1,85 @@
+{% from "ui.html" import game_art with context %}
 <section class="panel" id="profile-history">
-  <div class="row spread"><h2>{{ _('Meine Spielhistorie') }}</h2><a class="small" href="{{ url_for('mvp.seed_list') }}">{{ _('Alle historischen Seeds und Analysen') }}</a></div>
-  <p class="small muted">{{ _('Letzte {v0} von {v1} zugänglichen Runden mit eigenem Seed-Slot.',v0=personal_history.rounds|length,v1=personal_history.total) }}</p>
+  <div class="row spread"><h2>{{ _('Mein Rundenarchiv') }}</h2><a class="small" href="{{ url_for('mvp.seed_list') }}">{{ _('Alle historischen Seeds und Analysen') }}</a></div>
+  <dl class="archive-summary">
+    <div><dt>{{ _('Gespielte Seeds') }}</dt><dd data-archive-played>{{ personal_history.played }}</dd></div>
+    <div><dt>{{ _('Gespielte Spiele') }}</dt><dd>{{ personal_history.played_games }}</dd></div>
+    <div><dt>{{ _('Erreichte Spielziele') }}</dt><dd>{{ personal_history.goals }}</dd></div>
+  </dl>
+  <p class="small muted">{{ _('Gespielt zählt ab beobachteter Aktivität in einem eigenen Slot.') }}</p>
+  {% if personal_history.played_games %}
+  <div class="table-wrap">
+    <table class="archive-games">
+      <thead><tr>{% for label in (_('Spiel'), _('Gespielte Seeds'), _('Erreichte Spielziele'), _('Letzte Beobachtung'), _('APWorld-Versionen')) %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for game in personal_history.games if game.seeds %}<tr>
+        <th scope="row"><a class="row" href="{{ url_for('profile', game=game.slug, _anchor='archive-rounds') }}">{{ game_art(game.name, game.slug, true) }} <span>{{ game.name }}</span></a></th>
+        <td>{{ game.seeds }}</td><td>{{ game.goals }}</td>
+        <td>{{ game.latest|localdate if game.latest else _('Unbekannt') }}</td>
+        <td>{{ game.versions|sort|join(' · ') if game.versions else _('Unbekannt') }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endif %}
+  <h3 id="archive-rounds">{{ _('Meine Spielhistorie') }}</h3>
+  {% if personal_history.total %}
+  <form method="get" action="{{ url_for('profile', _anchor='archive-rounds') }}" class="archive-filters">
+    <label>{{ _('Rundenstatus') }}<select name="state">
+      {% for value, label in [('', _('Alle Runden')), ('running', _('Laufende Runden')), ('completed', _('Abgeschlossene Runden')), ('generated', _('Generiert'))] %}
+        <option value="{{ value }}" {{ 'selected' if personal_history.state == value }}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+    <label>{{ _('Spiel') }}<select name="game"><option value="">{{ _('Alle Spiele') }}</option>
+      {% for game in personal_history.games %}<option value="{{ game.slug }}" {{ 'selected' if personal_history.game == game.slug }}>{{ game.name }}</option>{% endfor %}
+    </select></label>
+    <button class="small">{{ _('Filtern') }}</button>
+  </form>
+  {% endif %}
   {% if personal_history.rounds %}<ul class="profile-history">
     {% for round in personal_history.rounds %}<li>
-      <div><strong>{{ round.name }}</strong> <span class="chip">{{ _('Abgeschlossen') if round.completed else _('Generiert') }}</span>
-      <p class="small muted">{{ round.games|join(' · ') }} · {{ round.created_at|localdate }}</p>
-      <p class="small">{{ _('Bestätigte Spielziele') }} {{ round.goals }} / {{ round.slots }}{% if round.unknown_goals %} · {{ _('Unbekannt') }}: {{ round.unknown_goals }}{% endif %} · {{ _('Persönlich bestätigt') if round.finished else _('Persönlich noch nicht bestätigt') }}</p>
+      <div class="archive-round">
+        <div class="row spread">
+          <div><strong>{{ round.name }}</strong> <span class="chip">{{ _('Abgeschlossen') if round.completed else _('Läuft') if round.state == 'running' else _('Generiert') }}</span>
+          <p class="small muted">{{ _('Seed #') }}{{ round.id }}{% if round.seed %} · {{ round.seed }}{% endif %} · {{ round.created_at|localdate }}</p></div>
+          <div class="row"><a class="btn small" href="{{ url_for('live.dashboard',sid=round.session_id,build_id=round.id) }}">{{ _('Statistik ansehen') }}</a>
+          {% if round.completed %}<a class="small" href="{{ url_for('live.dashboard',sid=round.session_id,build_id=round.id,compare=1) }}">{{ _('Runden vergleichen') }}</a>{% endif %}</div>
+        </div>
+        {% if not round.activity %}<p class="small muted">{{ _('Keine eigene Spielaktivität beobachtet.') }}</p>{% endif %}
+        <ul class="archive-slots">
+        {% for slot in round.players %}<li>
+          <strong>{{ slot.game }}</strong> <span class="muted small">· {{ slot.name }}{% if slot.version and slot.version != '?' %} · {{ slot.version }}{% endif %}</span>
+          <p class="small">{{ _('Checks') }} {{ slot.checks if slot.checks is not none else '—' }} / {{ slot.total if slot.total is not none else '—' }}
+            {% if slot.progress is not none %} · {{ slot.progress }} %{% endif %} ·
+            {{ _('Spielziel erreicht') if slot.goal is sameas true else _('Spielziel offen') if slot.goal is sameas false else _('Spielziel unbekannt') }}
+            {% if slot.stale and slot.checks is not none %} · {{ _('Veralteter Datenstand') }}{% endif %}</p>
+          {% if slot.yaml %}<details class="small"><summary>{{ _('Original-YAML') }}</summary>
+            <div class="row"><a href="{{ url_for('mvp.build_yamls', sid=round.session_id, build_id=round.id, slot_index=slot.index, view=1) }}">{{ _('Original-YAML ansehen') }}</a>
+              <a href="{{ url_for('mvp.build_yamls', sid=round.session_id, build_id=round.id, slot_index=slot.index) }}">{{ _('Original-YAML herunterladen') }}</a>
+              {% if slot.slug in games_index %}<a href="{{ url_for('game', slug=slot.slug, tab='templates', compare=1, left='seed:' ~ round.id ~ ':' ~ slot.index, right='default', _anchor='template-comparison') }}">{{ _('Vorlagen vergleichen') }}</a>{% endif %}</div>
+          </details>{% endif %}
+        </li>{% endfor %}
+        </ul>
+      {% if round.finished %}<p class="small">{{ _('Persönlich bestätigt') }}</p>{% endif %}
       {% if round.records %}<p class="small">{{ _('Gewonnene Rekorde') if round.completed else _('Vorläufige Rekorde') }}: {% for record in round.records %}{{ _(record.title) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</p>{% endif %}</div>
-      <a class="btn small" href="{{ url_for('mvp.play_page',sid=round.session_id,build_id=round.id) }}">{{ _('Rückblick öffnen') if round.completed else _('Runde öffnen') }}</a>
     </li>{% endfor %}
-  </ul>{% else %}<p class="muted">{{ _('Noch keine generierte Runde mit eigenem Slot vorhanden.') }}</p>{% endif %}
+  </ul>
+  {% if personal_history.pages > 1 %}<nav class="row" aria-label="{{ _('Seiten der Spielhistorie') }}">
+    {% if personal_history.page > 1 %}<a href="{{ url_for('profile', state=personal_history.state, game=personal_history.game, page=personal_history.page-1, _anchor='archive-rounds') }}">{{ _('Zurück') }}</a>{% endif %}
+    <span class="small muted">{{ _('{v0} von {v1}', v0=personal_history.page, v1=personal_history.pages) }}</span>
+    {% if personal_history.page < personal_history.pages %}<a href="{{ url_for('profile', state=personal_history.state, game=personal_history.game, page=personal_history.page+1, _anchor='archive-rounds') }}">{{ _('Weiter') }}</a>{% endif %}
+  </nav>{% endif %}
+  {% else %}<p class="muted">{{ _('Keine Runden für diese Filter.') if personal_history.total else _('Noch keine generierte Runde mit eigenem Slot vorhanden.') }}</p>{% endif %}
+  {% if personal_history.lobbies and not personal_history.state and not personal_history.game and personal_history.page == 1 %}
+  <details class="archive-lobbies">
+    <summary>{{ _('Lobbyteilnahmen ohne generierten Seed') }}</summary>
+    <ul>{% for lobby in personal_history.lobbies %}<li><a href="{{ url_for('session_view', sid=lobby.id) }}">{{ lobby.name }}</a> · {{ lobby.created_at|localdate }}{% if lobby.generation %} · {{ _(status_labels.get(lobby.generation, lobby.generation)) }}{% endif %}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
 </section>
 <section class="panel" id="profile-records"><h2>{{ _('Gewonnene Rekorde') }}</h2><p class="small muted">{{ _('Nur abgeschlossene Runden, einschließlich Gleichständen.') }}</p>
   {% if personal_history.awards %}<div class="row">{% for award in personal_history.awards %}<span class="chip">{{ _(award.title) }} · {{ award.count }}</span>{% endfor %}</div>{% else %}<p class="muted">{{ _('Noch keine persönlichen Rundenrekorde aufgezeichnet.') }}</p>{% endif %}
 </section>
+{% if personal_history.provisional_awards %}
 <section class="panel" id="profile-provisional-records"><h2>{{ _('Vorläufige Rekorde') }}</h2><p class="small muted">{{ _('Laufende Runden · diese Rekorde können sich noch ändern.') }}</p>
-  {% if personal_history.provisional_awards %}<div class="row">{% for award in personal_history.provisional_awards %}<span class="chip">{{ _(award.title) }} · {{ award.count }}</span>{% endfor %}</div>{% else %}<p class="muted">{{ _('Keine vorläufigen Rekorde.') }}</p>{% endif %}
+  <div class="row">{% for award in personal_history.provisional_awards %}<span class="chip">{{ _(award.title) }} · {{ award.count }}</span>{% endfor %}</div>
 </section>
+{% endif %}

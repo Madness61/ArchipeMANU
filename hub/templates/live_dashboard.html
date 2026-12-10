@@ -23,6 +23,7 @@
       <p class="small muted stat-updated" id="live-update" role="status">{{ _('Letzter erfolgreicher Datenstand') }} · —</p>
     </div>
     <div class="stat-actions">
+      {% if build.completed_at %}<a class="btn small" href="{{ url_for('live.dashboard', sid=room.id, build_id=build.id, compare=1) }}">{{ _('Runden vergleichen') }}</a>{% endif %}
       <button type="button" class="small" id="live-refresh">{{ _('Jetzt aktualisieren') }}</button>
       <button type="button" class="small" id="live-present" aria-pressed="false">{{ _('Präsentationsmodus') }}</button>
     </div>

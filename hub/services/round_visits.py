@@ -6,12 +6,11 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from hub import db, i18n
 from hub.services import item_finder, round_cooperation, round_recap
-from hub.services.console_journal import catalog, named
+from hub.services.console_journal import ITEM_RECORDING_GAP as GAP, catalog, named
 
 
 CATEGORIES = ('progression', 'other', 'checks', 'requests', 'goals', 'deathlinks', 'connection')
 CHANNELS = ('site', 'browser', 'sound')
-GAP = 'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.'
 
 
 def migrate():

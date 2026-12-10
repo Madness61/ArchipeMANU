@@ -9,9 +9,10 @@ from hub.integrations.console_commands import COMMANDS
 _TEXT_CLIENT_PRESENCE = re.compile(
     r"(?: has joined\.| has stopped viewing the game\.) Client\(\d+\.\d+\.\d+\), \['TextOnly'\]\.$"
 )
+ITEM_RECORDING_GAP = 'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.'
 _TECHNICAL_NOTICES = (
     'Itemaufzeichnung gestartet. Frühere Sendungen sind möglicherweise unvollständig.',
-    'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.',
+    ITEM_RECORDING_GAP,
     'Itemaufzeichnung fortgesetzt. Eine mögliche Lücke ist nicht vollständig rekonstruierbar.',
     'Itemaufzeichnung fortgesetzt. Die vorherige Lücke ist nicht vollständig rekonstruierbar.',
     'Textverbindung wiederhergestellt. Empfangsliste und Checks werden synchronisiert. Belegte Empfänge werden ergänzt; ein vollständiger Verlauf lässt sich daraus nicht rekonstruieren.',
