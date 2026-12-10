@@ -162,7 +162,8 @@ def _preview_context(sid, entries, roms, *, race, start=False):
     return dict(result, errors=errors, rom_blocked=rom_blocked, players=len(accounts),
                 world_blocked=any(not e["installed"] or e["world_error"] for e in entries),
                 entries=[dict(slot=e["slot"], game_name=e["game_name"],
-                              template=e["template_label"], options=round_preview.options(e)) for e in entries])
+                              template=e["template_label"], default_template=e["template_ref"] == "default",
+                              options=round_preview.options(e)) for e in entries])
 
 
 @app.route("/sessions/<int:sid>/preview", methods=["GET", "POST"])

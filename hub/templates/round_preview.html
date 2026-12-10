@@ -39,7 +39,7 @@
 {% if preview.entries %}<ul class="round-check-list">
 {% for entry in preview.entries %}
   <li><div><strong>{{ entry.slot }}</strong> · {{ entry.game_name }}
-  <div class="small muted">{{ _("YAML-Grundlage") }} · {{ _("Standard (APWorld)") if entry.template == 'Standard (APWorld)' else entry.template }}</div>
+  <div class="small muted">{{ _("YAML-Grundlage") }} · {{ _("Standard (APWorld)") if entry.default_template else entry.template }}</div>
   {% if entry.options %}<div class="small muted">{% for label, value in entry.options %}{{ _(label) }} {{ _(value) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</div>{% endif %}</div>
   {% if total is not none %}<div class="round-check-value"><strong>{{ preview.counts[entry.slot] }}</strong> {{ _("Checks") }}{% if total %}<small class="muted"> · {{ ("%.1f"|format(100 * preview.counts[entry.slot] / total))|replace('.', ',' if ui_prefs.language == 'de' else '.') }} %</small>{% endif %}</div>{% endif %}</li>
 {% endfor %}
