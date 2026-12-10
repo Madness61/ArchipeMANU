@@ -4,6 +4,7 @@ Run: python -m unittest discover -s integration_tests -v
 Requires the local AP checkout and its venv; standard CI deliberately uses mocks.
 """
 import hashlib
+from datetime import datetime, timezone
 import io
 import json
 import os
@@ -782,6 +783,23 @@ class RealProgressionTests(unittest.TestCase):
                         self.assertEqual(len(chat),1);self.assertEqual(chat[0]['visibility'],'team')
                     self.assertEqual(sum(value.thread.is_alive() for value in ap_console._clients.values()),3)
                     with self.assertRaises(ValueError):reader.handle_command('forbidden')
+                    from hub.services import round_comparison, round_recap
+                    with app.app_context():
+                        finished = datetime.now(timezone.utc).isoformat()
+                        db.execute('UPDATE seed_builds SET completed_at=? WHERE id=?', (finished, bid))
+                        archived = db.query('SELECT * FROM seed_builds WHERE id=?', (bid,), one=True)
+                        reference = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,completed_at)
+                            VALUES (?,'succeeded',?,'2026-01-01',?)""", (sid, archived['snapshot'], finished))
+                        user = db.query('SELECT * FROM users WHERE id=1', one=True)
+                        history = round_recap.personal_history(user)
+                        self.assertEqual((history['total'], history['played']), (2,1))
+                        comparison = round_comparison.compare(user, archived, [str(bid),str(reference)])
+                        observed, missing = comparison['columns']
+                        self.assertTrue(observed['gap'])
+                        self.assertGreaterEqual(observed['deaths'], 3)
+                        self.assertIsNone(missing['deaths'])
+                        self.assertIsNone(missing['checks'])
+                        self.assertEqual(observed['checks'], round_recap.presentation(archived)['summary']['checks'])
                     self.report.append(dict(game='ChecksFinder x2',protocol='real MultiServer',readers=1,authorized_writers=2,
                                             shared_hint_and_roster=True, private_replies=True,
                                             neutral_slot_rejected=True, real_same_slot_join_and_part=True))

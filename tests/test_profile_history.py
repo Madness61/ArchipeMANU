@@ -1,13 +1,15 @@
 """Discovery and personal history use frozen, accessible evidence only."""
 from copy import deepcopy
+from hashlib import sha256
 import re
 import unittest
 from unittest.mock import patch
 
 import test_round_recap as fixtures
 from test_mvp import SCHEMA
-from hub import ap_bridge, db
-from hub.services import round_recap
+from hub import ap_bridge, config, db
+from hub.services import round_comparison, round_recap
+from hub.services.console_journal import ITEM_RECORDING_GAP
 
 
 class ProfileHistoryTests(unittest.TestCase):
@@ -46,8 +48,96 @@ class ProfileHistoryTests(unittest.TestCase):
             self.assertEqual(round_recap.group_experience(user)['test_world']['personal_last'], 0)
             db.execute("UPDATE seed_builds SET completed_at='2026-11-29T12:00:00+00:00' WHERE id=?", (self.bid,))
             experience = round_recap.group_experience(user)['test_world']
-            self.assertEqual(experience['personal_last'], self.bid)
+            self.assertEqual(experience['personal_last'], 0)
             self.assertEqual(experience['played'], 1)
+            self.event(dict(public_type='Goal', player_slot='Host'))
+            self.assertEqual(round_recap.group_experience(user)['test_world']['personal_last'], self.bid)
+
+    def test_archive_counts_own_activity_by_seed_and_game_across_slots(self):
+        self.prepare()
+        with self.app.app_context():
+            slots = [dict(self.slots[0], game_version='1.0'), self.slots[1],
+                     dict(self.slots[0], slot='Host2', game_version='2.0')]
+            snapshot = db.dumps(dict(slots=slots))
+            db.execute("UPDATE seed_builds SET snapshot=?, seed_name='Night 1' WHERE id=?", (snapshot, self.bid))
+            untouched = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,seed_name)
+                VALUES (1,'succeeded',?,'2026-11-30','Night 2')""", (snapshot,))
+            db.execute("INSERT INTO sessions(name,created_by) VALUES ('Cancelled evening',1)")
+            db.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (2,'cancelled',?,'2026-12-01')",
+                       (snapshot,))
+            for name in ('Host', 'Host2', 'Friend'):
+                self.event(dict(public_type='Goal', player_slot=name))
+            user = db.query('SELECT * FROM users WHERE id=1', one=True)
+            archive = round_recap.personal_history(user)
+            self.assertEqual((archive['total'], archive['played'], archive['played_games'], archive['goals']), (2,1,1,2))
+            self.assertEqual((archive['games'][0]['seeds'], archive['games'][0]['versions']), (1, {'1.0','2.0'}))
+            self.assertEqual([row['id'] for row in round_recap.personal_history(user, state='generated')['rounds']], [untouched])
+            self.assertEqual(archive['lobbies'][0]['generation'], 'cancelled')
+        archive = self.client.get('/profile?state=running&game=test_world').text.split('id="archive-rounds"', 1)[1]
+        self.assertIn('Night 1', archive)
+        self.assertIn('Spielziel erreicht', archive)
+        self.assertNotIn('Night 2', archive)
+
+    def test_completed_comparison_uses_verified_stats_and_individual_admission(self):
+        self.prepare()
+        with self.app.app_context():
+            own_yaml = b'name: Host\ngame: Test World\nTest World:\n  difficulty: 4\n'
+            snapshot = db.dumps(dict(slots=self.slots, yamls={'Host.yaml': sha256(own_yaml).hexdigest()}))
+            ended = '2026-11-29T12:00:00+00:00'
+            db.execute('UPDATE seed_builds SET completed_at=?,snapshot=? WHERE id=?', (ended, snapshot, self.bid))
+            second = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,completed_at)
+                VALUES (1,'succeeded',?,'2026-11-28',?)""", (snapshot, ended))
+            race = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,completed_at)
+                VALUES (1,'succeeded',?,'2026-11-28',?)""", (db.dumps(dict(db.loads(snapshot), race=True)), ended))
+            db.execute("INSERT INTO sessions(name,created_by,locked) VALUES ('Hidden evening',1,1)")
+            hidden = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,completed_at)
+                VALUES (2,'succeeded',?,'2026-11-28',?)""", (snapshot, ended))
+            for bid in (self.bid, second):
+                folder = config.SESSIONS / '_seeds' / str(bid) / 'players'
+                folder.mkdir(parents=True)
+                (folder / 'Host.yaml').write_bytes(own_yaml)
+            for location, source, at in ((1,'live',100),(2,'live',160),(3,'received_items',300)):
+                self.event(dict(type='item', source=source, sender='Host', recipient='Friend', location_id=location,
+                                item_id=location, sender_game='Test World', recipient_game='Test World', flags=1),
+                           kind='items', at=at)
+            self.event(dict(origin='hub', text=ITEM_RECORDING_GAP), at=170)
+            self.event(dict(public_type='Goal', player_slot='Host'), at=170)
+            endpoint = db.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
+                VALUES (?,'localhost',38281,1,CURRENT_TIMESTAMP)""", (second,))
+            db.execute("""INSERT INTO console_events(build_id,hosted_id,kind,payload,observed_at) VALUES
+                (?,?,'system',?,100)""", (second, endpoint, db.dumps(dict(public_type='Goal', player_slot='Host'))))
+            host = db.query('SELECT * FROM users WHERE id=1', one=True)
+            comparison = round_comparison.compare(host, self.build(), [str(second), str(self.bid), str(race)])
+            a,b,c = comparison['columns']
+            self.assertIsNone(a['checks'])
+            self.assertIsNone(a['deaths'])
+            self.assertEqual((b['accounts'], b['slots'], b['known_goals'], b['goals']), (2,2,1,1))
+            self.assertEqual(b['sends'], round_recap.presentation(self.build())['sends'])
+            self.assertEqual(b['span']['seconds'], 60)
+            self.assertTrue(b['gap'])
+            self.assertTrue(b['sends_partial'])
+            self.assertIsNone(c['sends'])
+            self.assertIsNone(c['span'])
+            self.assertEqual(len(comparison['games'][0]['yaml_sources']), 2)
+        url = f'/sessions/1/builds/{self.bid}/live?compare=1'
+        with patch('hub.live_routes.open_room', side_effect=AssertionError('comparison must stay read-only')):
+            page = self.client.get(f'{url}&seed={second}&seed={self.bid}&seed={race}')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.text.count('data-seed-column='), 3)
+        self.assertIn('Mein Vergleich je Spiel', page.text)
+        self.assertIn(f'seed:{second}:0', page.text)
+        rejected = self.friend.get(f'{url}&seed={self.bid}&seed={hidden}')
+        self.assertNotIn('Hidden evening', rejected.text)
+        self.assertNotIn('data-seed-column=', rejected.text)
+        self.assertNotIn('data-seed-column=', self.client.get(f'{url}&seed={self.bid}&seed={self.bid}').text)
+        yaml_url = f'/sessions/1/builds/{self.bid}/yamls/0'
+        preview = self.client.get(yaml_url+'?view=1')
+        self.assertEqual(preview.data, own_yaml)
+        self.assertTrue(preview.headers['Content-Disposition'].startswith('inline'))
+        self.assertIn('no-store', preview.headers['Cache-Control'])
+        self.assertTrue(self.client.get(yaml_url).headers['Content-Disposition'].startswith('attachment'))
+        self.assertEqual(self.friend.get(yaml_url+'?view=1').status_code, 403)
+        self.assertEqual(self.client.get(f'/sessions/1/builds/{race}/yamls/0?view=1').status_code, 403)
 
     def test_wrong_tracker_room_cannot_mark_frozen_games_as_played(self):
         self.prepare()

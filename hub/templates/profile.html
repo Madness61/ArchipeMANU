@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}{{ _("Profil ·") }} {{ app_name }}{% endblock %}
 {% block content %}
-<h1>{{ _("Profil") }}</h1><section class="panel"><h2>{{ _("Sprache und Darstellung") }}</h2>{% include "preferences.html" %}</section>
+<div class="row spread"><h1>{{ _("Profil") }}</h1>
+  {% if personal_history.total %}<a href="#profile-history">{{ _('Mein Rundenarchiv') }}</a>{% endif %}
+</div>
+<section class="panel"><h2>{{ _("Sprache und Darstellung") }}</h2>{% include "preferences.html" %}</section>
 <form method="post" class="panel stack profile-form" style="max-width:560px">
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   <div class="profile-setting"><label for="profile-slot-name">{{ _("Slot-Name (höchstens 16 Zeichen)") }}</label>

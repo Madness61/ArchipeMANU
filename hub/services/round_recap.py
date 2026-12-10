@@ -7,6 +7,7 @@ from flask import current_app
 
 from hub import config, db, live_store, rounds
 from hub.services import deathlinks, round_exchange
+from hub.services.console_journal import ITEM_RECORDING_GAP
 
 
 def revision(build):
@@ -118,13 +119,25 @@ def _presentation(build, death_data=None):
 
     events = [(row, db.loads(row['payload'])) for row in db.query("""
         SELECT kind,payload,observed_at FROM console_events WHERE build_id=? AND user_id IS NULL
-        AND (kind='items' OR json_extract(payload,'$.public_type') IN ('Goal','Hint'))
-        ORDER BY observed_at,id""", (build['id'],))]
+        AND (kind='items' OR json_extract(payload,'$.public_type') IN ('Goal','Hint')
+             OR (kind='system' AND json_extract(payload,'$.text')=?))
+        ORDER BY observed_at,id""", (build['id'], ITEM_RECORDING_GAP))]
     exchange, deliveries = round_exchange.observe(build, tracker, slots, events)
     goals, hints, highlights = {}, defaultdict(set), []
+    games = {slot['slot']: slot['game_name'] for slot in slots}
+    activity_times = []
+    recording_gap = False
     for row, payload in events:
+        if (row['kind'] == 'items' and payload.get('source') == 'live'
+                and payload.get('type') == 'item' and payload.get('sender') in games
+                and payload.get('sender_game') == games[payload['sender']]):
+            activity_times.append(row['observed_at'])
+        if payload.get('origin') == 'hub' and payload.get('text') == ITEM_RECORDING_GAP:
+            recording_gap = True
         if payload.get('public_type') == 'Goal' and payload.get('player_slot') in names:
             name = payload['player_slot']
+            if payload.get('origin') == 'server':
+                activity_times.append(row['observed_at'])
             if name not in goals:
                 goals[name] = row['observed_at']
                 highlights.append(dict(kind='goal', player=name, at=live_store.iso(row['observed_at'])))
@@ -173,48 +186,120 @@ def _presentation(build, death_data=None):
                 sends=exchange['foreign'] if exchange else None,
                 deaths=deaths['total'], highlights=highlights, race=False, history_notice=False,
                 exchange=exchange, deliveries=deliveries, colors=colors,
-                hints={name: len(keys) for name, keys in hints.items()})
+                hints={name: len(keys) for name, keys in hints.items()}, goal_observations=goals,
+                death_counts=death_counts, recording_gap=recording_gap,
+                activity_window=(activity_times[0], activity_times[-1]) if len(activity_times) > 1 else None)
 
 
-def accessible_builds(user):
+def accessible_builds(user, *, completed=False, seed_ids=(), choices=False):
     """Use the same participant/host boundaries as live statistics."""
     uid = user['id']
-    return db.query("""SELECT b.id,b.session_id,b.status,b.snapshot,b.created_at,b.completed_at,b.stats_json,
-        s.name AS session_name,
+    columns = 'b.id,b.session_id,b.seed_name,b.created_at,b.completed_at,s.name AS session_name'
+    if not choices:
+        columns += """,b.status,b.snapshot,b.stats_json,
+        EXISTS(SELECT 1 FROM hosted_rooms h WHERE h.build_id=b.id) AS hosted,
         EXISTS(SELECT 1 FROM console_events e WHERE e.build_id=b.id AND e.user_id IS NULL
-                AND e.kind='items' AND json_extract(e.payload,'$.type')='item') AS observed_play
-        FROM seed_builds b
+                AND e.kind='items' AND json_extract(e.payload,'$.type')='item') AS observed_play"""
+    filters, args = [], [user['is_admin'], uid, uid, uid]
+    if completed:
+        filters.append("b.completed_at IS NOT NULL AND b.completed_at<>''")
+    if seed_ids:
+        placeholders = ','.join('?' for _ in seed_ids)
+        filters.append(f'b.id IN ({placeholders})')
+        args.extend(seed_ids)
+    extra = ''.join(f' AND {condition}' for condition in filters)
+    return db.query(f"""SELECT {columns} FROM seed_builds b
         JOIN sessions s ON s.id=b.session_id WHERE b.status='succeeded'
         AND (? OR s.created_by=? OR EXISTS(
             SELECT 1 FROM lobby_members lm WHERE lm.session_id=s.id AND lm.user_id=?)
             OR EXISTS(SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?))
-        ORDER BY b.id DESC""", (user['is_admin'], uid, uid, uid))
+        {extra} ORDER BY b.created_at DESC,b.id DESC""", args)
 
 
-def personal_history(user):
-    history, awards, provisional = [], {}, {}
-    for build in accessible_builds(user):
-        slots = [slot for slot in db.loads(build['snapshot']).get('slots', [])
-                 if slot.get('player_id') == user['id']]
-        if not slots:
+def personal_slots(metadata, recap, uid):
+    players = {player['name']: player for player in recap['players']}
+    found_at = {}
+    for (sender, _), deliveries in recap['deliveries'].items():
+        if deliveries:
+            found_at[sender] = max(found_at.get(sender, 0), max(row['at'] for row in deliveries))
+    result = []
+    for index, slot in enumerate(metadata.get('slots', [])):
+        if slot.get('player_id') != uid:
             continue
-        own = {slot['slot'] for slot in slots}
+        name = slot['slot']
+        player = players[name]
+        activity = bool(player['checks'] or player['goal'] or found_at.get(name)
+                        or recap.get('death_counts', {}).get(name))
+        # A tracker measurement or synchronized find can establish activity without dating the play itself.
+        dates = [player['observed_at']] if activity and player['observed_at'] else []
+        for at in (found_at.get(name), recap.get('goal_observations', {}).get(name)):
+            if at:
+                dates.append(live_store.iso(at))
+        result.append(dict(player, slug=slot.get('game'), version=slot.get('game_version'), index=index,
+                           activity=activity, last_observed=max(dates, default=None),
+                           yaml=not recap['race'] and name + '.yaml' in metadata.get('yamls', {})))
+    return result
+
+
+def personal_history(user, state='', game='', page=1):
+    history, awards, provisional = [], {}, {}
+    library = {}
+    for build in accessible_builds(user):
+        metadata = db.loads(build['snapshot'])
+        if not any(slot.get('player_id') == user['id'] for slot in metadata.get('slots', [])):
+            continue
         recap = presentation(build)
+        players = personal_slots(metadata, recap, user['id'])
+        own = {player['name'] for player in players}
         wins = [record for record in recap['records']
                 if any(own.intersection(winners) for winners in record['winners'])]
         for record in wins:
             target = awards if build['completed_at'] else provisional
             award = target.setdefault(record['key'], dict(title=record['title'], count=0))
             award['count'] += 1
-        players = [p for p in recap['players'] if p['name'] in own]
         confirmation = db.query('SELECT finished_at FROM seed_completions WHERE build_id=? AND user_id=?',
                                 (build['id'], user['id']), one=True)
+        played_games = set()
+        for player in players:
+            info = library.setdefault(player['slug'], dict(slug=player['slug'], name=player['game'],
+                                      seeds=0, goals=0, latest=None, versions=set()))
+            if not player['activity']:
+                continue
+            played_games.add(player['slug'])
+            info['goals'] += player['goal'] is True
+            if player['version'] and player['version'] != '?':
+                info['versions'].add(player['version'])
+            if player['last_observed'] and (not info['latest'] or player['last_observed'] > info['latest']):
+                info['latest'] = player['last_observed']
+        for slug in played_games:
+            library[slug]['seeds'] += 1
+        completed = bool(build['completed_at'])
+        activity = bool(played_games)
         history.append(dict(id=build['id'], session_id=build['session_id'], name=build['session_name'],
-                            created_at=build['created_at'], completed=bool(build['completed_at']),
-                            games=sorted({slot['game_name'] for slot in slots}), records=wins,
+                            seed=build['seed_name'], created_at=build['created_at'], completed=completed,
+                            state='completed' if completed else 'running' if build['hosted'] or activity else 'generated',
+                            activity=activity, players=players,
+                            games=sorted({p['game'] for p in players}), records=wins,
                             finished=bool(confirmation), goals=sum(p['goal'] is True for p in players),
-                            unknown_goals=sum(p['goal'] is None for p in players), slots=len(slots)))
-    return dict(rounds=history[:20], total=len(history),
+                            unknown_goals=sum(p['goal'] is None for p in players), slots=len(players)))
+    games = sorted(library.values(), key=lambda row: row['name'].casefold())
+    matching = [row for row in history if (not state or state == row['state'])
+                and (not game or any(p['slug'] == game for p in row['players']))]
+    pages = max(1, (len(matching) + 19) // 20)
+    page = max(1, min(page, pages))
+    start = (page - 1) * 20
+    lobbies = db.query("""SELECT s.id,s.name,s.created_at,
+        (SELECT b.status FROM seed_builds b WHERE b.session_id=s.id ORDER BY b.id DESC LIMIT 1) AS generation
+        FROM sessions s WHERE (s.created_by=? OR EXISTS(
+            SELECT 1 FROM lobby_members m WHERE m.session_id=s.id AND m.user_id=?) OR EXISTS(
+            SELECT 1 FROM entries e WHERE e.session_id=s.id AND e.user_id=?))
+        AND NOT EXISTS(SELECT 1 FROM seed_builds b WHERE b.session_id=s.id AND b.status='succeeded')
+        ORDER BY s.created_at DESC,s.id DESC LIMIT 20""", (user['id'],) * 3)
+    return dict(rounds=matching[start:start+20], total=len(history), matching=len(matching),
+                page=page, pages=pages, state=state, game=game, games=games, lobbies=lobbies,
+                played=sum(row['activity'] for row in history),
+                played_games=sum(row['seeds'] > 0 for row in games),
+                goals=sum(row['goals'] for row in history),
                 awards=sorted(awards.values(), key=lambda row: (-row['count'], row['title'])),
                 provisional_awards=sorted(provisional.values(), key=lambda row: (-row['count'], row['title'])))
 
@@ -222,7 +307,8 @@ def personal_history(user):
 def group_experience(user):
     counts = {}
     for build in accessible_builds(user):
-        slots = db.loads(build['snapshot']).get('slots', [])
+        metadata = db.loads(build['snapshot'])
+        slots = metadata.get('slots', [])
         played = bool(build['completed_at'] or build['observed_play'])
         if not played:
             for room in db.query('SELECT id,room_json FROM live_rooms WHERE build_id=?', (build['id'],)):
@@ -235,6 +321,10 @@ def group_experience(user):
             item['rounds'] += 1
             item['completed'] += bool(build['completed_at'])
             item['played'] += played
-            if played and any(slot.get('player_id') == user['id'] and slot.get('game') == game for slot in slots):
-                item['personal_last'] = max(item['personal_last'], build['id'])
+        own = {slot['game'] for slot in slots if slot.get('player_id') == user['id'] and slot.get('game')}
+        if any(counts[game]['personal_last'] < build['id'] for game in own):
+            for player in personal_slots(metadata, presentation(build), user['id']):
+                if player['activity'] and player['slug'] in counts:
+                    item = counts[player['slug']]
+                    item['personal_last'] = max(item['personal_last'], build['id'])
     return counts

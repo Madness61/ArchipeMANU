@@ -50,5 +50,8 @@ def profile():
         return redirect(url_for("profile"))
     mine = db.query("SELECT * FROM templates WHERE created_by = ? ORDER BY game, name", (g.user["id"],))
     from hub.services import round_recap
-    return render_template("profile.html", overrides=overrides, mine=mine,
-                           personal_history=round_recap.personal_history(g.user))
+    state = request.args.get('state', '')
+    archive = round_recap.personal_history(
+        g.user, state=state if state in ('running', 'completed', 'generated') else '',
+        game=request.args.get('game', ''), page=request.args.get('page', 1, type=int))
+    return render_template("profile.html", overrides=overrides, mine=mine, personal_history=archive)

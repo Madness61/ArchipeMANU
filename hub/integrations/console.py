@@ -18,7 +18,7 @@ import time
 from hub import config, db, live_store
 from hub.integrations.console_commands import COMMANDS, SERVER_COMMANDS
 
-from hub.services.console_journal import migrate, connection, record, catalog, named, render_payload, events
+from hub.services.console_journal import ITEM_RECORDING_GAP, migrate, connection, record, catalog, named, render_payload, events
 
 PROCESS_ID = secrets.token_hex(16)
 PROCESS_STARTED = time.time()
@@ -280,7 +280,7 @@ class Client:
             after = conn.execute(active_sql, (*scope, fresh_after)).fetchone()
             message = None
             if before and not after:
-                message = 'Itemaufzeichnung unterbrochen. Während der Lücke können Sendungen fehlen.'
+                message = ITEM_RECORDING_GAP
             elif not before and after:
                 message = ('Itemaufzeichnung fortgesetzt. Eine mögliche Lücke ist nicht vollständig rekonstruierbar.' if previous else
                            'Itemaufzeichnung gestartet. Frühere Sendungen sind möglicherweise unvollständig.')

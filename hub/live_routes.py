@@ -49,15 +49,19 @@ def start_status(build):
 @bp.route("/sessions/<int:sid>/builds/<int:build_id>/live")
 def dashboard(sid, build_id):
     room, build = access(sid, build_id)
+    from . import rounds
+    metadata = db.loads(build['snapshot'])
+    navigation = rounds.navigation(room, build, 'stats', metadata, mvp._build_distribution(build, metadata),
+                                   live_access=True)
+    if request.args.get('compare') == '1':
+        from .services import round_comparison
+        comparison = round_comparison.compare(g.user, build, request.args.getlist('seed'))
+        return render_template('round_comparison.html', room=room, build=build, **navigation, comparison=comparison)
     open_room(build)
     linked = live_store.current(build_id)
     if linked:
         collector()
-    from . import rounds
     from .services import round_recap
-    metadata = db.loads(build['snapshot'])
-    navigation = rounds.navigation(room, build, 'stats', metadata, mvp._build_distribution(build, metadata),
-                                   live_access=True)
     return render_template("live_dashboard.html", room=room, build=build, linked=linked, **navigation,
                            recap=round_recap.presentation(build), manager=navigation['manage'])
 

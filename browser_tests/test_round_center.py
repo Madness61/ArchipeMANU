@@ -464,3 +464,54 @@ def test_many_participants_remain_compact_and_only_preparation_shows_readiness(a
                 a.screenshot(path=str(artifact_dir / f'participants-{phase}-{label}-{width}.png'), full_page=True)
     with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn, conn:
         assert conn.execute('SELECT * FROM entries ORDER BY id').fetchall() == before
+
+
+def test_archive_and_comparison_keep_seed_and_slot_identity(actors, live_server, artifact_dir):
+    a = actors.alice
+    register(a, 'Alice')
+    create_lobby(a, 'Monatliche Multiworld')
+    with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn, conn:
+        uid, = conn.execute("SELECT id FROM users WHERE username='Alice'").fetchone()
+        slots = [dict(slot='Alice', player_id=uid, game='fixture_world', game_name=GAME, game_version='1.0'),
+                 dict(slot='Alice2', player_id=uid, game='meritous', game_name='Meritous', game_version='2.1')]
+        bids = []
+        for index in range(1, 5):
+            bid = conn.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,seed_name,completed_at)
+                VALUES (1,'succeeded',?,?,?,?)""",
+                (json.dumps(dict(slots=slots)), f'2026-10-0{index}', f'Evening {index}',
+                 '2026-11-01T22:00:00+00:00' if index < 4 else None)).lastrowid
+            bids.append(bid)
+            if index != 4:
+                hosted = conn.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
+                    VALUES (?,'localhost',38281,?,'2026-10-01')""", (bid,uid)).lastrowid
+                conn.execute("""INSERT INTO console_events(build_id,hosted_id,kind,payload,observed_at)
+                    VALUES (?,?,'system',?,1791187200)""",
+                    (bid,hosted,json.dumps(dict(public_type='Goal', player_slot='Alice'))))
+    a.goto('/profile')
+    expect(a.locator('[data-archive-played]')).to_have_text('3')
+    expect(a.locator('.archive-round').first).to_contain_text('Keine eigene Spielaktivität beobachtet.')
+    a.locator('.archive-filters [name=state]').select_option('completed')
+    a.get_by_role('button', name='Filtern', exact=True).click()
+    expect(a.locator('.archive-round')).to_have_count(3)
+    a.get_by_role('link', name='Runden vergleichen', exact=True).first.click()
+    seeds = a.locator('select[name=seed]')
+    for dropdown, bid in zip(seeds.all(), bids[:3]):
+        dropdown.select_option(str(bid))
+    a.get_by_role('button', name='Vergleichen', exact=True).click()
+    expect(a.locator('[data-seed-column]')).to_have_count(3)
+    expect(a.locator('[aria-labelledby=personal-comparison-title] tbody tr')).to_have_count(3)
+    comparison = a.url
+    for language in ('de', 'en'):
+        a.set_viewport_size(dict(width=1440, height=950))
+        set_preference(a, 'language', language)
+        for theme in ('light', 'dark'):
+            a.set_viewport_size(dict(width=1440, height=950))
+            set_preference(a, 'theme', theme)
+            for path, key, heading in ((comparison, 'comparison', 'Runden vergleichen' if language == 'de' else 'Compare rounds'),
+                                       ('/profile', 'archive', 'Mein Rundenarchiv' if language == 'de' else 'My round archive')):
+                a.goto(path)
+                expect(a.get_by_role('heading', name=heading, exact=True)).to_be_visible()
+                for width in (1440, 390):
+                    a.set_viewport_size(dict(width=width, height=950))
+                    assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+                    a.screenshot(path=str(artifact_dir / f'{key}-{language}-{theme}-{width}.png'), full_page=True)
