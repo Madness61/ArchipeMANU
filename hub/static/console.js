@@ -343,10 +343,9 @@
     if(response.status===401){authLost=true;window.HUB_AUTH_REQUIRED?.(data.login_url);}
     if (!response.ok) {
       const message = data.error ? window.HUB_I18N.t(data.error) : window.HUB_I18N.t('Die Anfrage ist fehlgeschlagen.');
-      if (compact && (response.status === 401 || !form && [403,404,409].includes(response.status))) {
-        revokePopout();
-        fail(message);
-      }
+      const revoked = compact && (response.status === 401 || !form && [403,404,409].includes(response.status));
+      if (revoked) revokePopout();
+      if (revoked || response.status === 401) fail(message);
       throw new Error(message);
     }
     return data;

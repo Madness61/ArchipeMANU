@@ -333,8 +333,7 @@
     if (!response.ok) throw new Error();
     return response.json();
   };
-  const label = t => t.name + (t.ref === 'default' ? '' : ' · ' + (t.is_default ? window.HUB_I18N.t('Gruppen-Standard') : t.source))
-    + (t.summary?.length ? window.HUB_I18N.t(' · {v0} Änderungen',{v0:t.summary.length.toLocaleString(window.HUB_I18N.locale)}) : "");
+  const label = t => t.name + (t.ref === 'default' ? '' : ' · ' + (t.is_default ? window.HUB_I18N.t('Gruppen-Standard') : t.source));
   const templateOption = (t) => {
     const option = new Option(label(t) + (t.compatible === false ? window.HUB_I18N.t(' (inkompatibel)') : ""), t.ref);
     option.disabled = t.compatible === false;

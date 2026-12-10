@@ -394,7 +394,7 @@ def _record_tracker_goals(conn, room, room_data, before, point):
     metadata = db.loads(build['snapshot'])
     endpoint = conn.execute('SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (room['build_id'],)).fetchone()
-    if (metadata.get('race') or not seed_matches(room_data, metadata.get('slots', [])) or not endpoint
+    if (not seed_matches(room_data, metadata.get('slots', [])) or not endpoint
             or not official_address(endpoint['room_url'], endpoint['host'], room['room_id'])):
         return
     names = room_data['players']

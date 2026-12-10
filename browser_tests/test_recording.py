@@ -65,7 +65,8 @@ def test_host_recording_without_open_pages_and_independent_diagnostics(actors,li
         bob.unroute('**/console/data*')
         expect(bob.locator('#console-diagnostics')).to_contain_text('Reachable',timeout=10000)
         assert len(server.clients)==1
-        assert not any(p['cmd'] in ('Say','LocationChecks','StatusUpdate') for p in server.packets)
+        assert not any(p['cmd'] in ('LocationChecks', 'StatusUpdate') for p in server.packets)
+        assert all(p['text'] == '!status' for p in server.packets if p['cmd'] == 'Say')
         pending.write_text(json.dumps(dict(offset=122,advance=True,unknown_goal=True)),encoding='utf-8')
         pending.replace(live_server.root/'live-stage.json')
         bob.locator('[data-round-view="players"]').click()
@@ -115,5 +116,5 @@ def test_recording_resumes_after_real_isolated_hub_process_restart(actors,live_s
         connects=[p for p in server.packets if p['cmd']=='Connect']
         assert len(connects)==2
         assert connects[0]['uuid']==connects[1]['uuid']
-        assert not any(p['cmd']=='Say' for p in server.packets)
+        assert all(p['text'] == '!status' for p in server.packets if p['cmd'] == 'Say')
         bob.screenshot(path=str(artifact_dir/'history-after-hub-restart.png'),full_page=True)

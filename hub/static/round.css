@@ -5,7 +5,7 @@
 @media(min-width:1800px){.round-play-grid{grid-template-columns:minmax(0,2fr) minmax(330px,1fr)}}
 @media(max-width:1000px){.round-play-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.round-header{align-items:flex-start}.round-header h1{font-size:27px}.round-nav{gap:2px}.round-nav>a{flex-direction:column;gap:3px;padding:9px 2px;font-size:11.5px;line-height:1.25;text-align:center;overflow-wrap:anywhere}.round-nav .icon{width:17px;height:17px}.round-play-grid .panel,.preparation-player{padding:17px}.round-header>.chip{font-size:10px;max-width:120px}.round-play-grid .slot-identity{align-items:flex-start;gap:12px;flex-wrap:wrap}.round-play-grid .play-file{align-items:flex-start}.round-play-grid .play-file>.btn{width:100%}}
-.round-header>div{min-width:0}.round-header h1{overflow-wrap:anywhere}
+.round-header>div{min-width:0}.round-header :is(h1,p){overflow-wrap:anywhere}
 @media(max-width:900px){.round-nav{top:72px}#round-center section[id],#round-center [id=host-controls]{scroll-margin-top:165px}}
 @media(max-width:620px){
   .round-nav{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -259,6 +259,7 @@
 
 .preparation-player { overflow-wrap: anywhere; }
 .preparation-player .participant-name, .preparation-player .participant-game > div { min-width: 0; }
+.preparation-player .participant-name { padding-inline-end: 0; }
 .preparation-player .row { flex-wrap: wrap; }
 .slot-actions > summary { width: fit-content; min-width: 44px; padding: 6px; text-align: center; list-style: none; }
 .slot-actions > summary::-webkit-details-marker { display: none; }

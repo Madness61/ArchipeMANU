@@ -236,7 +236,8 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         configure_room(a,'Room secret')
         expect(a.locator('#console-state')).to_contain_text('Mit Archipelago verbunden',timeout=20000)
         expect(a.locator('#console-log')).to_contain_text('Progression Key',timeout=15000)
-        assert all(p['cmd'] not in ('LocationChecks','LocationScouts','StatusUpdate','Say') for p in server.packets)
+        assert all(p['cmd'] not in ('LocationChecks', 'LocationScouts', 'StatusUpdate') for p in server.packets)
+        assert all(p['text'] == '!status' for p in server.packets if p['cmd'] == 'Say')
         for label in ('Spieler & Items','Dateien & Setup','Verwaltung','Live','Spieler & Items'):
             area(a,label)
         assert not navigations
@@ -432,6 +433,47 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
             a.set_viewport_size(dict(width=width, height=950))
             assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             a.screenshot(path=str(artifact_dir / f'personal-history-{width}.png'), full_page=True)
+
+
+def test_lobby_slot_actions_fit_long_names_on_narrow_screens(actors, live_server, artifact_dir):
+    a = actors.alice
+    register(a, 'Alice')
+    upload_world(a)
+    lobby = create_lobby(a, 'Vorlagenabend')
+    long_user = 'Spieler' + 'SehrLangerName' * 3
+    long_template = 'Gruppenvorlage' + 'MitLangemNamen' * 4
+    with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn, conn:
+        uid, = conn.execute("SELECT id FROM users WHERE username='Alice'").fetchone()
+        conn.execute('UPDATE users SET username=? WHERE id=?', (long_user, uid))
+        tid = conn.execute("""INSERT INTO templates(game,name,vals,created_by,shared)
+                            VALUES ('browser_test_world',?,'{}',?,1)""", (long_template, uid)).lastrowid
+        conn.execute("""INSERT INTO entries(session_id,user_id,game,template_ref)
+                        VALUES (1,?,'browser_test_world',?)""", (uid, f't:{tid}'))
+    for lang, manage_label, switch_label in (
+        ('de', 'Spielslot verwalten', 'Vorlage wechseln'),
+        ('en', 'Manage game slot', 'Switch template'),
+    ):
+        a.set_viewport_size(dict(width=1200, height=800))
+        a.goto(lobby + '#players')
+        a.reload(wait_until='domcontentloaded')
+        set_preference(a, 'language', lang)
+        a.set_viewport_size(dict(width=320, height=800))
+        card = a.locator('#participants article')
+        expect(card).to_contain_text(long_user)
+        expect(card).to_contain_text(long_template)
+        menu = card.locator('.slot-actions')
+        menu.locator('summary').press('Enter')
+        expect(menu.locator('summary')).to_have_attribute('aria-label', manage_label)
+        expect(menu.get_by_role('button', name=switch_label)).to_be_visible()
+        for width in (320, 390, 768):
+            a.set_viewport_size(dict(width=width, height=800))
+            assert card.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+            overflowing = a.evaluate("""() => Array.from(document.querySelectorAll('body *'))
+                .filter(node => node.getBoundingClientRect().right > innerWidth + 1)
+                .slice(0, 8).map(node => [node.tagName, node.id, node.className])""")
+            assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), overflowing
+        a.set_viewport_size(dict(width=320, height=800))
+        card.screenshot(path=str(artifact_dir / f'slot-actions-{lang}-320.png'))
 
 
 def test_many_participants_remain_compact_and_only_preparation_shows_readiness(actors, live_server, artifact_dir):
