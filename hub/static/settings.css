@@ -106,6 +106,12 @@
 .settings-editor details.group > .opt:first-of-type { border-top: 0; }
 .settings-editor .opt:is(.changed, .is-edited) { box-shadow: inset 2px 0 var(--accent-hover); }
 .settings-editor .opt label.name { margin-bottom: 3px; overflow-wrap: anywhere; }
+.option-doc-short { display: block; }
+.option-doc summary { display: block; list-style: none; }
+.option-doc summary::-webkit-details-marker { display: none; }
+.option-doc-more, .option-doc-less { color: var(--accent); text-decoration: underline; }
+.option-doc-less, .option-doc[open] .option-doc-more, .option-doc[open] .option-doc-short { display: none; }
+.option-doc[open] .option-doc-less { display: inline; }
 .option-description { font-size: 12px; color: var(--muted); margin: 0 0 4px; white-space: pre-line; overflow-wrap: anywhere; }
 .ordinary-value > :is(select, input:not([type=checkbox]), textarea), .option-control .expert-only textarea { width: 100%; min-width: 0 !important; }
 .option-control .row { flex-wrap: wrap; }

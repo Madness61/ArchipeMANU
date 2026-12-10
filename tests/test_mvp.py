@@ -72,7 +72,7 @@ class MVPTests(unittest.TestCase):
                              (sid,1,"test_world","default"))
         page = self.client.get(f"/sessions/{sid}")
         self.assertEqual(page.status_code, 200, page.data[:200])
-        self.assertIn(b"Slotoptionen", page.data)
+        self.assertIn(b"Spielslot verwalten", page.data)
         opt = self.client.get(f"/entries/{eid}/options")
         self.assertEqual(opt.status_code, 200, opt.data[:200])
         changed = self.post(f"/entries/{eid}/options", {

@@ -84,6 +84,8 @@ Die Build-Anzeige beschreibt den Stand beim Prozessstart. Ein Checkout während 
 
 Ein Hub pro Datenordner verwaltet die Generierung. Während Archipelago ausgelastet ist, wartet der Build auf die gemeinsame APWorld-Sperre. Host und Admin können wartende und laufende Builds abbrechen. Unter Windows verwaltet ein Job Object den zugehörigen Prozessbaum, auch wenn der Hub-Prozess ausfällt. Bei einem Neustart kennzeichnet der Hub unterbrochene Versuche und bereinigt nach dem Prozessende deren private Arbeitsdateien.
 
+Die Rundenvorschau prüft die wirksamen Lobby-YAMLs in einem privaten Archipelago-Probelauf. Sie verwendet denselben Prozessschutz wie die Generierung und gibt die gemeinsame AP-Sperre frei, wenn eine Seed-Generierung Vorrang erhält. Sicherungen enthalten die fertigen Vorschauzahlen unter `check_previews/`. Der private Arbeitsordner `check_previews/_work/` ist ausgenommen.
+
 Fehlgeschlagene und abgebrochene Builds bleiben im Seed-Verlauf. „Erneut generieren“ prüft die Voraussetzungen erneut und verwendet die bestätigten Einstellungen für einen neuen Zufallsseed. Das Browserprotokoll zeigt feste Generierungsereignisse. Die Archipelago-Rohausgabe liegt lokal unter `HUB_DATA/sessions/_seeds/<Build-ID>/generator.log` und kann vertrauliche Diagnoseinformationen enthalten.
 
 ### Windows-Python

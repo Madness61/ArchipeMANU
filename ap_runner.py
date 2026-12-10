@@ -13,16 +13,18 @@ import json
 import logging
 import os
 import random
+import re
 import sys
 from inspect import cleandoc
 from pathlib import Path
 
 
-def hide_builtin_worlds(names: set[str], *, custom_archives: frozenset[str] = frozenset()) -> None:
+def hide_builtin_worlds(names: set[str], *, custom_archives: frozenset[str] = frozenset(),
+                        source: str = ".") -> None:
     """Keep replaced built-ins and unneeded archives out of AP's world loader."""
     if not names and not custom_archives:
         return
-    worlds_dir = os.path.normcase(os.path.abspath("worlds"))
+    worlds_dir = os.path.normcase(os.path.abspath(os.path.join(source, "worlds")))
     custom_dir = os.path.normcase(os.path.abspath("custom_worlds"))
     real_scandir = os.scandir
 
@@ -314,10 +316,7 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
                     "game": multiworld.game[p]} for p in player_ids]
         placements = []
         details = []
-        player_set = set(player_ids)
-        for loc in multiworld.get_filled_locations():
-            if type(loc.address) is not int or not loc.item or type(loc.item.code) is not int:
-                continue
+        for loc in countable_placements(multiworld):
             item = loc.item
             classification = item.classification
             if classification & ItemClassification.progression:
@@ -329,12 +328,11 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
             else:
                 kind = "filler"
             placements.append((loc.player, item.player, kind))
-            if loc.player in player_set and item.player in player_set:
-                details.append({
-                    "finder": loc.player, "recipient": item.player, "category": kind,
-                    "location_id": loc.address, "item_id": item.code,
-                    "location": loc.name, "item": item.name,
-                })
+            details.append({
+                "finder": loc.player, "recipient": item.player, "category": kind,
+                "location_id": loc.address, "item_id": item.code,
+                "location": loc.name, "item": item.name,
+            })
         result = aggregate_placements(stats_players, placements)
         with open(os.path.join(out, "item_distribution.json"), "w", encoding="utf-8") as fp:
             json.dump(result, fp, ensure_ascii=False, indent=2)
@@ -351,6 +349,27 @@ def generate(players: str, out: str, spoiler: int, race: bool, seed=None, skip_o
         logging.exception("Optional progression evidence unavailable; generated seed remains usable.")
 
 
+def countable_placements(multiworld):
+    """Match the distribution contract: regular finder and recipient, network IDs."""
+    players = set(multiworld.player_ids)
+    return (loc for loc in multiworld.get_filled_locations()
+            if loc.player in players and type(loc.address) is int and loc.item
+            and type(loc.item.code) is int and loc.item.player in players)
+
+
+def preview_world(players, out):
+    sys.argv = ["Generate.py", "--player_files_path", players, "--outputpath", out,
+                "--spoiler", "0", "--skip_output", "--seed", "20261110"]
+    import Generate
+    from Main import main as ERmain
+
+    validate_player_files(players)
+    args, seed = Generate.main()
+    if not getattr(args, "skip_output", False):
+        raise ValueError("The AP runtime does not provide no-output generation.")
+    return ERmain(args, seed)
+
+
 def preview_checks(players: str, out: str) -> None:
     """Real single-player generation, using AP's native no-output mode.
 
@@ -360,13 +379,7 @@ def preview_checks(players: str, out: str) -> None:
     import settings
     settings.no_gui = True
     settings.skip_autosave = True
-    sys.argv = ["Generate.py", "--player_files_path", players, "--outputpath", out,
-                "--spoiler", "0", "--skip_output", "--seed", "20261110"]
-    import Generate
-    from Main import main as ERmain
-    validate_player_files(players)
-    args, seed = Generate.main()
-    multiworld = ERmain(args, seed)
+    multiworld = preview_world(players, out)
     if len(multiworld.player_ids) != 1:
         raise ValueError("Standard check preview requires exactly one player.")
     locations = [loc for loc in multiworld.get_filled_locations()
@@ -378,6 +391,56 @@ def preview_checks(players: str, out: str) -> None:
                   game=multiworld.game[1], seed=20261110)
     with open(os.path.join(out, "check_preview.json"), "w", encoding="utf-8") as fp:
         json.dump(result, fp)
+
+
+def preview_round(players, out, rom_plan, event):
+    from hub.integrations import roms
+    from collections import Counter
+    from Fill import FillError
+
+    event("rom")
+    try:
+        roms.prepare(players, json.loads(Path(rom_plan).read_text(encoding="utf-8")), Path(rom_plan).parent)
+    except roms.WorldUnavailable:
+        event("world_error")
+        raise
+    except roms.MissingBasisRom as exc:
+        event(f"rom_missing_error:{exc.module}")
+        raise
+    except (OSError, ValueError):
+        event("rom_error")
+        raise
+    event("generate")
+    try:
+        multiworld = preview_world(players, out)
+    except FillError:
+        event("fill_error")
+        raise
+    except Exception as exc:
+        # Only send an installed module name, never tracebacks or APWorld output.
+        module = None
+        trace = exc.__traceback__
+        while trace:
+            name = trace.tb_frame.f_globals.get("__name__", "")
+            if match := re.match(r"^worlds\.([A-Za-z0-9_]{1,80})(?:\.|$)", name):
+                module = match[1]
+            trace = trace.tb_next
+        if module:
+            event(f"probe_world_error:{module}")
+        elif isinstance(exc, (TypeError, ValueError)):
+            event("settings_error")
+        raise
+    counts = Counter()
+    seen = set()
+    for location in countable_placements(multiworld):
+        key = (location.player, location.address)
+        if key in seen:
+            raise ValueError("Duplicate check addresses in round preview.")
+        seen.add(key)
+        counts[location.player] += 1
+    slots = [{"slot": multiworld.get_player_name(player), "game": multiworld.game[player],
+              "checks": counts[player]} for player in multiworld.player_ids]
+    (Path(out) / "round_preview.json").write_text(json.dumps(slots), encoding="utf-8")
 
 
 def generation_events(root):
@@ -404,7 +467,7 @@ def generation_events(root):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["extract", "generate", "preview"])
+    parser.add_argument("command", choices=["extract", "generate", "preview", "round-preview"])
     parser.add_argument("--out", required=True)
     parser.add_argument("--players")
     parser.add_argument("--hide", default="")
@@ -414,14 +477,26 @@ def main() -> None:
     parser.add_argument("--skip-output", action="store_true")
     parser.add_argument("--rom-plan")
     parser.add_argument("--generation-root")
+    parser.add_argument("--ap-source")
+    parser.add_argument("--host-settings")
     args = parser.parse_args()
 
-    sys.path.insert(0, os.getcwd())
+    sys.path.insert(0, args.ap_source or os.getcwd())
     logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(message)s")
-    hide_builtin_worlds({n for n in args.hide.split(",") if n})
+    hide_builtin_worlds({n for n in args.hide.split(",") if n}, source=args.ap_source or ".")
     event = generation_events(args.generation_root) if args.generation_root else lambda _: None
     event("prepare")
-    headless_settings()
+    if args.command == "round-preview":
+        import Utils
+        import settings
+
+        Utils.user_path.cached_path = os.getcwd()
+        Utils.home_path.cached_path = os.getcwd()
+        Utils.cache_path.cached_path = os.getcwd()
+        settings.no_gui = settings.skip_autosave = True
+        settings.get_settings._cache = settings.Settings(args.host_settings)
+    else:
+        headless_settings()
 
     if args.command == "extract":
         extract(args.out)
@@ -429,7 +504,10 @@ def main() -> None:
         preview_checks(args.players, args.out)
     else:
         try:
-            generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output, args.rom_plan, event)
+            if args.command == "round-preview":
+                preview_round(args.players, args.out, args.rom_plan, event)
+            else:
+                generate(args.players, args.out, args.spoiler, args.race, args.seed, args.skip_output, args.rom_plan, event)
         except Exception:
             if args.generation_root:
                 # Preserve a specific failure already recorded by generate().

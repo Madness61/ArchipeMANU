@@ -180,7 +180,7 @@ class BackupTests(unittest.TestCase):
                     self.assertIn(b"name: Example", response.data)
                 console = restored.get("/sessions/1/builds/1/console/data?q=Restored")
                 self.assertEqual(console.json["events"][0]["text"], "Restored console message")
-                self.assertEqual(restored.get("/sessions/1/builds/1/stats").status_code, 200)
+                self.assertEqual(restored.get("/sessions/1/builds/1/stats", follow_redirects=True).status_code, 200)
             with self.assertRaises(FileExistsError):
                 restore(path, target)
 

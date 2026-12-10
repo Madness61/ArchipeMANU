@@ -77,7 +77,7 @@ def aggregate(room, static, dynamic):
         players.append(dict(key=key(pair), team=pair[0], slot=pair[1], name=name,
                             game=str(entry.get("game", "Unbekannt"))[:120], checks=done, total=total,
                             progress=percent(done, total), received=len(valid_items) if valid_items is not None else None,
-                            goal=(status == 30) if status is not None else None,
+                            goal=(status == 30) if status in (0, 5, 10, 20, 30) else None,
                             status=status, categories=dict(categories) if valid_items is not None else None,
                             activity=stamp(fields["activity_timers"].get(pair, {}).get("time")),
                             connection=stamp(fields["connection_timers"].get(pair, {}).get("time")),

@@ -211,11 +211,21 @@ def prepare(players, plan, working):
             sources = [(Path(plan["blobs"]) / row["sha256"], row["extension"], row["sha256"])
                        for row in assigned]
             if isinstance(raw, str) and raw:
-                local = Path(raw.resolve() if isinstance(raw, settings.Path) else raw)
-                if not local.is_absolute() and not local.is_file():
-                    from Utils import user_path
-                    local = Path(user_path(raw))
-                sources.append((local, local_extension(local, rule), None))
+                host_paths = plan.get("host_paths")
+                if host_paths:
+                    local = Path(raw)
+                    if not local.is_absolute():
+                        direct = Path(host_paths["local"]) / raw
+                        base = host_paths.get(rule.get("location") or "user")
+                        local = direct if rule.get("location") is None and direct.is_file() else Path(base) / raw
+                else:
+                    local = Path(raw.resolve() if isinstance(raw, settings.Path) else raw)
+                    if not local.is_absolute() and not local.is_file():
+                        from Utils import user_path
+                        local = Path(user_path(raw))
+                expected = plan.get("local_roms", {}).get(slug, {}).get(key)
+                if expected or not host_paths:
+                    sources.append((local, local_extension(local, rule), expected))
             copy = None
             for source, extension, expected in sources:
                 if extension not in rule["extensions"]:

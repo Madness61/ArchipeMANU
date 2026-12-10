@@ -2,7 +2,7 @@
 
 ## Konten und Bibliothek
 
-Registrierung mit frei gewähltem Benutzernamen und nicht leerem Passwort, ohne Einladungscode oder Mindestlänge. Passwort-Hashes, widerrufbare Sitzungen, CSRF und Rate-Limits schützen die individuelle Identität. Das erste Konto einer leeren Installation wird Admin; bestehende Adminrechte bleiben bei Migrationen erhalten.
+Registrierung mit frei gewähltem Benutzernamen und nicht leerem Passwort, ohne Einladungscode oder Mindestlänge. Passwort-Hashes, widerrufbare Sitzungen, CSRF und Rate-Limits schützen die individuelle Identität. HTTPS schützt Passwörter auf dem Übertragungsweg. Das erste Konto einer leeren Installation wird Admin; bestehende Adminrechte bleiben bei Migrationen erhalten.
 
 Die gemeinsame Bibliothek bietet Suche/Filter, Versionen, Metadaten, Einrichtungsanleitungen und Presets. Admins und als vertrauenswürdig markierte Benutzer aktivieren APWorlds direkt. Andere Benutzer reichen archivierte Uploads zur Freigabe ein. Admins vergeben und entziehen Vertrauen in der Benutzerverwaltung. Neue Konten starten ohne diese Berechtigung. Vorversionen bleiben archiviert. Benutzerdefinierter APWorld-Code läuft mit Hostrechten. Import-/Versionsfehler werden angezeigt.
 
@@ -14,7 +14,9 @@ Spielanleitungen können alle angemeldeten Mitglieder gemeinsam bearbeiten, auch
 
 Spieler treten einer offenen Lobby zunächst ohne Spiel bei. Danach Spiel und Preset wählen, Einstellungen prüfen/ändern und **Auswahl übernehmen**. Der Host kann erst generieren, wenn alle Teilnehmer gültige Einstellungen bestätigt haben und bereit sind. Änderungen heben die betroffene Bereitschaft auf.
 
-YAML-Reihenfolge: APWorld-Standard → gewählte Vorlage → persönliche Standards → Lobbywerte. Original-Uploads sind unveränderlich. Gewichtete/komplexe Werte und Schema-Prüfung bleiben erhalten. Vorschau und tatsächlich generierte Dateien verwenden denselben Snapshot. [YAML-Details](reference/YAML.md).
+YAML-Reihenfolge: APWorld-Standard → gewählte Vorlage → persönliche Standards → Lobbywerte. Original-Uploads sind unveränderlich. Gewichtete/komplexe Werte und Schema-Prüfung bleiben erhalten. Rundenvorschau und Generierung verwenden dieselbe Logik für die wirksamen Slot-YAMLs. [YAML-Details](reference/YAML.md).
+
+Der Host kann in der **Rundenvorschau** einen echten Probelauf ohne Seed-Ausgabe anstoßen. Die Check-Zahlen gelten für die geprüfte Konfiguration und den Probelauf. **Dateien & Setup → Seed-Übersicht** zeigt verifizierte Zahlen des gewählten Seeds und eine passende, vor der Generierung gespeicherte Vorschau. Konkrete Fundorte liegen im Item-Finder und erfordern die Spoilerfreigabe. Bei Race-Runden sind Check-Zahlen und Finder ausgeblendet.
 
 Der Hub generiert und archiviert Multiworld-ZIPs und persönliche Dateien. Hochladen/Hosting bei archipelago.gg geschieht manuell; Adresse/Port oder Raumlink werden im Hub hinterlegt. ROMs, Mods und lokale Spielclients müssen die Spieler selbst einrichten. Ein fehlendes benötigtes ROM kann die Generierung verhindern.
 

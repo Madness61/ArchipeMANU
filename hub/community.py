@@ -223,24 +223,27 @@ def upload_state(row):
         return "archived" if row["approved"] else "review"
     if not ap_bridge.world_error(slug, sha):
         return "ready"
-    progress = ap_bridge.extract_status()
+    progress = ap_bridge.extract_activity()
     if progress.get("status") == "queued":
         return "queued"
     if progress.get("status") == "running":
         return "activating" if progress.get("phase") == "sync" else "reading"
-    return "failed"
+    # Publication may have finished between the first schema read and the status read.
+    return "ready" if not ap_bridge.world_error(slug, sha) else "failed"
 
 
 @bp.get("/games/community/uploads/<sha256>")
 def upload_status(sha256):
     if not g.user:
-        abort(401)
+        return auth.login_required_response(request.full_path.rstrip("?"))
     row = db.query("SELECT * FROM community_games WHERE sha256=?", (sha256,), one=True)
     if not row:
         abort(404)
     state = upload_state(row)
     if request.accept_mimetypes.best == "application/json":
-        return jsonify(state=state)
+        response = jsonify(state=state)
+        response.headers["Cache-Control"] = "no-store"
+        return response
     return render_template("community_add.html", upload=row, state=state, lobby=lobby_context())
 
 

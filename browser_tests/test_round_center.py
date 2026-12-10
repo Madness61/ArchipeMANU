@@ -206,7 +206,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         host.get_by_label('Serveradresse',exact=True).fill('127.0.0.1')
         host.get_by_label('Port',exact=True).fill(str(server.port))
         host.get_by_role('button',name='Verbindung speichern',exact=True).click()
-        a.get_by_role('link',name='Mein Spiel, Dateien & Verbindung',exact=True).click()
+        area(a, 'Dateien & Setup')
         expect(a.locator('#slot-1')).to_have_text('Alice')
         expect(a.locator('#connection')).to_contain_text(f'127.0.0.1:{server.port}')
         # Real clipboard binding, no browser clipboard permission required.
@@ -227,7 +227,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         expect(a.locator('.round-team-summary')).to_be_visible()
         expect(a.locator('#round-checks')).to_have_text('2 / 10',timeout=15000)
         expect(a.locator('#round-percent')).to_have_text('20 %')
-        expect(a.locator('[data-round-view]')).to_have_text(['Live','Spieler & Items','Statistiken','Seed-Analyse','Dateien & Setup','Verwaltung'])
+        expect(a.locator('[data-round-view]')).to_have_text(['Live','Spieler & Items','Statistiken','Dateien & Setup','Verwaltung'])
         expect(a.locator('#round-chart, #round-events')).to_have_count(0)
         assert 'SECRET FUTURE LOCATION' not in a.content()
         assert not any(p['cmd'] in ('Say','LocationChecks','LocationScouts','StatusUpdate') for p in server.packets)
@@ -236,7 +236,8 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         configure_room(a,'Room secret')
         expect(a.locator('#console-state')).to_contain_text('Mit Archipelago verbunden',timeout=20000)
         expect(a.locator('#console-log')).to_contain_text('Progression Key',timeout=15000)
-        assert all(p['cmd'] not in ('LocationChecks','LocationScouts','StatusUpdate','Say') for p in server.packets)
+        assert all(p['cmd'] not in ('LocationChecks', 'LocationScouts', 'StatusUpdate') for p in server.packets)
+        assert all(p['text'] == '!status' for p in server.packets if p['cmd'] == 'Say')
         for label in ('Spieler & Items','Dateien & Setup','Verwaltung','Live','Spieler & Items'):
             area(a,label)
         assert not navigations
@@ -244,12 +245,13 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         stats.click()
         expect(a.locator('[data-round-view="stats"]')).to_have_attribute('aria-current', 'page')
         expect(a.locator('#live-dashboard')).to_be_visible()
-        a.locator('[data-round-view="analysis"]').click()
-        expect(a.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+        a.goto(a.url.split("/live", 1)[0] + "/stats")
+        expect(a.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
+        expect(a.locator('#seed-overview')).to_be_visible()
         a.locator('[data-round-view="players"]').click()
         assert 'build=1#players' in a.url
         a.go_back()
-        expect(a.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
+        expect(a.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
         a.go_forward()
         expect(a.locator('[data-round-view="players"]')).to_have_attribute('aria-current', 'page')
         expect(a.locator('[data-round-player]')).to_have_count(2)
@@ -375,11 +377,16 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         a.goto(lobby.split('#')[0] + '#play')
         expect(a.locator('#console-log')).to_contain_text('Alice → Bob: Potion')
         b.goto(lobby.split('#')[0])
-        b.get_by_role('link',name='Mein Spiel, Dateien & Verbindung',exact=True).click()
+        area(b, 'Dateien & Setup')
         expect(b.locator('#round-host-connection')).to_have_count(0)
         expect(b.locator('#slot-1')).to_have_text('Bob')
-        b.get_by_role('button',name='Ich bin fertig',exact=True).click()
-        a.goto(lobby.split('#')[0]);a.get_by_role('link',name='Spielabschluss bestätigen',exact=True).click();a.get_by_role('button',name='Ich bin fertig',exact=True).click()
+        server.send(server.clients[0], [dict(cmd='PrintJSON', type='Goal', team=0, slot=slot, data=[])
+                                        for slot in (1, 2)])
+        expect(a.locator('#round-goals-reached')).to_be_visible(timeout=20000)
+        expect(a.locator('#round-center')).to_have_attribute('data-phase','running')
+        area(a, 'Verwaltung')
+        a.once('dialog', lambda dialog: dialog.accept())
+        a.locator('#generated-rounds').get_by_role('button', name='Seed archivieren', exact=True).click()
         expect(a.locator('#round-center')).to_have_attribute('data-phase','completed')
         expect(a.locator('#select-game')).to_have_count(0)
         expect(a.locator('#round-host-connection')).to_have_count(0)
@@ -418,7 +425,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
             a.screenshot(path=str(artifact_dir / f'completed-retrospective-{width}.png'), full_page=True)
         a.goto('/rounds')
         expect(a.locator('[data-round-id="1"]')).to_have_count(1)
-        expect(a.locator('[data-round-id="1"]')).to_contain_text('Abgeschlossen')
+        expect(a.locator('[data-round-id="1"]')).to_contain_text('Archiviert')
         expect(a.locator('[data-round-id="1"] .round-participants .chip')).to_have_count(0)
         a.goto('/profile')
         expect(a.locator('#profile-history')).to_contain_text('Ein gemeinsamer Ort')
@@ -427,6 +434,48 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
             a.set_viewport_size(dict(width=width, height=950))
             assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
             a.screenshot(path=str(artifact_dir / f'personal-history-{width}.png'), full_page=True)
+
+
+def test_lobby_slot_actions_fit_long_names_on_narrow_screens(actors, live_server, artifact_dir):
+    a = actors.alice
+    register(a, 'Alice')
+    upload_world(a)
+    lobby = create_lobby(a, 'Vorlagenabend')
+    long_user = 'Spieler' + 'SehrLangerName' * 3
+    long_template = 'Gruppenvorlage' + 'MitLangemNamen' * 4
+    with closing(sqlite3.connect(live_server.root / 'hub.db')) as conn, conn:
+        uid, = conn.execute("SELECT id FROM users WHERE username='Alice'").fetchone()
+        conn.execute('UPDATE users SET username=? WHERE id=?', (long_user, uid))
+        tid = conn.execute("""INSERT INTO templates(game,name,vals,created_by,shared)
+                            VALUES ('browser_test_world',?,'{}',?,1)""", (long_template, uid)).lastrowid
+        conn.execute("""INSERT INTO entries(session_id,user_id,game,template_ref)
+                        VALUES (1,?,'browser_test_world',?)""", (uid, f't:{tid}'))
+    for lang, manage_label, switch_label in (
+        ('de', 'Spielslot verwalten', 'Vorlage wechseln'),
+        ('en', 'Manage game slot', 'Switch template'),
+    ):
+        a.set_viewport_size(dict(width=1200, height=800))
+        a.goto(lobby + '#players')
+        a.reload(wait_until='domcontentloaded')
+        set_preference(a, 'language', lang)
+        a.set_viewport_size(dict(width=320, height=800))
+        card = a.locator('#participants article')
+        expect(card).to_contain_text(long_user)
+        expect(card).to_contain_text(long_template)
+        expect(card.locator('.participant-game .muted')).to_contain_text('Template' if lang == 'en' else 'Vorlage')
+        menu = card.locator('.slot-actions')
+        menu.locator('summary').press('Enter')
+        expect(menu.locator('summary')).to_have_attribute('aria-label', manage_label)
+        expect(menu.get_by_role('button', name=switch_label)).to_be_visible()
+        for width in (320, 390, 768):
+            a.set_viewport_size(dict(width=width, height=800))
+            assert card.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+            overflowing = a.evaluate("""() => Array.from(document.querySelectorAll('body *'))
+                .filter(node => node.getBoundingClientRect().right > innerWidth + 1)
+                .slice(0, 8).map(node => [node.tagName, node.id, node.className])""")
+            assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), overflowing
+        a.set_viewport_size(dict(width=320, height=800))
+        card.screenshot(path=str(artifact_dir / f'slot-actions-{lang}-320.png'))
 
 
 def test_many_participants_remain_compact_and_only_preparation_shows_readiness(actors, live_server, artifact_dir):
@@ -490,7 +539,7 @@ def test_archive_and_comparison_keep_seed_and_slot_identity(actors, live_server,
     a.goto('/profile')
     expect(a.locator('[data-archive-played]')).to_have_text('3')
     expect(a.locator('.archive-round').first).to_contain_text('Keine eigene Spielaktivität beobachtet.')
-    a.locator('.archive-filters [name=state]').select_option('completed')
+    a.locator('.archive-filters [name=state]').select_option('archived')
     a.get_by_role('button', name='Filtern', exact=True).click()
     expect(a.locator('.archive-round')).to_have_count(3)
     a.get_by_role('link', name='Runden vergleichen', exact=True).first.click()

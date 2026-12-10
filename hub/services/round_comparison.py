@@ -44,6 +44,7 @@ def _column(build, uid):
                 players=players, accounts=len(ids) if ids and all(ids) else None,
                 slots=len(slots) or None, games=sorted({slot['game_name'] for slot in slots}),
                 goals=stats['goals'] if stats['known_goals'] else None, known_goals=stats['known_goals'],
+                goals_reached=stats['goals_reached'],
                 checks=stats['checks'], total=stats['total'], progress=stats['progress'],
                 span=span, mixed=recap['history_notice'], race=recap['race'], sends=recap['sends'],
                 sends_partial=bool(recap['exchange'] and recap['exchange']['partial']),

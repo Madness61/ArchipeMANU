@@ -63,7 +63,13 @@ class FinderTests(unittest.TestCase):
             db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)', (self.bid, 'Host', self.hid, 1, db.dumps(live), time.time()))
         self.assertEqual(self.client.get(status_url).json['checks'][0]['status'], 'checked')
         with self.app.app_context():
-            live.update(checked=[], missing=[10, 11])
+            live['synchronized'] = False
+            db.execute('UPDATE progression_live SET payload=?,observed_at=? WHERE build_id=?',
+                       (db.dumps(live), time.time() - 600, self.bid))
+        stale, = self.client.get(status_url).json['checks']
+        self.assertEqual((stale['status'], stale['stale'], stale['reachable']), ('checked', True, None))
+        with self.app.app_context():
+            live.update(checked=[], missing=[10, 11], synchronized=True)
             db.execute('UPDATE progression_live SET payload=?,observed_at=? WHERE build_id=?', (db.dumps(live), time.time(), self.bid))
         self.assertEqual(self.client.get(status_url).json['checks'][0]['status'], 'open')
         self.assertFalse(self.post(url, {'action': 'forget', 'location': 10}).json['marked'])
@@ -88,8 +94,8 @@ class FinderTests(unittest.TestCase):
         self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 0)
         with self.app.app_context():
             record(config.DB_PATH, self.bid, None, 'items', dict(payload, location_id=20, source='live'), hosted_id=self.hid)
-        self.assertEqual(self.friend.get(url).json['tasks'][0]['found'], 1)
-        self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 0)
+        evidence = self.friend.get(url).json['tasks'][0]
+        self.assertEqual((evidence['found'], evidence['sent'], evidence['received'], evidence['fulfilled']), (1, 1, 0, False))
         with self.app.app_context():
             record(config.DB_PATH, self.bid, None, 'items', dict(payload, location_id=20, source='received_items'), hosted_id=self.hid)
         self.assertEqual(self.friend.get(url).json['tasks'][0]['received'], 1)

@@ -17,6 +17,22 @@ def group_default_ref(slug: str) -> str:
     return row["template_ref"] if row else "default"
 
 
+def lobby_default(templates):
+    """Choose the configured group template only if it can be used now."""
+    return next((t for t in templates if t['is_default'] and t['scope'] == 'group' and not t['errors']),
+                next(t for t in templates if t['ref'] == 'default'))
+
+
+def group_default_warning(slug, templates):
+    if group_default_ref(slug) == 'default' or lobby_default(templates)['ref'] != 'default':
+        return ''
+    configured = next((t for t in templates if t['is_default'] and t['scope'] == 'group'), None)
+    if configured and configured['errors']:
+        return i18n.t('Der Gruppen-Standard ist inkompatibel. Spiel-Standard wurde vorausgewählt.') + ' ' + ' '.join(
+            dict.fromkeys(i18n.t(error) for error in configured['errors'].values()))
+    return i18n.t('Der Gruppen-Standard ist nicht verfügbar. Spiel-Standard wurde vorausgewählt.')
+
+
 def resolve_template(schema: dict, ref: str) -> tuple[str, dict, bool]:
     """-> (label, values, found). Missing templates fall back to the APWorld defaults."""
     if ref.startswith("preset:"):
@@ -112,7 +128,7 @@ def game_standard_changes(schema, values):
 def template_info(template):
     return {"ref": template["ref"], "name": i18n.t(template["name"]) if template['ref']=='default' else template["name"], "source": template["source"],
             "description": template["description"], "summary": template["summary"],
-            "is_default": template["is_default"], "compatible": not bool(template["errors"])}
+            "is_default": template["is_default"] and template["scope"] == "group", "compatible": not bool(template["errors"])}
 
 
 def templates_for(schema: dict) -> list[dict]:

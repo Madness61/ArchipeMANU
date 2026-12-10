@@ -18,8 +18,20 @@ def configure_room(page, password=''):
         settings.locator('summary').click()
     page.get_by_label('Raumpasswort (optional)',exact=True).fill(password)
     page.get_by_label('Verbindungsart',exact=True).select_option('ws')
-    page.get_by_role('button',name='Raumverbindung aktualisieren',exact=True).click()
+    with page.expect_response(lambda response: response.url.endswith('/console/recording/start')
+                              and response.request.method == 'POST') as submitted:
+        page.get_by_role('button',name='Raumverbindung aktualisieren',exact=True).click()
+    assert submitted.value.status == 202, submitted.value.text()
     expect(page.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS',timeout=20000)
+
+
+def set_hints(page, mode):
+    settings = page.locator('#console-settings')
+    if settings.get_attribute('open') is None:
+        settings.locator('summary').first.click()
+    settings.locator('#console-hints').select_option(mode)
+    expect(settings.locator('#console-hints')).to_be_enabled()
+    settings.locator('summary').first.click()
 
 
 def test_long_merged_history_quick_filters_and_unavailable_notifications(actors, artifact_dir):
@@ -30,7 +42,7 @@ def test_long_merged_history_quick_filters_and_unavailable_notifications(actors,
     a.get_by_role('button', name='Seed generieren', exact=True).click()
     generated(a)
     url = a.locator('#ap-console').get_attribute('data-base')
-    baseline = a.context.request.get(url + '/data').json()
+    baseline = a.context.request.get(url + '/data?notices=1').json()
 
     def history(route):
         query = parse_qs(urlsplit(route.request.url).query)
@@ -61,8 +73,9 @@ def test_long_merged_history_quick_filters_and_unavailable_notifications(actors,
     expect(a.locator('[data-console-filter="chat"]')).to_have_attribute('aria-pressed', 'true')
     expect(a.locator('#console-kind')).to_have_value('chat')
     a.locator('#console-settings > summary').click()
-    expect(a.locator('#console-notifications')).to_be_disabled()
-    expect(a.locator('#console-notifications-status')).to_contain_text('nicht verfügbar')
+    a.locator('#console-notification-settings > summary').click()
+    expect(a.get_by_role('checkbox', name='Eigene Progression-Items · Browser')).to_be_disabled()
+    expect(a.locator('[data-notification-message]')).to_contain_text('nicht verfügbar')
     a.locator('#console-settings > summary').click()
     for width in (360, 1365):
         a.set_viewport_size(dict(width=width, height=780))
@@ -107,12 +120,17 @@ def test_recovered_delivery_batch_in_console_and_popout(actors, artifact_dir):
         a.locator('#console-search').fill('')
         expect(batch.locator('summary')).to_have_text('128 frühere Items synchronisiert')
         a.locator('#console-settings > summary').click()
-        a.locator('#console-notifications').check()
+        a.locator('#console-notification-settings > summary').click()
+        with a.expect_response(lambda response: response.url.endswith('/personal') and response.request.method == 'POST'):
+            a.get_by_role('checkbox', name='Eigene Progression-Items · Browser').check()
         a.locator('#console-settings > summary').click()
+        a.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, get: () => true})")
         server.send(server.clients[0], [
             dict(cmd='ReceivedItems', index=128, items=[[502, location, 1, 0] for location in range(4100, 4105)]),
             dict(cmd='PrintJSON', type='ItemSend', receiving=1, item=[502, 1002, 1, 1]),
         ])
+        a.wait_for_function('itemNotifications.length === 1', timeout=20000)
+        a.evaluate("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))")
         expect(a.locator('.console-sync > summary').last).to_have_text('5 frühere Items synchronisiert')
         live = a.locator('#console-log > .console-items')
         expect(live.locator('time')).to_have_text(re.compile(r'^\d\d:\d\d:\d\d$'))
@@ -264,6 +282,7 @@ def test_shared_reader_inline_finder_and_spectator(actors,artifact_dir):
         blocked=viewer.evaluate("""async base=>{const response=await fetch(base+'/command',{method:'POST',headers:{'X-CSRF-Token':document.getElementById('ap-console').dataset.csrf},body:new URLSearchParams({text:'/hint Key',slot:'Alice',automatic:'1'})});return response.status;}""",base)
         assert blocked==403
         for page in (a,b):
+            set_hints(page, 'all')
             page.get_by_label('Nachricht oder Befehl',exact=True).fill('/hint Key')
             page.get_by_role('button',name='Senden',exact=True).click()
         expect(a.locator('#console-log')).to_contain_text('Privater Hinweis für Alice')
@@ -336,7 +355,8 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         alice.get_by_role('button',name='Befehl einfügen',exact=True).click()
         alice.locator('[data-insert-command="/hint "]').click()
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('/hint ')
-        assert not any(p['cmd']=='Say' for p in server.packets)
+        assert not any(p['cmd']=='Say' and p['text'] != '!status' for p in server.packets)
+        set_hints(alice, 'all')
         alice.get_by_label("Nachricht oder Befehl",exact=True).fill("/hint Progression Key")
         alice.get_by_role("button",name="Senden",exact=True).click()
         expect(alice.locator("#console-log")).to_contain_text("Privater Hinweis für Alice")
@@ -347,7 +367,7 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         expect(alice.locator('#console-command-menu')).to_be_visible()
         alice.keyboard.press('ArrowDown');alice.keyboard.press('Enter')
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('/received')
-        assert sum(p['cmd']=='Say' for p in server.packets)==1
+        assert [p['text'] for p in server.packets if p['cmd'] == 'Say' and p['text'] != '!status'] == ['!hint Progression Key']
         alice.get_by_role("button",name="Senden",exact=True).click()
         expect(alice.locator("#console-log")).to_contain_text("Progression Key ← Bob")
         composer = alice.get_by_label('Nachricht oder Befehl', exact=True)
@@ -449,7 +469,7 @@ def test_official_room_port_rotation_updates_console_and_copy_address_without_re
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('Entwurf bleibt beim Portwechsel')
         login, = [p for p in second.packets if p['cmd']=='Connect']
         assert set(login['tags']) == {'Tracker', 'ArchipeMANU-Reader', 'ArchipeMANU-Hintergrundleser', 'DeathLink'}
-        assert not any(p['cmd']=='Say' for p in second.packets)
+        assert not any(p['cmd']=='Say' and p['text'] != '!status' for p in second.packets)
         alice.screenshot(path=str(artifact_dir/'automatic-port-desktop.png'),full_page=True)
         alice.set_viewport_size(dict(width=390,height=844))
         assert alice.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
@@ -564,13 +584,13 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         search = popup.locator('#console-search')
         search.fill('Progression Key')
         expect(popup.locator('#console-log')).to_contain_text('Progression Key')
-        server.send(reader, [dict(cmd='PrintJSON', type='Join', team=0, slot=2, tags=['AP'],
-                                  data=[dict(text='Bob joined the game')])])
+        server.send(reader, [dict(cmd='PrintJSON', type='Join', team=0, slot=2, tags=[],
+                                  data=[dict(text=f'Bob (Team #1) playing {GAME} has joined. Client(0.6.0), set().')])])
         dashboard = popup.get_by_role('button', name='Dashboard', exact=True)
         dashboard.click()
         overview = popup.locator('#popout-overview')
         expect(overview).to_be_visible()
-        expect(overview.locator('li').filter(has_text='Bob')).to_contain_text('Spielclient verbunden')
+        expect(overview.locator('li').filter(has_text='Bob').get_by_role('img', name='Spielclient verbunden')).to_be_visible()
         expect(overview.locator('li')).to_have_count(2)
         expect(search).to_have_value('Progression Key')
         for language, theme, width in [('de','dark',360), ('en','light',1150), ('de','light',420), ('en','dark',1280)]:
@@ -629,9 +649,19 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
                              dict(cmd='SetReply', key='_read_hints_0_1', value=[hint]),
                              dict(cmd='SetReply', key='_read_hints_0_2', value=[hint]),
                              dict(cmd='PrintJSON', type='CommandResult', data=[dict(text=roster)])])
+        placement = "Bob's Potion is at Deep Cave - Boss in Alice's World"
         for console_log in (alice.locator('#console-log'), log):
-            expect(console_log.get_by_text("Bob's Potion is at Deep Cave - Boss in Alice's World", exact=False)).to_have_count(1)
             expect(console_log.get_by_text(roster, exact=True)).to_have_count(1)
+            expect(console_log.get_by_text(placement, exact=False)).to_have_count(0)
+        set_hints(popup, 'own')
+        expect(log.get_by_text(placement, exact=False)).to_have_count(0)
+        set_hints(popup, 'all')
+        for console_log in (alice.locator('#console-log'), log):
+            expect(console_log.get_by_text(placement, exact=False)).to_have_count(1)
+        set_hints(popup, 'none')
+        for console_log in (alice.locator('#console-log'), log):
+            expect(console_log.get_by_text(placement, exact=False)).to_have_count(0)
+        set_hints(popup, 'all')
 
         def chat_messages(prefix, count):
             return [dict(cmd='PrintJSON', type='Chat', team=0, slot=2, message=f'{prefix} {i}',

@@ -167,7 +167,7 @@
     const starts = new Map(options.map(option => [option, valuesOf(optionInputs(option))]));
     const searchIndex = new Map(options.map(option => [option, normalized([
       option.dataset.optionName, option.dataset.optionKey,
-      ...all(option, ".option-description").map(doc => doc.textContent)
+      ...all(option, ".option-description:not(.option-doc-short)").map(doc => doc.textContent)
     ].join(" "))]));
     const storageKey = "hub.settings.draft:" + form.dataset.draftKey;
     const readonly = form.hasAttribute("data-editor-readonly");

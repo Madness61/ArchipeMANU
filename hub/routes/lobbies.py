@@ -8,10 +8,10 @@ from hub.services import artifact_changes
 from hub import ap_bridge, config, db, yamlgen, mvp, live_routes, live_store, ap_console
 from hub import game_catalog
 from hub.web import app
-from hub.services.selection import get_schema, group_default_ref, resolve_template, capture_template, template_info, templates_for, session_entries, session_yamls, get_session, can_manage_session
+from hub.services.selection import get_schema, lobby_default, group_default_warning, resolve_template, capture_template, template_info, templates_for, session_entries, session_yamls, get_session, can_manage_session
 from hub.routes.security import login_required
 from hub.routes.admin import admin_delete_round
-from hub.services import rom_library
+from hub.services import rom_library, round_preview
 
 ITEM_LOC_GROUP = "Item & Location Options"
 
@@ -45,6 +45,7 @@ def session_view(sid, selection=None, build_id=None):
     for build in history:
         build["hosting"] = hosting.get(build["id"])
         build["live_connection"] = live_store.current(build["id"])
+        build["goals_reached"] = live_store.goals_reached(build)
     check_build = next((b for b in history if b["status"] == "succeeded"), None)
     check_data = mvp._build_distribution(check_build) if check_build else None
     check_snapshot = db.loads(check_build["snapshot"]) if check_data else {}
@@ -76,9 +77,13 @@ def session_view(sid, selection=None, build_id=None):
         selected_game = selection["schema"]["slug"]
     selected_schema = ap_bridge.schema(selected_game) if selected_game else None
     selection_templates = selection["templates"] if selection else templates_for(selected_schema) if selected_schema else []
-    selected_ref = selection["ref"] if selection else own_entry["template_ref"] if own_entry else ""
-    template_ref = selected_ref or (group_default_ref(selected_game) if selected_game else "")
-    selected_template = next((t for t in selection_templates if t["ref"] == template_ref), None)
+    default_template = lobby_default(selection_templates) if selection_templates else None
+    selected_ref = (selection["ref"] if selection else own_entry["template_ref"]
+                    if own_entry and own_entry["game"] == selected_game else default_template["ref"]
+                    if default_template else "")
+    selected_template = next((t for t in selection_templates if t["ref"] == selected_ref), None)
+    template_warning = (group_default_warning(selected_game, selection_templates)
+                        if default_template and default_template['ref'] == selected_ref else '')
     joined_ids = {u["user_id"] for u in guests} | {e["user_id"] for e in entries}
     ready_users = {uid for uid in joined_ids if any(e["user_id"] == uid for e in entries)
                    and all(e["ready_valid"] and e["template_found"] for e in entries if e["user_id"] == uid)}
@@ -118,7 +123,13 @@ def session_view(sid, selection=None, build_id=None):
     rom_statuses = rom_library.statuses(entry["game"] for entry in rom_entries) if not round_ready else {}
     rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in rom_statuses.values())
     rom_reminders = [row for row in game_catalog.host_rom_requirements(rom_entries) if row["slug"] not in rom_statuses]
+    preview = None
+    if live_access and not row["locked"] and not chosen:
+        race_preview = bool(db.loads(generation_preferences["snapshot"]).get("race", row["race"])
+                            if generation_preferences else row["race"])
+        preview = _preview_context(sid, entries, rom_statuses, race=race_preview)
     return render_template("round.html", round_phase=phase, phase_label=phase_label, recap=recap, invite_url=invite_url,
+                           goals_reached=bool(chosen and chosen.get('goals_reached')),
                            generation=generation,
                            generation_status=mvp.generation_status(generation, diagnostics=can_manage_session(row)) if generation else {},
                            generation_settings=db.loads(generation_preferences['snapshot']) if generation_preferences else {},
@@ -126,18 +137,56 @@ def session_view(sid, selection=None, build_id=None):
                            participants=rounds.participants(sid, entries),
                            round_ready=round_ready, live_access=live_access,
                            console_primary=console_primary,console_commands=ap_console.COMMANDS,
-                           play=play, **play, s=row, entries=entries, games=games,
+                           play=play, **play, s=row, entries=entries, games=games, round_preview=preview,
                            host_rom_requirements=rom_reminders, rom_statuses=rom_statuses, rom_blocked=rom_blocked,
                            manage=can_manage_session(row), build_history=history,
                            host_name=host_user["username"] if host_user else "Nicht mehr vorhanden",
                            lobby_guests=guests, is_member=is_member,
                            selection=selection, selected_game=selected_game, selected_ref=selected_ref,
                            selection_templates=selection_templates, yg=yamlgen,
-                           selected_template=selected_template,
+                           selected_template=selected_template, template_warning=template_warning,
                            selection_template_info=[template_info(t) for t in selection_templates],
                            ready_count=len(ready_users), member_count=len(joined_ids), waiting=waiting,
                            all_ready=all_ready, own_entry=own_entry, preparation_step=step,
                            world_versions=ap_bridge.list_apworld_versions())
+
+
+def _preview_context(sid, entries, roms, *, race, start=False):
+    selected, files, errors = mvp.preflight(sid, require_ready=False, entries=entries)
+    rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in roms.values())
+    result = (dict(state="race") if race else
+              round_preview.status(sid, selected, [] if rom_blocked else files, roms,
+                                   start=start and not rom_blocked))
+    accounts = {e["user_id"] for e in entries}
+    accounts.update(row["user_id"] for row in db.query("SELECT user_id FROM lobby_members WHERE session_id=?", (sid,)))
+    return dict(result, errors=errors, rom_blocked=rom_blocked, players=len(accounts),
+                world_blocked=any(not e["installed"] or e["world_error"] for e in entries),
+                entries=[dict(slot=e["slot"], game_name=e["game_name"],
+                              template=e["template_label"], default_template=e["template_ref"] == "default",
+                              options=round_preview.options(e)) for e in entries])
+
+
+@app.route("/sessions/<int:sid>/preview", methods=["GET", "POST"])
+@login_required
+def session_preview(sid):
+    row = get_session(sid)
+    manage = can_manage_session(row)
+    if not live_routes.can_view(row) or request.method == "POST" and not manage:
+        abort(403)
+    if row["locked"]:
+        abort(409)
+    entries = session_entries(sid)
+    roms = rom_library.statuses(e["game"] for e in entries)
+    prior = db.query("SELECT snapshot FROM seed_builds WHERE session_id=? ORDER BY id DESC LIMIT 1", (sid,), one=True)
+    race = bool(db.loads(prior["snapshot"]).get("race", row["race"]) if prior else row["race"])
+    if manage and "race" in request.values:
+        race = request.values.get("race") == "1"
+    preview = _preview_context(sid, entries, roms, race=race, start=request.method == "POST")
+    if request.accept_mimetypes.best != "application/json":
+        return redirect(url_for("session_view", sid=sid, _anchor="round-preview"))
+    return jsonify(html=render_template("round_preview.html", preview=preview, s=row,
+                                       manage=manage, preview_body_only=True),
+                   state=preview["state"]), 200, {"Cache-Control": "no-store"}
 
 
 @app.route("/games/<slug>/play", methods=["POST"])
@@ -146,7 +195,7 @@ def game_play(slug):
     """Open the lobby draft with this game/preset; only Apply creates a slot."""
     from hub.services.selection import capture_template
     schema = get_schema(slug)
-    ref = request.form.get("ref") or group_default_ref(slug)
+    ref = request.form.get("ref") or lobby_default(templates_for(schema))["ref"]
     try:
         capture_template(schema, ref)
     except ValueError as exc:
@@ -184,7 +233,7 @@ def entry_add(sid):
         return redirect(url_for("mvp.lobby_list"))
     slug = request.form.get("game") or request.view_args.get("slug", "")
     schema = get_schema(slug)
-    ref = request.form.get("ref") or group_default_ref(slug)
+    ref = request.form.get("ref") or lobby_default(templates_for(schema))["ref"]
     _label, _values, found = resolve_template(schema, ref)
     if not found:
         abort(400)
@@ -238,10 +287,12 @@ def entry_template(eid):
     if s:
         schema = get_schema(entry["game"])
         ref = request.form.get("ref", "default")
-        if resolve_template(schema, ref)[2]:
+        if any(t['ref'] == ref and not t['errors'] for t in templates_for(schema)):
             mvp.update_open_entry(eid,"template_ref=?,template_snapshot=?, ready=0, ready_hash=''",
                                   (ref,capture_template(schema,ref)))
-    return redirect(url_for("session_view", sid=entry["session_id"]))
+        else:
+            flash('Die gewählte Vorlage fehlt oder ist nicht mit dem APWorld-Schema kompatibel.', 'error')
+    return redirect(url_for("session_view", sid=entry["session_id"], _anchor='participants-section'))
 
 
 @app.route("/sessions/<int:sid>/lock", methods=["POST"])

@@ -142,14 +142,16 @@ def safe_next(target):
             and "\\" not in target and not any(ord(c) < 32 for c in target) else url_for("index"))
 
 
-def login_required_response():
+def login_required_response(next_url=None):
     """Cookie authentication needs a login page, not a Basic-Auth error document."""
     endpoint = request.endpoint or ""
     is_api = (request.path.startswith("/api/") or request.accept_mimetypes.best == "application/json"
               or request.blueprint in ("console", "logic", "progression") and not request.path.endswith(("/console", "/logic", "/progression"))
               or endpoint in ("live.data", "live.refresh", "mvp.build_status", "session_status"))
     args = request.view_args or {}
-    if not is_api and request.method == "GET":
+    if next_url is not None:
+        target = safe_next(next_url)
+    elif not is_api and request.method == "GET":
         target = safe_next(request.full_path.rstrip("?"))
     elif args.get("sid") is not None:
         target = url_for("session_view", sid=args["sid"], build=args.get("build_id"), _anchor="play")

@@ -12,6 +12,7 @@
     </div>
     <div class="round-header-side">
       <span class="chip {{ 'ok' if round_phase in ['running','completed'] else 'warn' }}">{{ _(phase_label) }}</span>
+      {% if round_ready %}<span class="chip ok" id="round-goals-reached" {% if not goals_reached %}hidden{% endif %}>{{ _('Alle Spielziele erreicht') }}</span>{% endif %}
       {% if not round_active and manage and not room.locked and not play %}
         {% if invite_url %}
           <div class="lobby-invite"><label class="small" for="lobby-invite-link">{{ _('Einladungslink') }}</label><input id="lobby-invite-link" value="{{ invite_url }}" readonly><button type="button" class="small" data-copy="#lobby-invite-link">{{ _('Einladung kopieren') }}</button></div>

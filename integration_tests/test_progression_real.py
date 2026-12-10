@@ -129,6 +129,81 @@ class RealProgressionTests(unittest.TestCase):
                     if bid is not None:
                         mvp.request_generation_cancel(sid, bid)
 
+    def test_round_preview_matches_a_real_mixed_seed_without_mutating_the_lobby(self):
+        from flask import g
+        from hub import ap_bridge, config, db, mvp
+        from hub.app import create_app
+        from hub.services import rom_library, round_preview
+        from hub.services.selection import session_entries, slot_fingerprint
+
+        data = self.root / "round-preview"
+        data.mkdir()
+        with patch.multiple(config, DATA=data, DB_PATH=data / "hub.db", APWORLDS=data / "apworlds",
+                            SCHEMAS=data / "schemas", SESSIONS=data / "sessions",
+                            AP_SOURCE=self.source, AP_PYTHON=AP_PYTHON, GENERATE_TIMEOUT=120), \
+                patch.object(ap_bridge, "STATUS_FILE", data / "extract-status.json"), \
+                patch.object(ap_bridge, "trusted_custom_execution", return_value=True):
+            config.ensure_dirs()
+            db.init()
+            self.assertTrue(ap_bridge.extract(), ap_bridge.extract_status().get("log", "")[-2500:])
+            app = create_app()
+            with app.test_request_context():
+                alice = db.execute("INSERT INTO users(username,slot_name) VALUES ('Alice','Alice')")
+                bob = db.execute("INSERT INTO users(username,slot_name) VALUES ('Bob','Bob')")
+                g.user = db.query("SELECT * FROM users WHERE id=?", (alice,), one=True)
+                sid = db.execute("INSERT INTO sessions(name,created_by) VALUES ('Mixed preview',?)", (alice,))
+                for uid, slug, options in [
+                    (alice, "checksfinder", {"start_inventory": {"Map Width": 1}}),
+                    (bob, "shorthike", {"goal": 0, "coins_in_shops": 1, "golden_feathers": 19}),
+                ]:
+                    db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)", (sid, uid))
+                    db.execute("""INSERT INTO entries(session_id,user_id,game,option_overrides)
+                                  VALUES (?,?,?,?)""", (sid, uid, slug, db.dumps(options)))
+                selected, files, errors = mvp.preflight(sid, require_ready=False)
+                self.assertEqual(errors, [])
+                self.assertIn("Map Width: 1", dict(files)["Alice.yaml"])
+                self.assertIn("golden_feathers: 19", dict(files)["Bob.yaml"])
+                roms = rom_library.statuses(s["game"] for s in selected)
+                root_before = {p.name for p in self.source.iterdir()}
+                self.assertEqual(round_preview.status(sid, selected, files, roms, start=True)["state"], "waiting")
+                deadline = time.monotonic() + 130
+                while time.monotonic() < deadline:
+                    result = round_preview.status(sid, selected, files, roms)
+                    if result["state"] not in ("waiting", "running"):
+                        break
+                    time.sleep(.15)
+                self.assertEqual(result["state"], "ready", result)
+                self.assertEqual(set(result["counts"]), {"Alice", "Bob"})
+                self.assertNotEqual(result["counts"]["Alice"], result["counts"]["Bob"])
+                self.assertEqual(root_before, {p.name for p in self.source.iterdir()})
+                self.assertFalse(list((data / "check_previews" / "_work").iterdir()))
+                self.assertFalse((config.SESSIONS / "_seeds").exists())
+                self.assertEqual(db.query("SELECT COUNT(*) AS n FROM seed_builds", one=True)["n"], 0)
+                self.assertFalse(db.query("SELECT locked FROM sessions WHERE id=?", (sid,), one=True)["locked"])
+                self.assertTrue(all(not e["ready"] for e in session_entries(sid)))
+                for entry in session_entries(sid):
+                    db.execute("UPDATE entries SET ready=1,ready_hash=? WHERE id=?",
+                               (slot_fingerprint(entry), entry["id"]))
+                bid, errors = mvp.begin_build(sid, 0, False)
+                self.assertEqual(errors, [])
+                self.assertIsNotNone(bid)
+
+            deadline = time.monotonic() + 130
+            while time.monotonic() < deadline:
+                with db.transaction() as conn:
+                    row = conn.execute("SELECT * FROM seed_builds WHERE id=?", (bid,)).fetchone()
+                if row["status"] in ("failed", "cancelled", "succeeded"):
+                    break
+                time.sleep(.15)
+            self.assertEqual(row["status"], "succeeded", row["generation_reason"])
+            snapshot = db.loads(row["snapshot"])
+            summary = round_preview.generated_summary(snapshot["slots"], mvp._build_distribution(row, snapshot),
+                                                      snapshot.get("round_preview"))
+            self.assertEqual(summary["preview"], result["counts"])
+            self.assertEqual(summary["checks"], result["counts"])
+            self.report.append(dict(game="ChecksFinder + A Short Hike", trial=summary["preview"],
+                                    seed=summary["checks"]))
+
     def run_game(self,game,slug,options='{}'):
         root=self.root/slug;root.mkdir()
         players=root/'players';players.mkdir()
@@ -652,7 +727,7 @@ class RealProgressionTests(unittest.TestCase):
                         with ap_console.open_socket('127.0.0.1',port,False) as other:
                             json.loads(other.recv(timeout=5))
                             other.send(json.dumps([{**handshake, 'name':'NativeA','game':'ChecksFinder',
-                                                    'uuid':'other-game-client','tags':['AP','DeathLink']}]))
+                                                    'uuid':'other-game-client','tags':['DeathLink']}]))
                             def other_receive(cmd):
                                 deadline=time.monotonic()+10
                                 while time.monotonic()<deadline:
@@ -665,6 +740,11 @@ class RealProgressionTests(unittest.TestCase):
                             wait(lambda: slot_presence(clients[0], 'NativeA').get('state') == 'connected')
                             self.assertIn('joined_at', slot_presence(clients[0], 'NativeA'))
                             self.assertEqual(slot_presence(clients[1], 'NativeA'), {'state': 'connected'})
+                            other.send(json.dumps([dict(cmd='ConnectUpdate', tags=[])]))
+                            wait(lambda: any(row.get('packet_type') == 'TagsChanged' and 'NativeA' in row['text']
+                                             for row in events()))
+                            self.assertEqual(slot_presence(clients[0], 'NativeA')['state'], 'connected')
+                            other.send(json.dumps([dict(cmd='ConnectUpdate', tags=['DeathLink'])]))
                             with ap_console.open_socket('127.0.0.1', port, False) as second:
                                 json.loads(second.recv(timeout=5))
                                 second.send(json.dumps([{**handshake, 'name': 'NativeA', 'game': 'ChecksFinder',
@@ -757,6 +837,8 @@ class RealProgressionTests(unittest.TestCase):
                         wait(lambda:any(row.get('packet_type')=='CommandResult' for row in events()))
                         expected_hint=f"[Hint]: NativeB's {item_name} is at {target['name']} in NativeB's World"
                         for client in clients:
+                            self.assertFalse(any(row.get('packet_type') == 'Hint' for row in client.get(base+'/data').json['events']))
+                            self.assertEqual(post(client, personal_url, dict(action='hints', mode='all')).status_code, 200)
                             rows=client.get(base+'/data').json['events']
                             hint, = [row for row in rows if row.get('packet_type')=='Hint' and row['text']==expected_hint]
                             request, = [row for row in rows if row['text']==f'NativeB: !hint {item_name}']
@@ -768,6 +850,27 @@ class RealProgressionTests(unittest.TestCase):
                             self.assertFalse(any(row['text']==external_error or row.get('packet_type')=='InvalidPacket'
                                                  for row in rows))
                         self.assertEqual(sum(value.thread.is_alive() for value in ap_console._clients.values()),1)
+                        # Complete one goal while the reader is offline. The live
+                        # event cannot be recovered, but the verified slot status can.
+                        previous = reader.connected_at
+                        with patch.object(ap_console, 'RETRY_BASE', 3):
+                            reader.wire.close(1012)
+                            wait(lambda: reader.state != 'connected')
+                            wire.send(json.dumps([dict(cmd='StatusUpdate', status=30)]))
+                            receive('Goal')
+                        round_summary = f'/sessions/{sid}/builds/{bid}/live/data?summary=1'
+                        wait(lambda: reader.connected_at > previous and
+                             any(player['name'] == 'NativeB' and player['goal'] is True
+                                 for player in clients[0].get(round_summary).json['players']))
+                        with ap_console.open_socket('127.0.0.1', port, False) as native:
+                            json.loads(native.recv(timeout=5))
+                            native.send(json.dumps([{**handshake, 'name': 'NativeA', 'game': 'ChecksFinder',
+                                                     'uuid': 'native-goal-client', 'tags': ['AP']}]))
+                            wait(lambda: slot_presence(clients[0], 'NativeA').get('state') == 'connected')
+                            native.send(json.dumps([dict(cmd='StatusUpdate', status=30)]))
+                            wait(lambda: clients[0].get(round_summary).json['goals_reached'])
+                        with app.app_context():
+                            self.assertIsNone(db.query('SELECT completed_at FROM seed_builds WHERE id=?', (bid,), one=True)['completed_at'])
                     for client,slot in zip(clients,('NativeA','NativeB')):
                         self.assertEqual(post(client,base+'/command',dict(text=f'/hint {invalid}')).status_code,202)
                         wait(lambda:any(row.get('packet_type')=='CommandResult' and row.get('actor',{}).get('slot')==slot

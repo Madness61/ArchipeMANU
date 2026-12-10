@@ -28,7 +28,9 @@ def catalog():
         room = dict(row)
         build = db.query("SELECT * FROM seed_builds WHERE session_id=? ORDER BY id DESC LIMIT 1", (room["id"],), one=True)
         state, label = phase(room, build if room["locked"] else None)
-        room.update(phase=state, phase_label=label, latest_build=build)
+        from .live_store import goals_reached
+        room.update(phase=state, phase_label=label, latest_build=build,
+                    goals_reached=bool(build and goals_reached(build)))
         games = ap_bridge.index()["games"]
         room["game_names"] = [games.get(r["game"], {}).get("game", r["game"]) for r in db.query(
             "SELECT DISTINCT game FROM entries WHERE session_id=?", (room["id"],))]
@@ -85,7 +87,7 @@ def phase(room, build):
     from .services.rounds import ACTIVE_GENERATION
 
     if (build and build["completed_at"]) or (not build and room["completed_at"]):
-        return "completed", "Abgeschlossen"
+        return "completed", "Archiviert"
     if build:
         if build["status"] in ACTIVE_GENERATION:
             return "generating", "Generierung"

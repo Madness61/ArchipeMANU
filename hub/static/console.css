@@ -164,3 +164,6 @@
 .round-visit { scroll-margin-top: 85px; margin-bottom: 10px; }
 .round-visit > summary { cursor: pointer; font-weight: 650; }
 .round-visit ul:empty { display: none; }
+
+.popout-players .popout-presence { display: inline-block; flex: 0 0 .55rem; width: .55rem; height: .55rem; border-radius: 50%; align-self: center; border: 1px solid currentColor; }
+.popout-players .popout-presence[data-presence="connected"] { background: currentColor; }

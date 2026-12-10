@@ -99,9 +99,9 @@ class ReliabilityTests(unittest.TestCase):
         self.server.password='isolated password'
         live_id=self.official_room()
         original=ap_console.connect_transport
-        def local(host,port,secure):
+        def local(host,port,secure,**kwargs):
             self.assertEqual(host,'archipelago.gg')
-            return original('127.0.0.1',port,secure)
+            return original('127.0.0.1',port,secure,**kwargs)
         with FakeAP(password='isolated password') as replacement, patch.object(ap_console,'connect_transport',side_effect=local), patch.object(ap_console,'GUARD_SECONDS',.05), patch.object(ap_console,'RETRY_BASE',.05):
             self.connect(password='isolated password')
             client=self.current()
@@ -132,11 +132,11 @@ class ReliabilityTests(unittest.TestCase):
     def test_refused_connection_recovers_when_api_discovers_new_port(self):
         live_id=self.official_room()
         original=ap_console.connect_transport
-        def local(host,port,secure):
+        def local(host,port,secure,**kwargs):
             self.assertEqual(host,'archipelago.gg')
             if port==self.server.port:
                 raise ConnectionRefusedError()
-            return original('127.0.0.1',port,secure)
+            return original('127.0.0.1',port,secure,**kwargs)
         with FakeAP() as replacement, patch.object(ap_console,'connect_transport',side_effect=local), patch.object(ap_console,'GUARD_SECONDS',.05), patch.object(ap_console,'RETRY_BASE',10):
             self.connect()
             client=self.current()
@@ -153,7 +153,7 @@ class ReliabilityTests(unittest.TestCase):
     def test_different_room_does_not_follow_existing_console(self):
         self.official_room()
         original=ap_console.connect_transport
-        with patch.object(ap_console,'connect_transport',side_effect=lambda host,port,secure:original('127.0.0.1',port,secure)), patch.object(ap_console,'GUARD_SECONDS',.05):
+        with patch.object(ap_console,'connect_transport',side_effect=lambda host,port,secure,**kwargs:original('127.0.0.1',port,secure,**kwargs)), patch.object(ap_console,'GUARD_SECONDS',.05):
             self.connect()
             client=self.current()
             live_store.attach(self.bid,'https://archipelago.gg/room/'+live_fixtures.TRACKER_ID,1,auto_host=True)
@@ -165,7 +165,7 @@ class ReliabilityTests(unittest.TestCase):
     def test_new_port_still_rejects_wrong_seed_before_authentication(self):
         live_id=self.official_room()
         original=ap_console.connect_transport
-        with FakeAP(seed='OTHER_SEED') as replacement, patch.object(ap_console,'connect_transport',side_effect=lambda host,port,secure:original('127.0.0.1',port,secure)), patch.object(ap_console,'GUARD_SECONDS',.05), patch.object(ap_console,'RETRY_BASE',.05):
+        with FakeAP(seed='OTHER_SEED') as replacement, patch.object(ap_console,'connect_transport',side_effect=lambda host,port,secure,**kwargs:original('127.0.0.1',port,secure,**kwargs)), patch.object(ap_console,'GUARD_SECONDS',.05), patch.object(ap_console,'RETRY_BASE',.05):
             self.connect()
             client=self.current()
             payload=live_fixtures.responses()

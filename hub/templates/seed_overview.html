@@ -1,0 +1,29 @@
+<section class="panel" id="seed-overview" aria-labelledby="seed-overview-title">
+  <h2 id="seed-overview-title">{{ _("Seed-Übersicht") }}</h2>
+  <div class="row"><strong>{{ _("Seed #") }}{{ build.id }}</strong><span class="chip ok">{{ _("Erfolgreich generiert") }}</span></div>
+  {% if seed_summary.rows %}<p class="muted">
+    {% if seed_summary.players is not none %}{{ _("{v0} Spieler · {v1} Spielslots", v0=seed_summary.players, v1=seed_summary.rows|length) }}
+    {% else %}{{ _("{v0} Spielslots", v0=seed_summary.rows|length) }}{% endif %}
+    · {{ _("1 Spiel") if seed_summary.games == 1 else _("{v0} Spiele", v0=seed_summary.games) }}</p>{% endif %}
+  {% if race %}<p class="small muted">{{ _("Race-Modus: Check-Zahlen und Item-Finder sind ausgeblendet.") }}</p>
+  {% elif seed_summary.total is not none %}
+  <p><strong>{{ _("{v0} Checks im Seed", v0=seed_summary.total) }}</strong>{% if seed_summary.preview_total is not none %} · {{ _("{v0} im Probelauf", v0=seed_summary.preview_total) }}{% endif %}</p>
+  {% elif seed_summary.checks %}<p class="small muted">{{ _("Für einen Teil der Slots sind verifizierte Check-Zahlen gespeichert.") }}</p>
+  {% else %}<p class="small muted">{{ _("Für diesen Seed sind keine verifizierten Statistikdaten gespeichert.") }}</p>{% endif %}
+  {% if seed_summary.rows %}<ul class="round-check-list">
+    {% for slot in seed_summary.rows %}<li>
+      <div><strong>{{ slot.slot }}</strong> · {{ slot.game_name }}</div>
+      {% if not race %}<div class="round-check-value">
+        {% if slot.slot in seed_summary.checks %}<strong>{{ seed_summary.checks[slot.slot] }}</strong> {{ _("Checks") }}{% else %}<span class="muted">{{ _("Check-Zahl unbekannt") }}</span>{% endif %}
+        {% if seed_summary.preview is not none %}<small class="muted"> · {{ _("{v0} im Probelauf", v0=seed_summary.preview[slot.slot]) }}</small>{% endif %}
+      </div>{% endif %}
+    </li>{% endfor %}
+  </ul>{% endif %}
+  {% if seed_summary.checks %}<p class="small muted">{{ _("Gezählt werden adressierte Fundorte mit einem platzierten Item und regulären Spielslots auf beiden Seiten. Events, Startinventar und Item-Link-Gruppenslots bleiben außen vor.") }} {{ _("Ausgeschlossene Fundorte zählen mit, wenn dort ein reguläres Item liegt.") }}</p>{% endif %}
+  <div class="row">
+    <a class="btn" href="{{ url_for('mvp.build_download',sid=s.id,build_id=build.id) }}">{{ _("Multiworld-ZIP herunterladen") }}</a>
+    {% if console_primary and progression_enabled|default(false) %}<button type="button" id="seed-finder" data-progression-open="finder">{{ _("Item-Finder öffnen") }}</button>{% endif %}
+    {% if yaml_slots %}<a href="#player-yamls">{{ _("Spieler-YAMLs") }}</a>{% endif %}
+    {% if slots %}<a href="#compatibility">{{ _("Spielversionen dieses Seeds") }}</a>{% endif %}
+  </div>
+</section>

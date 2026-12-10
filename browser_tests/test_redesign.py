@@ -4,7 +4,7 @@ from copy import deepcopy
 from playwright.sync_api import expect
 import yaml
 
-from .fixtures import GAME
+from .fixtures import GAME, SLUG
 from .test_players import area, generated, register, login, nav, upload_world, create_lobby, join_lobby, select_game, mark_ready
 
 
@@ -69,8 +69,22 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     alice.locator(".game-card").filter(has=alice.get_by_role("heading", name=GAME, exact=True)).get_by_role("link", name="Spiel öffnen", exact=True).click()
     capture(alice, artifact_dir, "game-detail")
     alice.get_by_role("link", name="YAMLs & Vorlagen", exact=True).click()
+    schema_file = live_server.root / 'schemas' / f'{SLUG}.json'
+    schema = json.loads(schema_file.read_text(encoding='utf-8'))
+    full_doc = 'Choose a difficulty for this round.\n' + 'Longer documentation for this option. ' * 6 + 'Final detail.'
+    difficulty = next(option for option in schema['options'] if option['key'] == 'difficulty')
+    difficulty['doc'] = full_doc
+    schema_file.write_text(json.dumps(schema), encoding='utf-8')
     alice.get_by_role("link", name="Neue Vorlage", exact=True).click()
+    alice.get_by_role('searchbox', name='Optionen suchen', exact=True).fill('Difficulty')
+    doc = alice.locator('[data-option-key="difficulty"] .option-doc')
+    expect(doc.locator('.option-description:visible')).to_have_count(1)
+    doc.locator('summary').press('Enter')
+    expect(doc.locator('.option-description:visible')).to_have_count(1)
+    expect(doc.locator('.option-description:visible')).to_contain_text('Final detail.')
     capture(alice, artifact_dir, "template-editor")
+    doc.locator('summary').press('Space')
+    expect(doc.locator('.option-description:visible')).not_to_contain_text('Final detail.')
     alice.goto("/import")
     capture(alice, artifact_dir, "yaml-import")
 
@@ -116,6 +130,20 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     expect(alice.locator("#participants-section")).to_contain_text("2 von 2 bereit")
     expect(alice.get_by_role("button", name="Seed generieren", exact=True)).to_be_enabled()
     capture(alice, artifact_dir, "lobby-ready")
+    preview = alice.locator("#round-preview")
+    preview.get_by_role("button", name="Rundenvorschau berechnen").click()
+    expect(preview).to_contain_text("4 Checks im Probelauf")
+    capture(alice, artifact_dir, "round-preview-de-dark")
+    from .test_preferences import set_preference
+    alice.set_viewport_size({"width": 1440, "height": 1000})
+    set_preference(alice, "theme", "light")
+    set_preference(alice, "language", "en")
+    expect(preview.get_by_role("heading")).to_have_text("Round preview")
+    expect(preview).to_contain_text("4 checks in the trial run")
+    capture(alice, artifact_dir, "round-preview-en-light")
+    alice.set_viewport_size({"width": 1440, "height": 1000})
+    set_preference(alice, "language", "de")
+    set_preference(alice, "theme", "dark")
     alice.get_by_role("button", name="Seed generieren", exact=True).click()
     build = generated(alice)
     document = yaml.safe_load(live_server.calls()[0]["yamls"]["Alice.yaml"])
@@ -140,15 +168,22 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     expect(alice.locator("#featured-action")).to_have_text("Konsole öffnen")
     capture(alice, artifact_dir, "dashboard-active")
     alice.goto(play_url)
-    alice.get_by_role('link',name='Mein Spiel, Dateien & Verbindung',exact=True).click()
+    area(alice, 'Dateien & Setup')
     expect(alice.locator("#host-address")).to_have_text("archipelago.gg:38281")
     expect(alice.locator("#slot-1")).to_have_text("Alice")
     expect(alice.get_by_role("button",name="Adresse kopieren",exact=False)).to_be_visible()
     capture(alice, artifact_dir, "play")
-    area(alice,"Seed-Analyse")
-    expect(alice.locator(".progression-game[open]")).to_have_count(0)
+    expect(alice.locator("#seed-overview")).to_be_visible()
     expect(alice.locator(".matrix")).to_have_count(0)
-    capture(alice, artifact_dir, "seed-analysis")
+    capture(alice, artifact_dir, "seed-overview-de-dark")
+    alice.set_viewport_size({"width": 1440, "height": 1000})
+    set_preference(alice, "theme", "light")
+    set_preference(alice, "language", "en")
+    expect(alice.locator("#seed-overview h2")).to_have_text("Seed overview")
+    capture(alice, artifact_dir, "seed-overview-en-light")
+    alice.set_viewport_size({"width": 1440, "height": 1000})
+    set_preference(alice, "language", "de")
+    set_preference(alice, "theme", "dark")
     alice.goto("/profile")
     capture(alice, artifact_dir, "profile")
     login(admin, "TestAdmin")

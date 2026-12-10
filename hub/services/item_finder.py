@@ -42,9 +42,10 @@ def manifest(build):
     return None
 
 
-def observations(build, players, rows=None):
+def observations(build, players, rows=None, *, require_current_room=False):
     """Read synchronized sources only. Never poll upstream on search/page visits."""
-    endpoint = db.query('SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1', (build['id'],), one=True)
+    endpoint = db.query('SELECT id,host,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+                        (build['id'],), one=True)
     result = {}
     ids = {p['name']: p['id'] for p in players}
     for row in db.query('SELECT * FROM progression_live WHERE build_id=? AND hosted_id=?',
@@ -53,6 +54,9 @@ def observations(build, players, rows=None):
             result[ids[row['slot_name']]] = (db.loads(row['payload']),row['observed_at'],'console')
     linked = live_store.current(build['id'])
     if not linked:
+        return result
+    if require_current_room and endpoint and not live_store.official_address(
+            endpoint['room_url'], endpoint['host'], linked['room_id']):
         return result
     room = db.loads(linked['room_json'])
     expected = [[p['name'], p['game']] for p in sorted(players, key=lambda p:p['id'])]
@@ -110,7 +114,7 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
               state.get('received_complete', True), at)
         for pid, (state, at, _) in observed.items()
     }
-    found_at, delivered_at = {}, {}
+    found_at, sent_at, delivered_at = {}, {}, {}
     for event in db.query("""SELECT payload,observed_at FROM console_events
         WHERE build_id=? AND hosted_id=(SELECT MAX(id) FROM hosted_rooms WHERE build_id=?)
         AND user_id IS NULL AND kind='items'""", (build['id'], build['id'])):
@@ -119,6 +123,8 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
             key = (payload['sender'], payload['location_id'], payload['recipient'], payload['item_id'])
             at = event['observed_at']
             found_at[key] = max(at, found_at.get(key, 0))
+            if payload.get('source') == 'live':
+                sent_at[key] = max(at, sent_at.get(key, 0))
             receipt_at = payload.get('receipt_observed_at')
             if payload.get('source') == 'received_items':
                 receipt_at = at
@@ -162,7 +168,8 @@ def find(build, own, query='', category='all', owner='all', status='all', page=1
         if (status != 'all' and check != status) or (receipt_filter != 'all' and receipt_filter != receipt):
             continue
         placement = dict(id=index, **row, finder_player=finder, recipient_player=recipient,
-                         check_status=check, check_at=check_at, receipt_status=receipt, receipt_at=receipt_at)
+                         check_status=check, check_at=check_at, receipt_status=receipt, receipt_at=receipt_at,
+                         sent_at=sent_at.get(key))
         placement['state'] = player_item_state(placement)
         answer.append(placement)
     if not limit:

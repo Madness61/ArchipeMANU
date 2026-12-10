@@ -23,7 +23,31 @@ def migrate():
 
 
 def preferences(user):
-    return db.loads(user['overrides']).get('_notification_channels')
+    saved = db.loads(user['overrides']).get('_notification_channels')
+    if not isinstance(saved, dict):
+        return None
+    return {kind: {channel: isinstance(saved.get(kind), dict) and saved[kind].get(channel) is True
+                   for channel in CHANNELS} for kind in CATEGORIES}
+
+
+HINT_MODES = ('none', 'own', 'all')
+
+
+def hint_preference(user):
+    value = db.loads(user['overrides']).get('_console_hints')
+    return value if value in HINT_MODES else 'none'
+
+
+def save_hint_preference(uid, mode):
+    if mode not in HINT_MODES:
+        abort(400)
+    with db.transaction() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT overrides FROM users WHERE id=?', (uid,)).fetchone()
+        overrides = db.loads(row['overrides'])
+        overrides['_console_hints'] = mode
+        conn.execute('UPDATE users SET overrides=? WHERE id=?', (db.dumps(overrides), uid))
+    return mode
 
 
 def save_preferences(uid, form):
@@ -32,6 +56,8 @@ def save_preferences(uid, form):
         conn.execute('BEGIN IMMEDIATE')
         row = conn.execute('SELECT overrides FROM users WHERE id=?', (uid,)).fetchone()
         overrides = db.loads(row['overrides'])
+        if form.get('legacy') == '1' and isinstance(overrides.get('_notification_channels'), dict):
+            return overrides['_notification_channels']
         overrides['_notification_channels'] = chosen
         conn.execute('UPDATE users SET overrides=? WHERE id=?', (db.dumps(overrides), uid))
     return chosen
@@ -57,7 +83,7 @@ def journal(build, own, uid, lower, upper, categories, limit=200):
     distribution, _ = item_finder.placements(build) if requests else (None, None)
     finder_slots = {player['id']: player['name'] for player in distribution['players']} if distribution else {}
     events = []
-    synchronized = 0
+    synchronized = synchronized_goals = 0
     found = False
     goals = set()
 
@@ -77,17 +103,20 @@ def journal(build, own, uid, lower, upper, categories, limit=200):
             category = 'progression' if (payload.get('flags') or 0) & 1 else 'other'
             if slot in own_names and category in categories:
                 item = named(packages, payload['recipient_game'], 'items', payload['item_id'])
-                add(category, row['id'], i18n.t('{v0} hat {v1} für {v2} gefunden.', v0=payload['sender'], v1=item, v2=slot), slot)
+                add(category, row['id'], i18n.t('{v0} hat {v1} an {v2} gesendet.', v0=payload['sender'], v1=item, v2=slot), slot)
             matching = next((task for task in requests if task['slot'] == slot and task['item_id'] == payload['item_id']
                              and task['created_at'] <= row['observed_at']
                              and (task['finder'] is None or (task['location_id'] == payload['location_id']
                                   and finder_slots.get(task['finder']) == payload['sender']))), None)
             if matching:
-                add('requests', row['id'], i18n.t('Fund zur Item-Anfrage beobachtet · {v0}', v0=matching['title']), slot)
+                add('requests', row['id'], i18n.t('Passende Sendung zur Item-Anfrage beobachtet · {v0}', v0=matching['title']), slot)
         elif payload.get('public_type') == 'Goal' and payload.get('player_slot') and payload['player_slot'] not in goals:
             slot = payload['player_slot']
             goals.add(slot)
-            add('goals', row['id'], i18n.t('{v0} hat das Spielziel erreicht.', v0=slot), slot)
+            if payload.get('synchronized'):
+                synchronized_goals += 1
+            else:
+                add('goals', row['id'], i18n.t('{v0} hat das Spielziel erreicht.', v0=slot), slot)
         elif payload.get('origin') == 'hub' and payload.get('text') == GAP:
             found = True
             add('connection', row['id'], i18n.t(GAP))
@@ -112,7 +141,8 @@ def journal(build, own, uid, lower, upper, categories, limit=200):
         cursor['events'] = rows[limit - 1]['id']
     if len(deaths) > limit:
         cursor['deaths'] = deaths[limit - 1]['id']
-    return dict(events=events, cursor=cursor, gap=found or more, synchronized=synchronized)
+    return dict(events=events, cursor=cursor, gap=found, more=more, synchronized=synchronized,
+                synchronized_goals=synchronized_goals)
 
 
 def _signer():
@@ -127,12 +157,13 @@ def summary(build, own, uid, endpoint, *, spoilers=False):
     checks = {player['name']: player['checks'] for player in stats['players']}
     scope = round_cooperation.bookmark_scope(db.get(), build['id'])
     progress = dict(checks=checks, scope=scope)
-    snapshot = dict(uid=uid, build=build['id'], cursor=cursor, progress=progress, seen_at=now)
+    snapshot = dict(uid=uid, build=build['id'], cursor=cursor, progress=progress, seen_at=now,
+                    previous=[previous['seen_at'], previous['cursor']] if previous else None)
     result = dict(first=previous is None, since=previous['seen_at'] if previous else None, until=now,
-                  acknowledgement=_signer().dumps(snapshot), counts={}, events=[], checks=None,
-                  synchronized=0, gap=bool(stats['incomplete'] or stats['mixed']))
+                  counts={}, events=[], checks=None, more=False, synchronized=0, synchronized_goals=0,
+                  gap=bool(stats['incomplete'] or stats['mixed']))
     if not previous:
-        return result
+        return dict(result, acknowledgement=_signer().dumps(snapshot))
     categories = set(CATEGORIES) if spoilers else set(CATEGORIES) - {'checks', 'requests'}
     observed = journal(build, own, uid, db.loads(previous['cursor']), cursor, categories, limit=5000)
     counts = {}
@@ -144,8 +175,13 @@ def summary(build, own, uid, endpoint, *, spoilers=False):
     if (not stats['mixed'] and earlier.get('scope') == scope and before and checks.keys() == before.keys()
             and all(type(checks[slot]) is int and type(before[slot]) is int and checks[slot] >= before[slot] for slot in checks)):
         delta = sum(checks.values()) - sum(before.values())
-    return dict(result, counts=counts, events=observed['events'][-5:], checks=delta,
-                synchronized=observed['synchronized'], gap=result['gap'] or observed['gap'])
+    if observed['more']:
+        # A partial receipt cannot advance any observation beyond this page.
+        snapshot.update(cursor=observed['cursor'], progress=earlier, seen_at=previous['seen_at'])
+        delta = None
+    return dict(result, counts=counts, events=observed['events'][-5:], checks=delta, more=observed['more'],
+                acknowledgement=_signer().dumps(snapshot), synchronized=observed['synchronized'],
+                synchronized_goals=observed['synchronized_goals'], gap=result['gap'] or observed['gap'])
 
 
 def mark_seen(build_id, uid, token):
@@ -155,7 +191,10 @@ def mark_seen(build_id, uid, token):
         abort(409, 'Bitte öffne die Sitzungszusammenfassung erneut.')
     if state['build'] != build_id or state['uid'] != uid:
         abort(403)
-    db.execute('''INSERT INTO round_visits(build_id,user_id,seen_at,cursor,progress) VALUES (?,?,?,?,?)
-        ON CONFLICT(build_id,user_id) DO UPDATE SET seen_at=excluded.seen_at,cursor=excluded.cursor,progress=excluded.progress
-        WHERE excluded.seen_at>=round_visits.seen_at''',
-        (build_id, uid, state['seen_at'], db.dumps(state['cursor']), db.dumps(state['progress'])))
+    values = (build_id, uid, state['seen_at'], db.dumps(state['cursor']), db.dumps(state['progress']))
+    previous = state.get('previous')
+    if previous is None:
+        db.execute('INSERT OR IGNORE INTO round_visits(build_id,user_id,seen_at,cursor,progress) VALUES (?,?,?,?,?)', values)
+    else:
+        db.execute('''UPDATE round_visits SET seen_at=?,cursor=?,progress=?
+            WHERE build_id=? AND user_id=? AND seen_at=? AND cursor=?''', (*values[2:], *values[:2], *previous))

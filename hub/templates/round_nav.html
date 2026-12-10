@@ -6,9 +6,6 @@
   {% if live_access %}
     {% set tabs = tabs + [('stats', _('Statistiken'), 'activity', url_for('live.dashboard', sid=room.id, build_id=build.id))] %}
   {% endif %}
-  {% if round_analysis_available|default(stats) and not race %}
-    {% set tabs = tabs + [('analysis', _('Seed-Analyse'), 'chart', url_for('mvp.build_stats', sid=room.id, build_id=build.id))] %}
-  {% endif %}
   {% set tabs = tabs + [('setup', _('Dateien & Setup'), 'download', round_home ~ '#setup')] %}
 {% endif %}
 {% set tabs = tabs + [('manage', _('Verwaltung') if manage else _('Verlauf'), 'settings' if manage else 'clock', round_home ~ '#manage')] %}

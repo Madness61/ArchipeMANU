@@ -2,7 +2,6 @@
 window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
   const {t, locale} = window.HUB_I18N;
   const matrix = root.querySelector('[data-notification-grid]');
-  const legacy = root.querySelector('#console-notifications');
   const message = root.querySelector('[data-notification-message]');
   const notice = root.querySelector('#console-personal-notice');
   const visit = document.getElementById('round-visit');
@@ -12,16 +11,12 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
   };
   const channels = {site: t('Website'), browser: t('Browser'), sound: t('Ton')};
   const id = root.dataset.user + ':' + root.dataset.base;
-  let settings, cursor, updates, audio, noticeDb, disposed = false, acknowledgement, visitLoading = false;
+  let settings, cursor, updates, audio, noticeDb, disposed = false, acknowledgement, visitLoading = false, visitMore = false;
 
   const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
     return node;
-  };
-  const setLegacy = () => {
-    if (legacy && settings) legacy.checked = ['progression', 'other'].every(kind => settings[kind].browser)
-      && window.Notification?.permission === 'granted';
   };
   const emptySettings = () => Object.fromEntries(Object.keys(categories).map(kind => [kind,
     Object.fromEntries(Object.keys(channels).map(channel => [channel, false]))]));
@@ -39,6 +34,11 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
         input.disabled = channel === 'browser' && (!window.isSecureContext || !window.Notification || Notification.permission === 'denied')
           || channel === 'sound' && !window.AudioContext;
         input.setAttribute('aria-label', label + ' · ' + title);
+        if (input.disabled && channel === 'browser' && !message.textContent) {
+          message.textContent = !window.Notification || !window.isSecureContext
+            ? t('Browserbenachrichtigungen sind hier nicht verfügbar.')
+            : t('Benachrichtigungen sind im Browser blockiert. Erlaube sie in den Website-Einstellungen.');
+        }
         input.addEventListener('change', async () => {
           if (input.checked && channel === 'browser') input.checked = await permitBrowser();
           if (input.checked && channel === 'sound') input.checked = await enableAudio();
@@ -50,7 +50,6 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
       }
       return field;
     }));
-    setLegacy();
   }
 
   async function permitBrowser() {
@@ -67,32 +66,63 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     } catch { return false; }
   }
 
-  function save() {
+  function save(legacy = false) {
     const form = new URLSearchParams({action: 'preferences'});
+    if (legacy) form.set('legacy', '1');
     for (const [kind, choices] of Object.entries(settings)) {
       for (const [channel, checked] of Object.entries(choices)) if (checked) form.set(kind + '.' + channel, '1');
     }
     const pending = (updates || Promise.resolve()).catch(() => {}).then(() => api('/personal', form));
     updates = pending;
-    pending.catch(error => { if (!disposed) message.textContent = error.message; }).finally(() => {
+    pending.then(data => {
+      if (legacy && updates === pending && !disposed) {
+        settings = data.preferences;
+        draw();
+      }
+    }).catch(error => { if (!disposed) message.textContent = error.message; }).finally(() => {
       if (updates === pending) updates = null;
     });
-    setLegacy();
   }
 
-  legacy?.addEventListener('change', async () => {
-    const checked = legacy.checked && await permitBrowser();
-    settings ??= emptySettings();
-    for (const kind of ['progression', 'other']) settings[kind].browser = checked;
-    draw();
-    save();
-  });
   document.addEventListener('pointerdown', () => {
     if (!audio && settings && Object.values(settings).some(value => value.sound)) enableAudio();
   });
 
-  function claim(batch) {
-    if (!window.indexedDB) return Promise.resolve([]);
+  const visible = () => !document.hidden && !root.closest('[data-round-panel]')?.hidden;
+
+  function deliver(channel, pending) {
+    const entries = Object.values(pending);
+    if (!entries.length || disposed) return false;
+    const count = entries.reduce((sum, entry) => sum + entry.count, 0);
+    const latest = entries.sort((a, b) => a.at - b.at).at(-1).text;
+    const text = count === 1 ? latest : t('{v0} neue Meldungen · {v1}', {v0: count, v1: latest});
+    if (channel === 'site' && visible() && notice) {
+      notice.textContent = text;
+      notice.hidden = false;
+      return true;
+    }
+    if (channel === 'browser' && window.Notification?.permission === 'granted') {
+      try {
+        new Notification(t('Archipelago Live-Konsole'), {body: text, tag: id});
+        return true;
+      } catch {}
+    }
+    if (channel === 'sound' && audio?.state === 'running') {
+      try {
+        const tone = audio.createOscillator(), gain = audio.createGain();
+        tone.frequency.value = 520;
+        gain.gain.value = 0.045;
+        tone.connect(gain).connect(audio.destination);
+        tone.start();
+        tone.stop(audio.currentTime + 0.14);
+        return true;
+      } catch {}
+    }
+    return false;
+  }
+
+  function process(batch, allowed) {
+    if (!window.indexedDB) return Promise.resolve(false);
     noticeDb ??= new Promise((resolve, reject) => {
       const request = indexedDB.open('archipemanu-notices', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('positions');
@@ -100,46 +130,40 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
       request.onerror = () => reject(request.error);
     });
     return noticeDb.then(db => new Promise((resolve, reject) => {
-      const accepted = [];
       const tx = db.transaction('positions', 'readwrite');
       const store = tx.objectStore('positions');
       const get = store.get(id);
       get.onsuccess = () => {
-        const positions = get.result || {};
-        for (const notice of batch.sort((a, b) => a.seq - b.seq)) {
-          const key = notice.kind + (notice.kind === 'checks' ? ':' + notice.slot : '');
-          if (notice.seq <= (positions[key] || 0)) continue;
-          accepted.push(notice);
-          positions[key] = notice.seq;
+        if (disposed) { tx.abort(); return; }
+        const previous = get.result || {};
+        const positions = previous.positions || previous;
+        const pending = previous.pending || {};
+        for (const [channel] of Object.entries(channels)) {
+          const bucket = pending[channel] ||= {};
+          for (const kind of Object.keys(bucket)) {
+            if (!settings[kind]?.[channel] || !allowed.includes(kind)) delete bucket[kind];
+          }
+          for (const item of batch) {
+            if (!settings[item.kind]?.[channel] || !allowed.includes(item.kind)) continue;
+            const key = item.kind + (item.kind === 'checks' ? ':' + item.slot : '');
+            const position = channel + ':' + key;
+            if (item.seq <= (positions[position] || positions[key] || 0)) continue;
+            const prior = bucket[item.kind];
+            bucket[item.kind] = {count: (prior?.count || 0) + 1, text: item.text, at: Date.now()};
+            positions[position] = item.seq;
+          }
+          if (deliver(channel, bucket)) pending[channel] = {};
         }
-        store.put(positions, id);
+        // Each channel advances only after its messages were shown or queued.
+        // The serialized transaction also deduplicates the regular tab and popout.
+        store.put({positions, pending}, id);
       };
-      tx.oncomplete = () => resolve(accepted);
+      tx.oncomplete = () => resolve(true);
       tx.onabort = tx.onerror = () => reject(tx.error);
-    })).catch(() => []);
-  }
-
-  function show(items) {
-    if (disposed || document.hidden) return;
-    const text = events => events.length === 1 ? events[0].text
-      : t('{v0} neue Meldungen · {v1}', {v0: events.length, v1: events.at(-1).text});
-    const site = items.filter(item => settings[item.kind].site);
-    if (site.length && notice) {
-      notice.textContent = text(site);
-      notice.hidden = false;
-    }
-    const browser = items.filter(item => settings[item.kind].browser);
-    if (browser.length && window.Notification?.permission === 'granted') {
-      try { new Notification(t('Archipelago Live-Konsole'), {body: text(browser), tag: id}); } catch {}
-    }
-    if (audio?.state === 'running' && items.some(item => settings[item.kind].sound)) {
-      const tone = audio.createOscillator(), gain = audio.createGain();
-      tone.frequency.value = 520;
-      gain.gain.value = 0.045;
-      tone.connect(gain).connect(audio.destination);
-      tone.start();
-      tone.stop(audio.currentTime + 0.14);
-    }
+    })).catch(() => {
+      noticeDb = null;
+      return false;
+    });
   }
 
   const visitedTime = at => new Date(at * 1000).toLocaleString(locale);
@@ -148,9 +172,11 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     status.textContent = data.first ? t('Erster Besuch. Markiere diesen Stand als gesehen, um Änderungen ab jetzt zu sehen.')
       : t('Beobachtungszeitraum {v0} bis {v1}', {v0: visitedTime(data.since), v1: visitedTime(data.until)});
     if (data.gap) status.append(' · ', t('Aufzeichnung lückenhaft. Ereignisse können fehlen.'));
+    if (data.more) status.append(' · ', t('Weitere Ereignisse stehen aus. Markiere diesen Abschnitt als gesehen, um den nächsten Abschnitt zu laden.'));
     const counts = Object.entries(data.counts).map(([kind, count]) => element('li', categories[kind] + ' · ' + count));
     if (data.checks !== null && data.checks > 0) counts.push(element('li', t('{v0} zusätzliche Gruppenchecks', {v0: data.checks})));
     if (data.synchronized) counts.push(element('li', t('{v0} frühere Items nachträglich synchronisiert', {v0: data.synchronized})));
+    if (data.synchronized_goals) counts.push(element('li', t('{v0} frühere Spielziele nachträglich bestätigt', {v0: data.synchronized_goals})));
     if (!data.first && !counts.length) counts.push(element('li', t('Keine neuen Ereignisse beobachtet.')));
     visit.querySelector('[data-visit-counts]').replaceChildren(...counts);
     visit.querySelector('[data-visit-events]').replaceChildren(...data.events.map(event => {
@@ -164,8 +190,9 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
       return row;
     }));
     acknowledgement = data.acknowledgement;
+    visitMore = data.more;
     visit.querySelector('[data-visit-seen]').disabled = !acknowledgement;
-    return data.first || Object.keys(data.counts).length || data.checks > 0 || data.synchronized > 0;
+    return data.first || data.more || Object.keys(data.counts).length || data.checks > 0 || data.synchronized > 0 || data.synchronized_goals > 0;
   }
 
   async function loadVisit(open = false) {
@@ -187,8 +214,9 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
       try {
         await api('/personal', new URLSearchParams({action: 'seen', acknowledgement}));
         acknowledgement = null;
+        const showNext = visitMore;
         await loadVisit();
-        visit.open = false;
+        visit.open = showNext;
       } catch (error) { visit.querySelector('[data-visit-status]').textContent = error.message; button.disabled = false; }
     });
     requestAnimationFrame(() => loadVisit(true));
@@ -207,12 +235,14 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
         settings = serverPrefs || emptySettings();
         if (first && !serverPrefs && legacyEnabled && window.Notification?.permission === 'granted') {
           for (const kind of ['progression', 'other']) settings[kind].browser = true;
-          save();
+          save(true);
         }
         draw();
       }
-      cursor = data.notice_cursor;
-      if (!document.hidden && data.notice_events?.length) show(await claim(data.notice_events));
+      const enabled = Object.values(settings).some(value => Object.values(value).some(Boolean));
+      if ((enabled || noticeDb) ? await process(data.notice_events || [], data.notice_allowed || []) : true) {
+        cursor = data.notice_cursor;
+      }
     },
     stop() { disposed = true; if (audio) audio.close().catch(() => {}); },
   };

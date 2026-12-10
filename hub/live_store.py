@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 from . import config, db, live_api, live_metrics
 from . import i18n
-from .services.console_journal import record_goal
+from .services.console_journal import observed_goals, record_goal
 
 POLL_SECONDS = 60
 LEASE_SECONDS = 55
@@ -333,8 +333,7 @@ def refresh(live_id, now=None):
                         VALUES (?,?,?,?,?,?,?)""",
                                  (live_id, snapshot_id, now, previous["observed_at"] if previous else None,
                                   event["kind"], event["player"], event["text"]))
-                if not reset and before:
-                    _record_tracker_goals(conn, room, room_data, before, point)
+                _record_tracker_goals(conn, room, room_data, None if reset else before, point)
             conn.execute("""UPDATE live_rooms SET tracker_id=?,room_json=?,latest_json=?,state='ready',
                 error='',last_success=?,next_poll=?,lease_until=0 WHERE id=?""",
                          (tracker_id, db.dumps(room_data), db.dumps(metrics), source_at, now + POLL_SECONDS, live_id))
@@ -387,23 +386,23 @@ def _update_address(conn, linked, room_data, now):
 
 
 def _record_tracker_goals(conn, room, room_data, before, point):
-    previous = {player['key']: player['goal'] for player in before['players']}
-    reached = [player for player in point['players']
-               if player['goal'] is True and previous.get(player['key']) is False]
+    previous = {player['key']: player['goal'] for player in before['players']} if before else {}
+    reached = [player for player in point['players'] if player['goal'] is True]
     if not reached:
         return
     build = conn.execute('SELECT snapshot FROM seed_builds WHERE id=?', (room['build_id'],)).fetchone()
     metadata = db.loads(build['snapshot'])
     endpoint = conn.execute('SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (room['build_id'],)).fetchone()
-    if (metadata.get('race') or not seed_matches(room_data, metadata.get('slots', [])) or not endpoint
+    if (not seed_matches(room_data, metadata.get('slots', [])) or not endpoint
             or not official_address(endpoint['room_url'], endpoint['host'], room['room_id'])):
         return
     names = room_data['players']
     for player in reached:
         team, slot = map(int, player['key'].split(':'))
         if team == 0 and 1 <= slot <= len(names) and player['game'] == names[slot - 1][1]:
-            record_goal(config.DB_PATH, room['build_id'], endpoint['id'], names[slot - 1][0], transaction=conn)
+            record_goal(config.DB_PATH, room['build_id'], endpoint['id'], names[slot - 1][0],
+                        transaction=conn, synchronized=previous.get(player['key']) is not False)
 
 
 def collect_due():
@@ -455,13 +454,28 @@ def tracker_players(linked, slots):
     return matches, players
 
 
+def goals_reached(build):
+    slots = db.loads(build['snapshot']).get('slots', [])
+    if not slots or build['status'] != 'succeeded':
+        return False
+    reached = observed_goals(build['id'])
+    if any(slot['slot'] not in reached for slot in slots):
+        linked = current(build['id'])
+        endpoint = db.query('SELECT host,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+                            (build['id'],), one=True)
+        if linked and endpoint and official_address(endpoint['room_url'], endpoint['host'], linked['room_id']):
+            _, players = tracker_players(linked, slots)
+            reached.update(name for name, player in players.items() if player.get('goal') is True)
+    return all(slot['slot'] in reached for slot in slots)
+
+
 def round_summary(linked, build, *, use_console=True):
     """Verified per-slot snapshots for the round. History stays in the dashboard."""
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
     race = bool(metadata.get('race'))
     matches, observed_players = tracker_players(linked, slots)
-    current_port = db.query('SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
+    current_port = db.query('SELECT id,host,port FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (build['id'],), one=True) if use_console else None
     hosted_id = current_port['id'] if current_port else -1
     snapshots = {row['slot_name']: row for row in db.query(
@@ -481,9 +495,14 @@ def round_summary(linked, build, *, use_console=True):
             if payload.get('type') == 'item':
                 deliveries.setdefault(payload['sender'], {})[payload['location_id']] = (
                     event['observed_at'], payload['sender_game'])
-    goals = {row['slot']: row['at'] for row in db.query("""SELECT json_extract(payload,'$.player_slot') AS slot,MAX(observed_at) AS at
-        FROM console_events WHERE build_id=? AND hosted_id=? AND user_id IS NULL AND kind='system'
-        AND json_extract(payload,'$.public_type')='Goal' GROUP BY slot""", (build['id'], hosted_id))}
+    goals = observed_goals(build['id'])
+    open_goals = set()
+    if current_port and not race and not build['completed_at']:
+        from . import recording
+        reader = recording.worker(build['id'])
+        if (reader and reader.state == 'connected' and
+                all(reader.endpoint[key] == current_port[key] for key in ('id', 'host', 'port'))):
+            open_goals = reader.open_goals.copy()
     updated = []
     players = []
     now = time.time()
@@ -511,8 +530,12 @@ def round_summary(linked, build, *, use_console=True):
             checks = max(checks, len(checked))
         if at:
             updated.append(at)
-        if name in goals and (goal is None or goals[name] >= (linked['last_success'] if observed else 0)):
+        if name in goals:
             goal = True
+        elif name in open_goals:
+            goal = False
+        elif goal is False and not build['completed_at'] and now - (linked['last_success'] or 0) > 120:
+            goal = None
         players.append(dict(name=name, game=slot['game_name'], checks=checks, total=total, goal=goal,
                             progress=live_metrics.percent(checks, total), received=None if race else received,
                             observed_at=iso(at), stale=not at or (not build['completed_at'] and now - at > 120)))
@@ -522,6 +545,7 @@ def round_summary(linked, build, *, use_console=True):
         WHERE build_id=? AND hosted_id=? AND kind='items' AND user_id IS NULL""", (build['id'], hosted_id), one=True)['id']
     return dict(players=players, checks=checks, total=total, progress=live_metrics.percent(checks, total),
                 goals=sum(p['goal'] is True for p in players), known_goals=sum(p['goal'] is not None for p in players),
+                goals_reached=bool(players) and all(p['goal'] is True for p in players),
                 updated_at=iso(min(updated)) if updated else None, seed_matches=matches,
                 stale=any(player['stale'] for player in players),
                 item_version=None if race else [hosted_id, linked['tracker_id'] if linked else None, hashlib.sha256(db.dumps([

@@ -28,6 +28,8 @@ COMMAND_IDLE_SECONDS = 120
 RETRY_BASE = 2
 RETRY_MAX = 60
 GUARD_SECONDS = 5
+CONNECT_TIMEOUT = 8
+CLOSE_TIMEOUT = 2
 PING_SECONDS = 25
 PUBLIC_TYPES = frozenset(('Chat','ServerChat','Join','Part','TagsChanged','Goal','Countdown','Release','Collect','ItemCheat'))
 READER_TAGS = ('Tracker', 'ArchipeMANU-Reader')
@@ -55,7 +57,7 @@ class LoginRefused(ValueError):
         self.reason = reason
 
 
-def open_socket(host, port, secure, *, timeout=8):
+def open_socket(host, port, secure, *, timeout=CONNECT_TIMEOUT):
     """Use only the saved endpoint; pin DNS and exclude metadata/link-local targets."""
     from websockets.sync.client import connect
     addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -76,13 +78,13 @@ def open_socket(host, port, secure, *, timeout=8):
         raw.settimeout(None)
         target = f"[{host}]" if ":" in host else host
         return connect(f"{'wss' if secure else 'ws'}://{target}:{port}", sock=raw,
-                       open_timeout=timeout, close_timeout=2, max_size=MAX_FRAME, compression="deflate", logger=_wire_logger)
+                       open_timeout=timeout, close_timeout=CLOSE_TIMEOUT, max_size=MAX_FRAME, compression="deflate", logger=_wire_logger)
     except Exception:
         raw.close()
         raise
 
 
-def connect_transport(host, port, secure=None):
+def connect_transport(host, port, secure=None, *, stopped=None):
     """Negotiate transport before sending any AP login or room password."""
     if secure is not None:
         return open_socket(host, port, secure), "wss" if secure else "ws"
@@ -92,6 +94,8 @@ def connect_transport(host, port, secure=None):
         # An invalid certificate must never silently downgrade the connection.
         raise
     except (ssl.SSLError, EOFError, ConnectionError, TimeoutError):
+        if stopped and stopped.is_set():
+            raise
         return open_socket(host, port, False), "ws"
 
 
@@ -299,7 +303,8 @@ class Client:
                 self.received, self.players, self.slot_data = [], {}, None
                 try:
                     self.sync_port()
-                    self.wire, self.transport = connect_transport(self.endpoint["host"], self.endpoint["port"], self.secure)
+                    self.wire, self.transport = connect_transport(
+                        self.endpoint["host"], self.endpoint["port"], self.secure, stopped=self.stop)
                     if self.stop.is_set() or not self.valid():
                         break
                     if self.sync_port():
@@ -548,8 +553,10 @@ class Client:
                 payload = dict(parts=parts, actor_slot=self.slot_name, message_type=str(kind or '')[:64])
                 if kind == 'Hint' and 'item' in packet and 'receiving' in packet:
                     item = network_item(packet['item'])
-                    payload['hint_key'] = hint_key(self.endpoint['id'], self.team, integer(packet['receiving']),
+                    receiving = integer(packet['receiving'])
+                    payload['hint_key'] = hint_key(self.endpoint['id'], self.team, receiving,
                                                    item['player'], item['location'], item['item'])
+                    payload['hint_recipient'] = self.players.get(receiving, {}).get('name')
                 record(self.path, self.build_id, self.user_id,
                        "chat" if kind == "Chat" else "system", payload,
                        hosted_id=self.endpoint["id"])

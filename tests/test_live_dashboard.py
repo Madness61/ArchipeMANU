@@ -324,6 +324,21 @@ class LiveIntegrationTests(unittest.TestCase):
         players = self.client.get(self.url + '/data?summary=1').json['players']
         self.assertEqual([(p['name'], p['goal']) for p in players], [('Host', False), ('Friend', True)])
 
+    def test_race_tracker_persists_permitted_goal_evidence_at_first_observation(self):
+        self.seed(race=True)
+        for player in self.payloads['tracker']['player_status']:
+            player['status'] = 30
+        self.assertTrue(live_store.refresh(self.live_id, self.now))
+        with self.app.app_context():
+            # Only goal evidence is journaled. It remains available when the tracker is disconnected.
+            db.execute('UPDATE live_rooms SET active=0 WHERE id=?', (self.live_id,))
+            rows = db.query('SELECT payload FROM console_events WHERE build_id=?', (self.bid,))
+            self.assertEqual(len(rows), 2)
+            self.assertTrue(all(db.loads(row['payload']).get('synchronized') for row in rows))
+        summary = self.client.get(self.url + '/data?summary=1').json
+        self.assertTrue(summary['goals_reached'])
+        self.assertTrue(all(player['received'] is None for player in summary['players']))
+
     def test_collection_shared_cache_and_persistent_history(self):
         self.seed()
         self.assertTrue(live_store.refresh(self.live_id, self.now))

@@ -4,7 +4,7 @@ from flask import abort, flash, g, jsonify, redirect, render_template, request, 
 from hub import ap_bridge, db, yamlgen, community, auth
 from hub import game_catalog
 from hub.web import app
-from hub.services.selection import get_schema, capture_template, template_info, templates_for, open_sessions, user_values, game_standard_changes
+from hub.services.selection import get_schema, capture_template, template_info, templates_for, lobby_default, group_default_warning, open_sessions, user_values, game_standard_changes
 from hub.routes.security import login_required, admin_required
 from hub.services import guides, rom_library, template_compare
 
@@ -76,8 +76,7 @@ def game(slug, default_tab="overview"):
                                support_label=game_catalog.SUPPORT_STATES[item["support_state"]],
                                guide=guides.get(slug), lobby=lobby)
     templates = templates_for(schema)
-    recommended = next((t for t in templates if t["is_default"] and not t["errors"]),
-                       next(t for t in templates if t["ref"] == "default"))
+    recommended = lobby_default(templates)
     for template in templates:
         template["changes"] = game_standard_changes(schema, template["values"])
     chosen = next((t for t in templates if t["ref"] == request.args.get("select") and not t["errors"]), None)
@@ -135,7 +134,12 @@ def set_game_default(slug):
 @login_required
 def api_templates(slug):
     schema = get_schema(slug)
-    return jsonify([template_info(t) for t in templates_for(schema)])
+    templates = templates_for(schema)
+    default_ref = lobby_default(templates)['ref']
+    warning = group_default_warning(slug, templates)
+    return jsonify([{**template_info(t), 'preselected': t['ref'] == default_ref,
+                     **({'group_warning': warning} if warning and t['ref'] == default_ref else {})}
+                    for t in templates])
 
 
 @app.route("/api/games/<slug>/names")

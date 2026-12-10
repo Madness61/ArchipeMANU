@@ -15,8 +15,14 @@
     <div class="option-copy">
       <label class="name" for="{{ fid }}">{{ opt.name }}</label>
       {% if opt.doc %}
-        {% if opt.doc|length > 180 %}<p class="option-description">{{ opt.doc|truncate(180, false, '…', 0) }}</p>
-        <details class="option-doc small"><summary>{{ _('Vollständige Beschreibung') }}</summary><div class="option-description">{{ opt.doc }}</div></details>
+        {% set short_doc = opt.doc|truncate(180, false, '…', 0) %}
+        {% if short_doc != opt.doc %}
+        <details class="option-doc small">
+          <summary><span class="option-description option-doc-short">{{ short_doc }}</span>
+            <span class="option-doc-more">{{ _('Vollständige Beschreibung') }}</span><span class="option-doc-less">{{ _('Beschreibung einklappen') }}</span>
+          </summary>
+          <div class="option-description">{{ opt.doc }}</div>
+        </details>
         {% else %}<p class="option-description">{{ opt.doc }}</p>{% endif %}
       {% endif %}
       <code class="expert-only small">{{ key }}</code>

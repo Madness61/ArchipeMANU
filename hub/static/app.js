@@ -171,7 +171,6 @@
       filter(false);
     });
     libraryFilters.querySelector("[data-filter-submit]").hidden = true;
-    libraryFilters.querySelector(".live-filter-hint").hidden = false;
     filter(false);
   }
 
@@ -259,6 +258,7 @@
           if (field) { field.value = saved.value; if (typeof saved.checked === "boolean") field.checked = saved.checked; }
         });
       });
+      document.dispatchEvent(new Event('hub:session-refreshed'));
       status.textContent = window.HUB_I18N.t("Teilnehmer und generierte Runden wurden aktualisiert.");
     } catch {
       status.textContent = window.HUB_I18N.t("Aktualisierung fehlgeschlagen. Bitte erneut versuchen oder neu anmelden. Deine Eingaben bleiben erhalten.");
@@ -281,39 +281,6 @@
     }, 8000);
   }
 
-  // Fetch a progression item's exact checks only after an explicit reveal.
-  $$("details[data-progression-url]").forEach((details) => {
-    let loaded = false;
-    let loading = false;
-    details.addEventListener("toggle", async () => {
-      if (!details.open || loaded || loading) return;
-      const target = details.querySelector(".progression-world");
-      const fallback = details.querySelector(".progression-fallback");
-      loading = true;
-      target.textContent = window.HUB_I18N.t("Fundorte werden geladen …");
-      try {
-        const response = await fetch(details.dataset.progressionUrl, { headers: { "Accept": "application/json" }, cache: "no-store" });
-        if (!response.ok) throw new Error(window.HUB_I18N.t("Reveal failed"));
-        const data = await response.json();
-        const list = document.createElement("ul");
-        data.worlds.forEach((world) => {
-          world.locations.forEach((location) => {
-            const item = document.createElement("li");
-            item.textContent = `${location.name} — ${world.name} · ${world.game}`;
-            list.append(item);
-          });
-        });
-        target.replaceChildren(list);
-        fallback.hidden = true;
-        loaded = true;
-      } catch {
-        target.textContent = window.HUB_I18N.t("Fundorte konnten nicht geladen werden. Erneut aufklappen oder den Link unten verwenden.");
-      } finally {
-        loading = false;
-      }
-    });
-  });
-
   // Range slider <-> number field.
   $$("input[type=range][data-sync]").forEach((slider) => {
     const field = document.getElementById(slider.dataset.sync);
@@ -329,9 +296,12 @@
   }));
 
   // Session page: template dropdowns depend on the chosen game.
-  const templatesFor = (slug) => fetch(window.HUB_TEMPLATES_URL.replace("__SLUG__", encodeURIComponent(slug))).then((r) => r.json());
-  const label = (t) => (t.is_default ? "★ " : "") + (t.ref==='default'?window.HUB_I18N.t(t.name):t.name) + ' · ' + window.HUB_I18N.t(t.ref === 'default' ? window.HUB_I18N.t('Spielvorgaben') : t.source)
-    + (t.summary?.length ? window.HUB_I18N.t(' · {v0} Änderungen',{v0:t.summary.length.toLocaleString(window.HUB_I18N.locale)}) : "");
+  const templatesFor = async slug => {
+    const response = await fetch(window.HUB_TEMPLATES_URL.replace("__SLUG__", encodeURIComponent(slug)));
+    if (!response.ok) throw new Error();
+    return response.json();
+  };
+  const label = t => t.name + (t.ref === 'default' ? '' : ' · ' + (t.is_default ? window.HUB_I18N.t('Gruppen-Standard') : t.source));
   const templateOption = (t) => {
     const option = new Option(label(t) + (t.compatible === false ? window.HUB_I18N.t(' (inkompatibel)') : ""), t.ref);
     option.disabled = t.compatible === false;
@@ -345,7 +315,7 @@
     let currentTemplates = null;
     const explainTemplate = () => {
       const list = currentTemplates || window.HUB_SELECTION_TEMPLATES || [];
-      const selected = list.find(t => t.ref === addRef.value) || (addRef.value === "" ? list.find(t => t.is_default) : null);
+      const selected = list.find(t => t.ref === addRef.value);
       const compare = document.querySelector("[data-lobby-template-compare]");
       if (compare) {
         compare.hidden = !addGame.value;
@@ -395,16 +365,41 @@
       const editor = document.getElementById("selection-editor");
       if (editor) editor.hidden = true;
       currentTemplates = [];
-      addRef.replaceChildren(new Option(window.HUB_I18N.t("Standardauswahl der Gruppe"), ""));
+      const warning = document.getElementById("template-default-warning");
+      if (warning) warning.hidden = true;
+      addRef.replaceChildren(new Option(slug ? window.HUB_I18N.t("Vorlagen werden geladen …") : window.HUB_I18N.t("Spiel wählen …"), ""));
       explainTemplate();
       if (!slug) return;
       templatesFor(slug).then((list) => {
         if (currentRequest === templateRequest && addGame.value === slug) {
-          list.forEach((t) => addRef.add(templateOption(t)));
+          const standard = list.find(t => t.preselected);
+          const saved = slug === addRef.dataset.savedGame && list.find(t => t.ref === addRef.dataset.savedRef);
+          addRef.replaceChildren(...list.map(templateOption));
+          if (saved) {
+            addRef.value = saved.ref;
+            addRef.selectedOptions[0].disabled = false;
+          } else if (slug === addRef.dataset.savedGame && addRef.dataset.savedRef) {
+            const option = new Option(window.HUB_I18N.t("Gespeicherte Vorlage"), addRef.dataset.savedRef);
+            addRef.add(option);
+            addRef.value = option.value;
+          } else if (standard) {
+            addRef.value = standard.ref;
+          }
+          if (warning) {
+            warning.textContent = addRef.value === standard?.ref ? standard.group_warning || "" : "";
+            warning.hidden = !warning.textContent;
+          }
           currentTemplates = list;
           explainTemplate();
         }
-      }).catch(() => { addRef.title = window.HUB_I18N.t("Vorlagen konnten nicht geladen werden. Die Auswahl funktioniert auch mit dem Gruppen-Standard."); });
+      }).catch(() => {
+        if (currentRequest !== templateRequest) return;
+        addRef.replaceChildren(new Option(window.HUB_I18N.t("Vorlagen konnten nicht geladen werden."), ""));
+        if (warning) {
+          warning.textContent = window.HUB_I18N.t("Vorlagen konnten nicht geladen werden. Die Auswahl funktioniert auch mit dem Gruppen-Standard.");
+          warning.hidden = false;
+        }
+      });
     });
     addRef.addEventListener("change", () => {
       const editor = document.getElementById("selection-editor");

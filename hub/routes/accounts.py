@@ -52,6 +52,6 @@ def profile():
     from hub.services import round_recap
     state = request.args.get('state', '')
     archive = round_recap.personal_history(
-        g.user, state=state if state in ('running', 'completed', 'generated') else '',
+        g.user, state=state if state in ('running', 'completed', 'archived', 'generated') else '',
         game=request.args.get('game', ''), page=request.args.get('page', 1, type=int))
     return render_template("profile.html", overrides=overrides, mine=mine, personal_history=archive)

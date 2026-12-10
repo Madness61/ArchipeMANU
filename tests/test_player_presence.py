@@ -8,7 +8,7 @@ class PlayerPresenceTests(unittest.TestCase):
         self.address = (1, 'server', 1234)
         self.presence = Presence()
         self.presence.begin(self.address)
-        self.players = {1: dict(name='Reader', type=1), 2: dict(name='Player', type=1)}
+        self.players = {1: dict(name='Reader', type=1), 2: dict(name='Player', type=1, game='Test World')}
 
     def packet(self, kind, at=1, **fields):
         self.presence.observe(dict(type=kind, **(dict(team=0, slot=2) | fields)),
@@ -45,6 +45,42 @@ class PlayerPresenceTests(unittest.TestCase):
         self.packet('Join', at=7, tags=['AP'])
         self.packet('Part', at=8, data=[dict(text="Player has left the game. Client(0.6.8), ['AP'].")])
         self.assertEqual(self.state(), dict(state='disconnected', observed_at=8, joined_at=7, parted_at=8))
+
+    def test_private_status_counts_only_prove_absence(self):
+        def roster(connections):
+            text = f'Player Status on team 0:\nReader has 1 connection. (0/20)\nPlayer has {connections} connections. (20/20)'
+            self.packet('CommandResult', data=[dict(text=text)])
+
+        roster(2)
+        self.assertEqual(self.state(), dict(state='unknown'))
+        roster(0)
+        self.assertEqual(self.state()['state'], 'disconnected')
+        self.packet('Join', tags=['Tracker'])
+        self.assertEqual(self.state()['state'], 'disconnected')
+        self.packet('Join', tags=['AP'])
+        self.assertEqual(self.state()['state'], 'connected')
+
+    def test_native_client_without_ap_tag_keeps_presence_when_toggling_deathlink(self):
+        self.packet('CommandResult', data=[dict(text='1 players of 2 connected :: Team #1: Reader (Player)')])
+        self.packet('Join', at=2, tags=[], data=[
+            dict(text='Player (Team #1) playing Test World has joined. Client(0.6.4), set().')])
+        self.assertEqual(self.state()['state'], 'connected')
+        self.packet('Join', at=3, tags=['Tracker', 'AP'])
+        self.packet('TagsChanged', at=4, tags=['DeathLink'], data=[
+            dict(text="Player (Team #1) has changed tags from set() to {'DeathLink'}.")])
+        self.assertEqual(self.state()['state'], 'connected')
+        self.packet('Part', at=5, data=[
+            dict(text="Player (Team #1) has left the game. Client(0.6.4), {'DeathLink'}.")])
+        self.assertEqual(self.state()['state'], 'disconnected')
+
+    def test_tracker_role_and_non_native_announcements_are_not_positive_evidence(self):
+        self.packet('Join', tags=['Tracker'], data=[
+            dict(text="Player (Team #1) playing Test World has joined. Client(0.6.4), {'Tracker'}.")])
+        self.packet('Join', tags=['DeathLink'], data=[
+            dict(text="Player (Team #1) playing Other Game has joined. Client(0.6.4), {'DeathLink'}.")])
+        self.packet('Chat', tags=[], data=[
+            dict(text='Player (Team #1) playing Test World has joined. Client(0.6.4), set().')])
+        self.assertEqual(self.state(), dict(state='unknown'))
 
     def test_gap_and_address_change_discard_current_evidence(self):
         self.packet('Join', tags=['AP'])

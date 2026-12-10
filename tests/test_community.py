@@ -300,6 +300,20 @@ class CommunityTests(unittest.TestCase):
             self.assertEqual(self.friend.get(status_url, headers=headers).json, {"state": "ready"})
             self.assertIn(f"/games/test_world?session={sid}".encode(), self.friend.get(status_url).data)
 
+    def test_upload_status_stays_pending_during_extraction_handoff(self):
+        row = {"module": "test_world", "sha256": "a" * 64, "approved": 1}
+        worlds = [dict(module=row["module"], sha256=row["sha256"], active=True)]
+        with patch.object(ap_bridge, "list_apworld_versions", return_value=worlds), \
+                patch.object(ap_bridge, "extract_status", return_value={"status": "ok"}):
+            with patch.object(ap_bridge, "world_error", return_value="Schema pending"):
+                with patch.object(ap_bridge, "_extract_thread", object()):
+                    self.assertEqual(community.upload_state(row), "queued")
+                with patch.object(ap_bridge, "_extract_thread", None):
+                    self.assertEqual(community.upload_state(row), "failed")
+            with patch.object(ap_bridge, "world_error", side_effect=["Schema pending", ""]):
+                with patch.object(ap_bridge, "_extract_thread", None):
+                    self.assertEqual(community.upload_state(row), "ready")
+
     def test_trusted_member_upload_activates_and_loads(self):
         self.login(self.host,"Host")
         self.login(self.friend,"Friend")
@@ -533,9 +547,9 @@ class CommunityTests(unittest.TestCase):
         for payload in ([], None, {"source": "archipelago_generated_multiworld"}):
             with self.app.app_context():
                 db.execute("UPDATE seed_builds SET stats_json=? WHERE id=?", (json.dumps(payload), bid))
-            response = self.host.get(f"/sessions/1/builds/{bid}/stats")
+            response = self.host.get(f"/sessions/1/builds/{bid}/stats", follow_redirects=True)
             self.assertEqual(response.status_code, 200)
-            self.assertIn("Keine verifizierten Statistikdaten".encode(), response.data)
+            self.assertIn("keine verifizierten Statistikdaten".encode(), response.data)
 
     def test_player_can_leave_and_host_can_remove(self):
         self.login(self.host,"Host")
@@ -594,23 +608,20 @@ class CommunityTests(unittest.TestCase):
                        (sid,"succeeded",json.dumps({"slots":[],"race":False}),"2026-11-06",json.dumps(result)))
             row=db.query("SELECT id FROM seed_builds WHERE session_id=?", (sid,),one=True)
             bid=row["id"]
-        response=self.host.get(f"/sessions/{sid}/builds/{bid}/stats")
+        response=self.host.get(f"/sessions/{sid}/builds/{bid}/stats", follow_redirects=True)
         self.assertEqual(response.status_code,200)
-        self.assertIn("Wie viele Items hat jedes Spiel?".encode(),response.data)
-        self.assertIn(b"<b>2</b>", response.data)
+        self.assertIn("Seed-Übersicht".encode(),response.data)
+        self.assertIn(b"4 Checks im Seed", response.data)
         self.assertNotIn(b"built-in method", response.data)
         self.assertNotIn(b"Crossworld",response.data)
         self.assertNotIn(b'class="matrix"',response.data)
-        revealed = self.host.get(f"/sessions/{sid}/builds/{bid}/stats?spoilers=1")
-        self.assertIn(b"Crossworld", revealed.data)
-        self.assertIn(b'class="matrix"', revealed.data)
         with self.app.app_context():
             db.execute("UPDATE seed_builds SET snapshot=? WHERE id=?",
                        (json.dumps({"slots":[],"race":True}),bid))
-        race=self.host.get(f"/sessions/{sid}/builds/{bid}/stats?spoilers=1")
+        race=self.host.get(f"/sessions/{sid}/builds/{bid}/stats?spoilers=1", follow_redirects=True)
         self.assertEqual(race.status_code,200)
         self.assertIn("Race-Modus".encode(),race.data)
-        self.assertNotIn(b"50.0",race.data)
+        self.assertNotIn(b"4 Checks im Seed",race.data)
 
     def analytics_fixture(self, rows):
         players = [{"id":1,"name":"Host","game":"Game A"},
@@ -619,8 +630,10 @@ class CommunityTests(unittest.TestCase):
                             [(r["finder"],r["recipient"],r["category"]) for r in rows])
         with self.app.app_context():
             sid = db.execute("INSERT INTO sessions(name,created_by,locked) VALUES ('Drilldown',1,1)")
+            frozen = {"slots": [{"slot": p["name"], "game": "test_world", "game_name": p["game"],
+                                   "player_id": p["id"]} for p in players]}
             bid = db.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at,stats_json)
-                VALUES (?,'succeeded','{"slots":[]}','today',?)""", (sid,json.dumps(distribution)))
+                VALUES (?,'succeeded',?,'today',?)""", (sid,json.dumps(frozen),json.dumps(distribution)))
         folder = config.SESSIONS / "_seeds" / str(bid) / "output"
         folder.mkdir(parents=True)
         path = folder / "item_placements.json"
@@ -637,22 +650,25 @@ class CommunityTests(unittest.TestCase):
              "category":"useful","item_id":11,"location_id":21},
         ]
         base, bid, path = self.analytics_fixture(rows)
-        overview = self.host.get(base)
-        self.assertIn(b"Spoiler Sword",overview.data)
+        overview = self.host.get(base, follow_redirects=True)
+        self.assertNotIn(b"Spoiler Sword",overview.data)
         self.assertNotIn(b"Secret Chest",overview.data)
         self.assertNotIn(b"in der Welt von",overview.data)
         self.assertNotIn(b'class="matrix"',overview.data)
         detail_url = base + "/items/1"
         detail = self.host.get(detail_url)
-        self.assertEqual(detail.status_code,200)
-        self.assertIn(b"Secret Key",detail.data)
-        self.assertNotIn(b"Spoiler Sword",detail.data)
-        self.assertIn(b"&lt;script&gt;Hidden&lt;/script&gt;",detail.data)
-        finder = self.host.get(detail_url + "?direction=finder")
-        self.assertIn(b"Spoiler Sword",finder.data)
-        self.assertNotIn(b"Secret Key",finder.data)
-        filtered = self.host.get(detail_url + "?q=not-present")
-        self.assertIn(b"Keine passenden Items",filtered.data)
+        self.assertEqual(detail.status_code,302)
+        self.assertIn("recipient_player=Host", detail.location)
+        self.assertIn("finder_player=Host", self.host.get(detail_url + "?direction=finder").location)
+        self.assertIn("q=not-present", self.host.get(detail_url + "?q=not-present").location)
+        api = base.removesuffix("/stats") + "/progression"
+        self.assertEqual(self.host.get(api + "/items").status_code, 403)
+        self.post(self.host, api + "/consent", {"reveal": "1"})
+        received = self.host.get(api + "/items?recipient_player=Host").json["rows"]
+        self.assertEqual([(r["item"], r["location"]) for r in received], [("Secret Key", "<script>Hidden</script>")])
+        found = self.host.get(api + "/items?finder_player=Host").json["rows"]
+        self.assertEqual([r["item"] for r in found], ["Spoiler Sword"])
+        self.assertEqual(self.host.get(api + "/items?q=not-present").json["total"], 0)
         self.assertEqual(self.friend.get(detail_url).status_code,403)
         anonymous = self.app.test_client()
         self.assertEqual(anonymous.get(detail_url).status_code,302)
@@ -673,11 +689,13 @@ class CommunityTests(unittest.TestCase):
         for content in (None, "[]", "{", '{"source":"archipelago_generated_multiworld","placements":[]}'):
             if content is not None:
                 path.write_text(content,encoding="utf-8")
-            response = self.host.get(base + "/items/1")
+            response = self.host.get(base + "/items/1", follow_redirects=True)
             self.assertEqual(response.status_code,200)
-            self.assertIn(b"Keine konkreten Itemdaten",response.data)
-            self.assertIn("Wie viele Items hat jedes Spiel?".encode(),self.host.get(base).data)
-            self.assertIn("keine vollständige, verifizierte Itemliste".encode(),self.host.get(base).data)
+            self.assertIn("Seed-Übersicht".encode(),response.data)
+            self.assertIn(b"1 Checks im Seed", response.data)
+            api = base.removesuffix("/stats") + "/progression"
+            self.post(self.host, api + "/consent", {"reveal": "1"})
+            self.assertFalse(self.host.get(api + "/items").json["available"])
             self.assertEqual(self.host.get(base + "/progression/0").status_code,404)
 
     def test_progression_reveals_worlds_on_demand_and_protects_race_and_access(self):
@@ -692,8 +710,8 @@ class CommunityTests(unittest.TestCase):
              "location_id":22,"location":"Secret Room"},
         ]
         base,bid,path = self.analytics_fixture(rows)
-        overview = self.host.get(base)
-        self.assertIn(b"Progression Key",overview.data)
+        overview = self.host.get(base, follow_redirects=True)
+        self.assertNotIn(b"Progression Key",overview.data)
         self.assertNotIn(b"Useful Potion",overview.data)
         self.assertNotIn(b"Hidden Boss",overview.data)
         self.assertNotIn(b"in der Welt von",overview.data)
@@ -706,10 +724,10 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(response.headers["Cache-Control"],"no-store")
         self.assertIn(b"Hidden Boss",response.data)
         fallback = self.host.get(reveal)
-        self.assertIn(b"Hidden Boss",fallback.data)
-        self.assertIn(b"&lt;script&gt;Hidden Chest&lt;/script&gt;",fallback.data)
-        self.assertNotIn(b"<script>Hidden Chest</script>",fallback.data)
-        self.assertIn(b"Game B",fallback.data)
+        self.assertEqual(fallback.status_code, 302)
+        self.assertIn("q=Progression+Key", fallback.location)
+        self.assertTrue(fallback.location.endswith("#seed-finder"))
+        self.assertNotIn(b"Hidden Boss", self.host.get(fallback.location).data)
         self.assertEqual(self.host.get(base + "/progression/2").status_code,404)
         self.assertEqual(self.host.get(base + "/progression/999").status_code,404)
         self.assertEqual(self.app.test_client().get(reveal).status_code,302)
@@ -717,7 +735,7 @@ class CommunityTests(unittest.TestCase):
         with self.app.app_context():
             sid = db.query("SELECT session_id FROM seed_builds WHERE id=?",(bid,),one=True)["session_id"]
             db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,2)",(sid,))
-        self.assertEqual(self.friend.get(reveal).status_code,200)
+        self.assertEqual(self.friend.get(reveal).status_code,302)
         with self.app.app_context():
             db.execute("UPDATE seed_builds SET snapshot=? WHERE id=?",('{"race":true,"slots":[]}',bid))
         self.assertEqual(self.host.get(reveal).status_code,403)
@@ -731,36 +749,38 @@ class CommunityTests(unittest.TestCase):
         play = base.removesuffix("/stats") + "/play"
         page = self.host.get(play)
         self.assertEqual(page.status_code,200)
-        self.assertIn(b'id="check-analysis"',page.data)
-        self.assertIn(b"Checks mit platziertem Item",page.data)
-        self.assertIn(b"1 platzierte Items insgesamt",page.data)
+        self.assertIn(b'id="seed-overview"',page.data)
+        self.assertIn(b"1 Checks im Seed",page.data)
         self.assertNotIn(b"Exakte Check-Zahlen",page.data)
         self.assertNotIn(b"Secret Chest",page.data)
         with self.app.app_context():
             db.execute("UPDATE seed_builds SET stats_json='invalid' WHERE id=?",(bid,))
         missing = self.host.get(play)
         self.assertIn(b"keine verifizierten Statistikdaten gespeichert",missing.data)
-        self.assertNotIn(b'id="check-analysis"',missing.data)
+        self.assertNotIn(b'1 Checks im Seed',missing.data)
         with self.app.app_context():
             db.execute("UPDATE seed_builds SET snapshot=? WHERE id=?",('{"race":true,"slots":[]}',bid))
         race = self.host.get(play)
         self.assertIn(b"Race-Modus",race.data)
-        self.assertNotIn(b'id="check-analysis"',race.data)
+        self.assertNotIn(b'1 Checks im Seed',race.data)
+        self.assertNotIn(b'id="seed-finder"',race.data)
 
     def test_item_details_paginate_and_search_all_rows(self):
         self.login(self.host,"Host")
         rows = [{"finder":1,"recipient":1,"item":f"Item {i:03}","location":f"Location {i}",
                  "category":"filler","item_id":i,"location_id":i} for i in range(61)]
         base, bid, path = self.analytics_fixture(rows)
-        first = self.host.get(base + "/items/1")
-        self.assertIn(b"Item 049",first.data)
-        self.assertNotIn(b"Item 050",first.data)
-        second = self.host.get(base + "/items/1?page=2")
-        self.assertIn(b"Item 060",second.data)
-        self.assertNotIn(b"Item 049",second.data)
-        search = self.host.get(base + "/items/1?q=060")
-        self.assertIn(b"Item 060",search.data)
-        self.assertNotIn(b"Item 001",search.data)
+        api = base.removesuffix("/stats") + "/progression"
+        self.post(self.host, api + "/consent", {"reveal": "1"})
+        first = self.host.get(api + "/items?recipient_player=Host").json
+        self.assertEqual(len(first["rows"]), 50)
+        self.assertEqual(first["total"], 61)
+        link = self.host.get(base + "/items/1?page=2")
+        self.assertIn("page=2", link.location)
+        second = self.host.get(api + "/items?recipient_player=Host&page=2").json
+        self.assertEqual(len(second["rows"]), 11)
+        search = self.host.get(api + "/items?recipient_player=Host&q=060").json
+        self.assertEqual([r["item"] for r in search["rows"]], ["Item 060"])
 
 
 if __name__=="__main__":

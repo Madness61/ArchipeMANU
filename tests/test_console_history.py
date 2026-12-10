@@ -90,6 +90,47 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertEqual(self.post(personal, dict(action='seen', acknowledgement=first['acknowledgement'])).status_code, 200)
         self.assertEqual(self.client.get(personal).json['counts'], {})
 
+    def test_hint_filter_uses_structured_recipient_for_search_and_history(self):
+        bid, url = self.prepare()
+        personal = url.removesuffix('/data') + '/personal'
+        with self.app.app_context():
+            for recipient in ('Host', 'Friend', None):
+                record(config.DB_PATH, bid, None, 'system', dict(
+                    public_type='Hint', hint_recipient=recipient, text='Placement for ' + str(recipient)))
+            record(config.DB_PATH, bid, None, 'chat', dict(text='A public chat about a placement'))
+        def messages(**params):
+            return [event['text'] for event in self.client.get(url, query_string=params).json['events']]
+        self.assertEqual(messages(q='placement'), ['A public chat about a placement'])
+        self.assertEqual(self.post(personal, dict(action='hints', mode='own')).status_code, 200)
+        self.assertEqual(messages(q='placement'), ['Placement for Host', 'A public chat about a placement'])
+        self.assertEqual(self.post(personal, dict(action='hints', mode='all')).status_code, 200)
+        self.assertEqual(len(messages(q='placement', before=4)), 3)
+        self.assertEqual(messages(stream='1'), ['A public chat about a placement'])
+        self.assertEqual(self.post(personal, dict(action='hints', mode='none')).status_code, 200)
+        self.assertEqual(messages(q='placement'), ['A public chat about a placement'])
+
+    def test_large_visit_acknowledges_only_processed_rows_and_ignores_stale_window(self):
+        bid, url = self.prepare()
+        personal = url.removesuffix('/data') + '/personal'
+        first = self.client.get(personal).json
+        self.post(personal, dict(action='seen', acknowledgement=first['acknowledgement']))
+        with self.app.app_context(), db.transaction() as conn:
+            item = dict(type='item', item_id=42, flags=1, sender='Host', recipient='Host',
+                        sender_game='Test World', recipient_game='Test World', source='live')
+            for location in range(5003):
+                record(config.DB_PATH, bid, None, 'items', dict(item, location_id=location), transaction=conn)
+        batch = self.client.get(personal).json
+        self.assertTrue(batch['more'])
+        self.assertEqual(batch['counts'], {'progression': 5000})
+        self.post(personal, dict(action='seen', acknowledgement=batch['acknowledgement']))
+        rest = self.client.get(personal).json
+        self.assertFalse(rest['more'])
+        self.assertEqual(rest['counts'], {'progression': 3})
+        self.post(personal, dict(action='seen', acknowledgement=batch['acknowledgement']))
+        self.assertEqual(self.client.get(personal).json['counts'], rest['counts'])
+        self.post(personal, dict(action='seen', acknowledgement=rest['acknowledgement']))
+        self.assertEqual(self.client.get(personal).json['counts'], {})
+
     def test_deathlinks_use_existing_journal_and_independent_pagination(self):
         bid, url = self.prepare()
         with self.app.app_context():

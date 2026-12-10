@@ -215,7 +215,7 @@ window.HUB_COOPERATION = (api, isRevealed) => {
       const status = row.status === 'checked' ? t('Serverbestätigt erledigt') : row.status === 'open' ? t('Offen') : t('Status unbekannt');
       const logic = row.status === 'checked' ? '' : row.reachable === true ? t('Logisch erreichbar')
         : row.reachable === false ? t('Logisch nicht erreichbar') : t('Analysestand unbekannt oder veraltet');
-      const labels = [status, logic, marks[row.mark]].filter(Boolean).join(' · ');
+      const labels = [status, row.stale ? t('Veralteter Datenstand') : '', logic, marks[row.mark]].filter(Boolean).join(' · ');
       text.append(node('strong', row.name || t('Unbekannter Fundort')), node('small', [row.region, labels].filter(Boolean).join(' · ')));
       if (row.note) text.append(node('p', row.note));
       item.append(text);
@@ -291,6 +291,8 @@ window.HUB_COOPERATION = (api, isRevealed) => {
     if (task.note) title.append(node('p', task.note));
     const evidence = [states[task.status], task.assignee];
     if (task.found) evidence.push(t('Fund beobachtet: {v0}/{v1}', {v0: Math.min(task.found, task.quantity), v1: task.quantity}));
+    if (task.sent) evidence.push(t('Sendung beobachtet: {v0}/{v1}', {v0: Math.min(task.sent, task.quantity), v1: task.quantity}));
+    if (task.fulfilled) evidence.push(t('Alle gewünschten Exemplare bestätigt'));
     if (task.received) evidence.push(t('Empfang vom Server bestätigt: {v0}/{v1}', {v0: Math.min(task.received, task.quantity), v1: task.quantity}));
     if (task.world) evidence.push(task.world);
     if (task.location) evidence.push(task.location);

@@ -181,6 +181,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/preview",
+    "endpoint": "session_preview",
+    "methods": [
+      "GET",
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/entries",
     "endpoint": "entry_add",
     "methods": [
@@ -441,6 +449,14 @@
       "GET"
     ]
   },
+  {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/archive",
+    "endpoint": "mvp.archive_round",
+    "methods": [
+      "POST"
+    ]
+  },
+
   {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/finish",
     "endpoint": "mvp.finish_game",
