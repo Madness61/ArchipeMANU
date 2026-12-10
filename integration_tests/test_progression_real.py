@@ -156,7 +156,8 @@ class RealProgressionTests(unittest.TestCase):
                 for uid, slug, options in [
                     (alice, "checksfinder", {"start_inventory": {"Map Width": 1}}),
                     (bob, "shorthike", {"goal": 0, "coins_in_shops": 1, "golden_feathers": 19}),
-                    (chris, "sm", {}),
+                    # AP 0.6.8 declares an empty mapping as the default for this OptionList.
+                    (chris, "sm", {"varia_custom_preset": []}),
                 ]:
                     db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)", (sid, uid))
                     db.execute("""INSERT INTO entries(session_id,user_id,game,option_overrides)

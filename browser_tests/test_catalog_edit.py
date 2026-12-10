@@ -77,7 +77,9 @@ def test_game_owner_edits_title_and_cover_on_mobile(actors, artifact_dir):
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_text("Titelbild hochladen", exact=True).click()
     cover = Path(__file__).resolve().parents[1] / "hub/static/game-art/hades.jpg"
-    page.get_by_label("Bilddatei", exact=True).set_input_files(cover)
+    file_field = page.get_by_label("Bilddatei", exact=True)
+    file_field.set_input_files(cover)
+    assert file_field.bounding_box()["width"] >= 280
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.screenshot(path=str(artifact_dir / "upload-cover-mobile.png"), full_page=True)
     page.get_by_role("button", name="Titelbild speichern", exact=True).click()

@@ -79,11 +79,11 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 .game-title-field{margin-top:0}
 .game-title-field.editable-field>h1{min-height:44px}
 .game-cover{min-width:0}
-.game-cover>.technical-options{margin-top:12px;padding-top:10px}
-.game-cover>.technical-options>summary{min-height:32px}
-.game-cover input[type=file],.catalog-editor input[type=file]{width:100%;min-width:0}
-.game-cover button{max-width:100%}
-@media(max-width:900px){.game-detail-hero>.game-cover{margin-bottom:22px}.game-detail-hero .game-cover>.game-art{aspect-ratio:2.1}}
+.game-cover-editor{grid-column:1/-1;margin:0}
+.game-cover-editor>summary{min-height:32px}
+.game-cover-editor>form{max-width:32rem;margin-top:12px}
+.game-cover-editor input[type=file],.catalog-editor input[type=file]{width:100%;min-width:0}
+.game-cover-editor button{width:fit-content;max-width:100%}
 @media(max-width:600px){.game-title-field.editable-field>h1{padding-right:56px}}
 .saved-template+.saved-template{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.saved-template-info{flex:1 1 200px;overflow-wrap:anywhere}.saved-template-info p{margin:4px 0 0}.saved-template button{min-height:44px}
 
