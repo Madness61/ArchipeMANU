@@ -215,7 +215,7 @@ def events(root):
         return [], None
     lines = raw.rpartition("\n")[0].splitlines()
     valid = [line for line in lines if line in EVENTS or re.fullmatch(
-        r'(?:world_error|rom_missing_error):[A-Za-z0-9_]{1,80}', line)]
+        r'(?:world_error|rom_missing_error|probe_world_error):[A-Za-z0-9_]{1,80}', line)]
     return valid[-30:], activity
 
 

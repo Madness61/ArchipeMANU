@@ -129,6 +129,81 @@ class RealProgressionTests(unittest.TestCase):
                     if bid is not None:
                         mvp.request_generation_cancel(sid, bid)
 
+    def test_round_preview_matches_a_real_mixed_seed_without_mutating_the_lobby(self):
+        from flask import g
+        from hub import ap_bridge, config, db, mvp
+        from hub.app import create_app
+        from hub.services import rom_library, round_preview
+        from hub.services.selection import session_entries, slot_fingerprint
+
+        data = self.root / "round-preview"
+        data.mkdir()
+        with patch.multiple(config, DATA=data, DB_PATH=data / "hub.db", APWORLDS=data / "apworlds",
+                            SCHEMAS=data / "schemas", SESSIONS=data / "sessions",
+                            AP_SOURCE=self.source, AP_PYTHON=AP_PYTHON, GENERATE_TIMEOUT=120), \
+                patch.object(ap_bridge, "STATUS_FILE", data / "extract-status.json"), \
+                patch.object(ap_bridge, "trusted_custom_execution", return_value=True):
+            config.ensure_dirs()
+            db.init()
+            self.assertTrue(ap_bridge.extract(), ap_bridge.extract_status().get("log", "")[-2500:])
+            app = create_app()
+            with app.test_request_context():
+                alice = db.execute("INSERT INTO users(username,slot_name) VALUES ('Alice','Alice')")
+                bob = db.execute("INSERT INTO users(username,slot_name) VALUES ('Bob','Bob')")
+                g.user = db.query("SELECT * FROM users WHERE id=?", (alice,), one=True)
+                sid = db.execute("INSERT INTO sessions(name,created_by) VALUES ('Mixed preview',?)", (alice,))
+                for uid, slug, options in [
+                    (alice, "checksfinder", {"start_inventory": {"Map Width": 1}}),
+                    (bob, "shorthike", {"goal": 0, "coins_in_shops": 1, "golden_feathers": 19}),
+                ]:
+                    db.execute("INSERT INTO lobby_members(session_id,user_id) VALUES (?,?)", (sid, uid))
+                    db.execute("""INSERT INTO entries(session_id,user_id,game,option_overrides)
+                                  VALUES (?,?,?,?)""", (sid, uid, slug, db.dumps(options)))
+                selected, files, errors = mvp.preflight(sid, require_ready=False)
+                self.assertEqual(errors, [])
+                self.assertIn("Map Width: 1", dict(files)["Alice.yaml"])
+                self.assertIn("golden_feathers: 19", dict(files)["Bob.yaml"])
+                roms = rom_library.statuses(s["game"] for s in selected)
+                root_before = {p.name for p in self.source.iterdir()}
+                self.assertEqual(round_preview.status(sid, selected, files, roms, start=True)["state"], "waiting")
+                deadline = time.monotonic() + 130
+                while time.monotonic() < deadline:
+                    result = round_preview.status(sid, selected, files, roms)
+                    if result["state"] not in ("waiting", "running"):
+                        break
+                    time.sleep(.15)
+                self.assertEqual(result["state"], "ready", result)
+                self.assertEqual(set(result["counts"]), {"Alice", "Bob"})
+                self.assertNotEqual(result["counts"]["Alice"], result["counts"]["Bob"])
+                self.assertEqual(root_before, {p.name for p in self.source.iterdir()})
+                self.assertFalse(list((data / "check_previews" / "_work").iterdir()))
+                self.assertFalse((config.SESSIONS / "_seeds").exists())
+                self.assertEqual(db.query("SELECT COUNT(*) AS n FROM seed_builds", one=True)["n"], 0)
+                self.assertFalse(db.query("SELECT locked FROM sessions WHERE id=?", (sid,), one=True)["locked"])
+                self.assertTrue(all(not e["ready"] for e in session_entries(sid)))
+                for entry in session_entries(sid):
+                    db.execute("UPDATE entries SET ready=1,ready_hash=? WHERE id=?",
+                               (slot_fingerprint(entry), entry["id"]))
+                bid, errors = mvp.begin_build(sid, 0, False)
+                self.assertEqual(errors, [])
+                self.assertIsNotNone(bid)
+
+            deadline = time.monotonic() + 130
+            while time.monotonic() < deadline:
+                with db.transaction() as conn:
+                    row = conn.execute("SELECT * FROM seed_builds WHERE id=?", (bid,)).fetchone()
+                if row["status"] in ("failed", "cancelled", "succeeded"):
+                    break
+                time.sleep(.15)
+            self.assertEqual(row["status"], "succeeded", row["generation_reason"])
+            snapshot = db.loads(row["snapshot"])
+            summary = round_preview.generated_summary(snapshot["slots"], mvp._build_distribution(row, snapshot),
+                                                      snapshot.get("round_preview"))
+            self.assertEqual(summary["preview"], result["counts"])
+            self.assertEqual(summary["checks"], result["counts"])
+            self.report.append(dict(game="ChecksFinder + A Short Hike", trial=summary["preview"],
+                                    seed=summary["checks"]))
+
     def run_game(self,game,slug,options='{}'):
         root=self.root/slug;root.mkdir()
         players=root/'players';players.mkdir()

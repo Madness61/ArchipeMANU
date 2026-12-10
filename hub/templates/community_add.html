@@ -16,7 +16,11 @@
     'failed': _('Spieloptionen konnten nicht geladen werden. Bitte einen Admin, das Einleseprotokoll zu prüfen und die Optionen erneut einzulesen.'),
     'ready': _('Das Spiel kann ausgewählt werden.')
   } %}
-  <p class="status-note {{ 'ok' if state == 'ready' else 'warn' }}" role="status">{{ messages[state] }}</p>
+  <p class="status-note {{ 'ok' if state == 'ready' else 'warn' }}" role="status" data-current-upload-status data-upload-messages="{{ messages|tojson|forceescape }}">{{ messages[state] }}</p>
+  <div class="stack" data-upload-status-feedback hidden>
+    <p class="small" role="status" data-upload-poll-message></p>
+    <button class="small" type="button" data-upload-poll-retry>{{ _('Status erneut prüfen') }}</button>
+  </div>
   <div class="row">
     {% if state == 'ready' %}<a class="btn primary" href="{{ url_for('game', slug=upload.module, session=lobby) }}">{{ _("Spiel öffnen") }}</a>{% endif %}
     <a class="btn" href="{{ back }}">{{ _("Zurück zur Lobby") if lobby else _("Spielebibliothek") }}</a>

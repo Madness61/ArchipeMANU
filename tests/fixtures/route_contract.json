@@ -181,6 +181,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/preview",
+    "endpoint": "session_preview",
+    "methods": [
+      "GET",
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/entries",
     "endpoint": "entry_add",
     "methods": [

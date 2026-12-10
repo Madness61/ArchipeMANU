@@ -268,3 +268,20 @@
 .slot-actions select { min-width: 0; max-width: 100%; }
 .slot-actions label select { width: 100%; }
 .slot-actions button, .preparation-player .btn { white-space: normal; }
+
+.round-check-list {
+  list-style: none;
+  padding: 0;
+  margin: .7rem 0;
+}
+.round-check-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .25rem .8rem;
+  padding: .6rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.round-check-value { font-variant-numeric: tabular-nums; }

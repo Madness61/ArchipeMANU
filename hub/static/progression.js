@@ -675,6 +675,11 @@
     finderForm.querySelector('.progression-filter-details').open = true;
   }
   syncQuickFilters();
+  if (entry.get('finder') === '1' && $('seed-finder')) {
+    const page = Number(entry.get('page'));
+    if (Number.isSafeInteger(page) && page > 1) finderPage = page;
+    requestAnimationFrame(() => open('finder'));
+  }
   const placementRank = copy => {
     if (copy.receipt_status==='received') return 4;
     if (copy.check_status==='unchecked') return 0;

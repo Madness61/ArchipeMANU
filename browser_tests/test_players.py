@@ -53,7 +53,8 @@ def trust_uploader(page):
         admin = administrator.new_page()
         login(admin, 'TestAdmin')
         admin.goto('/admin')
-        row = admin.get_by_role('row').filter(has=admin.get_by_role('cell', name=account, exact=True))
+        users = admin.locator('section').filter(has=admin.locator('#accounts'))
+        row = users.get_by_role('row').filter(has=admin.get_by_role('cell', name=account, exact=True))
         expect(row).to_have_count(1)
         grant = row.get_by_role('button', name='Als vertrauenswürdig markieren', exact=True)
         if grant.count():
@@ -61,10 +62,13 @@ def trust_uploader(page):
         expect(row.get_by_role('button', name='Vertrauen entziehen', exact=True)).to_be_visible()
 
 
-def upload_world(page):
+def start_world_upload(page, lobby=None):
     trust_uploader(page)
-    page.goto("/games")
-    page.locator(".library-head-actions").get_by_role("link",name="+ Spiel hinzufügen",exact=True).click()
+    if lobby:
+        page.goto(f"/games/community/add?session={lobby}")
+    else:
+        page.goto("/games")
+        page.locator(".library-head-actions").get_by_role("link",name="+ Spiel hinzufügen",exact=True).click()
     page.get_by_label("APWorld-Datei auswählen oder hier ablegen",exact=True).set_input_files({
         "name":"browser_test_world.apworld","mimeType":"application/octet-stream","buffer":world_bytes()})
     page.get_by_text("Optionale Angaben", exact=True).click()
@@ -73,6 +77,10 @@ def upload_world(page):
         "buffer":f"name: Fixture\ngame: {GAME}\n{GAME}:\n  goal: collect\n".encode()})
     page.get_by_role("button",name="Datei hochladen und prüfen",exact=True).click()
     expect(page.get_by_role("heading",name=GAME,exact=True)).to_be_visible()
+
+
+def upload_world(page):
+    start_world_upload(page)
     # The actual JS must refresh queued/running extraction.
     expect(page.get_by_text("Das Spiel kann ausgewählt werden.", exact=True)).to_be_visible(timeout=15000)
     page.locator("[data-upload-status]").get_by_role("link", name="Spielebibliothek", exact=True).click()
@@ -233,6 +241,26 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     alice.screenshot(path=str(artifact_dir/"lobby-desktop.png"),full_page=True)
     assert yaml.safe_load(preview_a)[GAME]["difficulty"] == 7
     assert yaml.safe_load(preview_b)[GAME]["difficulty"] == 2
+    alice.reload()
+    panel = alice.locator("#round-preview")
+    expect(panel).to_be_visible()
+    expect(panel).to_contain_text("2 Spieler · 2 Spielslots")
+    expect(panel).to_contain_text("YAML-Grundlage")
+    expect(panel).to_contain_text("DeathLink")
+    panel.get_by_role("button", name="Rundenvorschau berechnen").click()
+    expect(panel).to_contain_text("4 Checks im Probelauf")
+    assert build_count(live_server) == 0
+    assert live_server.calls() == []
+    quiz = json.loads((live_server.root / "round-preview-calls.json").read_text())
+    assert {doc["name"]: doc[GAME]["difficulty"] for doc in quiz} == {"Alice": 7, "Bob": 2}
+    alice.locator("#generate-round details > summary").click()
+    race = alice.locator('#generate-round [name="race"]')
+    race.check()
+    expect(panel).to_contain_text("Race-Modus")
+    expect(panel).not_to_contain_text("4 Checks im Probelauf")
+    race.uncheck()
+    expect(panel).to_contain_text("4 Checks im Probelauf")
+    alice.screenshot(path=str(artifact_dir/"round-preview-desktop-de-dark.png"),full_page=True)
     mark_ready(alice,"Alice")
     mark_ready(bob,"Bob")
     alice.reload()
@@ -266,49 +294,34 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     expect(hosting.get_by_label("Serveradresse", exact=True)).not_to_be_visible()
 
     alice.goto("/seeds")
-    expect(alice.get_by_role("heading",name="Seed-Analysen",exact=True)).to_be_visible()
-    alice.get_by_role("link",name="Statistik ansehen",exact=True).click()
-    expect(alice.get_by_role("heading",name="Wie viele Items hat jedes Spiel?")).to_be_visible()
-    expect(alice.locator("table").first).to_contain_text(GAME)
-    expect(alice.locator(".matrix")).to_have_count(0)
-    expect(alice.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
-    expect(alice.locator("#connection")).to_have_attribute("href", re.compile(r"\?build=\d+#connection$"))
-    alice.screenshot(path=str(artifact_dir/"analysis-desktop.png"),full_page=True)
-    progression = alice.locator(".progression-item").filter(has_text="für Alice")
-    expect(progression).to_have_count(1)
-    expect(progression).not_to_be_visible()
-    expect(alice.locator(".progression-game[open]")).to_have_count(0)
-    alice.locator(".progression-game > summary").first.click()
-    expect(progression).to_contain_text("Key")
-    expect(progression.locator(".progression-world")).to_be_empty()
-    reveal_requests = []
-    alice.on("request",lambda req: reveal_requests.append(req.url) if "/stats/progression/" in req.url else None)
-    assert reveal_requests == []
-    progression.get_by_text("Fundorte aufdecken",exact=True).click()
-    expect(progression.locator(".progression-world")).to_contain_text(f"Chest — Bob · {GAME}")
-    assert len(reveal_requests) == 1
-    progression.get_by_text("Fundorte aufdecken",exact=True).click()
-    expect(progression.locator(".progression-world")).not_to_be_visible()
-    alice.locator("#connection").click()
-    expect(alice.locator("#connection")).to_contain_text("archipelago.gg:38281")
+    expect(alice.get_by_role("heading",name="Generierte Seeds",exact=True)).to_be_visible()
+    alice.get_by_role("link",name="Seed-Übersicht",exact=True).click()
+    summary = alice.locator("#seed-overview")
+    expect(summary.get_by_role("heading", name="Seed-Übersicht")).to_be_visible()
+    expect(summary).to_contain_text(GAME)
+    expect(summary).to_contain_text("4 Checks im Seed")
+    expect(summary).to_contain_text("4 im Probelauf")
+    expect(alice.locator('[data-round-view="analysis"], .matrix')).to_have_count(0)
     expect(alice.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
-    expect(alice.locator("#check-analysis")).to_contain_text("4 platzierte Items insgesamt")
-    expect(alice.get_by_text("Exakte Check-Zahlen",exact=False)).to_have_count(0)
-    area(alice,"Seed-Analyse")
-    alice.get_by_role("link",name="Spoiler anzeigen & Details erkunden",exact=True).click()
-    alice.get_by_text("Itemverteilung zwischen den Spielern",exact=True).click()
-    expect(alice.locator(".matrix")).to_be_visible()
-    alice.get_by_role("link",name="Spoiler wieder ausblenden",exact=True).click()
-    expect(alice.locator(".matrix")).to_have_count(0)
-    alice.get_by_role("link",name="Spoiler anzeigen & Details erkunden",exact=True).click()
-    alice.get_by_role("link",name="Items für Alice",exact=True).click()
-    expect(alice.get_by_role("heading",name="Items für Alice",exact=True)).to_be_visible()
-    expect(alice.get_by_role("cell",name="Key",exact=True)).to_be_visible()
+    alice.screenshot(path=str(artifact_dir/"seed-overview-desktop.png"),full_page=True)
+
+    legacy = alice.url.split("#")[0].replace("?build=", "/builds/") + "/stats/items/1?q=Key"
+    alice.goto(legacy)
+    finder = alice.locator("#progression-panel")
+    expect(finder).to_be_visible()
+    expect(finder.get_by_role("button", name="Fundort-Spoiler bewusst freigeben")).to_be_visible()
+    expect(finder.locator("#progression-results")).not_to_contain_text("Chest")
+    finder.get_by_role("button", name="Fundort-Spoiler bewusst freigeben").click()
+    expect(finder.locator('[name="q"]')).to_have_value("Key")
+    expect(finder.locator(".progression-placement")).to_have_count(1)
+    finder.get_by_role("button", name="Key", exact=True).click()
+    expect(finder.locator(".progression-placement-details:visible")).to_contain_text("Chest")
+    finder.get_by_role("button", name="Schließen").click()
     bob.goto(lobby_url)
     area(bob,"Verlauf")
-    bob.locator("#generated-rounds").get_by_role("link",name="Seed-Analyse",exact=True).click()
-    expect(bob.locator('[data-round-view="analysis"]')).to_have_attribute('aria-current', 'page')
-    expect(bob.locator('#session-overview')).to_contain_text('Seed #')
+    bob.locator("#generated-rounds").get_by_role("link",name="Seed-Übersicht",exact=True).click()
+    expect(bob.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
+    expect(bob.locator('#seed-overview')).to_contain_text('Seed #')
 
 
 def test_missing_readiness_and_invalid_yaml_do_not_start_generator(actors,live_server):
@@ -656,7 +669,7 @@ def test_refresh_preserves_draft_and_active_lobby_navigation(actors, live_server
     expect(alice.locator("#session-overview")).to_contain_text("Archiviert")
     expect(alice.get_by_role("button",name="Seed generieren",exact=True)).to_have_count(0)
     area(alice,"Dateien & Setup")
-    expect(alice.locator("#all-files").get_by_role("link",name="Multiworld-ZIP herunterladen",exact=True)).to_be_visible()
+    expect(alice.locator("#seed-overview").get_by_role("link",name="Multiworld-ZIP herunterladen",exact=True)).to_be_visible()
 
 
 def test_direct_defaults_template_explanation_and_single_value_reset(actors, live_server, artifact_dir):

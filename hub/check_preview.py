@@ -15,8 +15,8 @@ _lock = threading.Lock()
 _jobs = {}
 
 
-@lru_cache(maxsize=128)
-def _digest(path, size, stamp):
+@lru_cache(maxsize=1024)
+def _digest(path, size, stamp, changed=None):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
@@ -102,7 +102,7 @@ def status(slug, start=False):
         if sum(not j.done() for j in _jobs.values()) >= 4:
             return dict(state="busy", error="Es laufen bereits Check-Vorschauen. Bitte kurz warten.")
         for old in list(_jobs):
-            if _jobs[old].done():
+            if len(old) == 2 and _jobs[old].done():
                 del _jobs[old]
         _jobs[identity] = _pool.submit(evaluate, spec)
         return dict(state="loading", error="Standard-Checks werden berechnet …")

@@ -49,11 +49,22 @@ def main():
             raise RuntimeError("Test isolation violation")
     config.ensure_dirs()
     config.AP_SOURCE.mkdir(parents=True,exist_ok=True)
+    (config.AP_SOURCE / "Generate.py").write_text("# Browser fixture: --skip_output", encoding="utf-8")
     if not (config.SCHEMAS/'index.json').exists():
         (config.SCHEMAS/"index.json").write_text(json.dumps({"games":{},"failed":{},"ap_version":"0.6.8"}),encoding="utf-8")
     allowed = {hashlib.sha256(world_bytes(v)).hexdigest():v for v in ("1.0.0","1.1.0")}
 
-    def mock_extract(args,timeout):
+    def mock_extract(args,timeout,*,control=None,workspace=None):
+        if args[0] == "round-preview":
+            out = Path(args[args.index("--out") + 1])
+            players = Path(args[args.index("--players") + 1])
+            assert control and workspace.is_relative_to(root / "check_previews" / "_work")
+            assert out.is_relative_to(workspace.parent) and players.is_relative_to(workspace.parent)
+            documents = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in players.glob("*.yaml")]
+            counts = [dict(slot=doc["name"], game=doc["game"], checks=2) for doc in documents]
+            (out / "round_preview.json").write_text(json.dumps(counts), encoding="utf-8")
+            (root / "round-preview-calls.json").write_text(json.dumps(documents), encoding="utf-8")
+            return True, "Test-only preview. No APWorld executed."
         if args[0] == "preview":
             out=Path(args[args.index("--out")+1])
             players=Path(args[args.index("--players")+1])

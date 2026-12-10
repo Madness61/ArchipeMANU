@@ -258,6 +258,7 @@
           if (field) { field.value = saved.value; if (typeof saved.checked === "boolean") field.checked = saved.checked; }
         });
       });
+      document.dispatchEvent(new Event('hub:session-refreshed'));
       status.textContent = window.HUB_I18N.t("Teilnehmer und generierte Runden wurden aktualisiert.");
     } catch {
       status.textContent = window.HUB_I18N.t("Aktualisierung fehlgeschlagen. Bitte erneut versuchen oder neu anmelden. Deine Eingaben bleiben erhalten.");
@@ -279,39 +280,6 @@
       if (!document.hidden && !sessionRefreshing) document.querySelector('[data-session-refresh]')?.click();
     }, 8000);
   }
-
-  // Fetch a progression item's exact checks only after an explicit reveal.
-  $$("details[data-progression-url]").forEach((details) => {
-    let loaded = false;
-    let loading = false;
-    details.addEventListener("toggle", async () => {
-      if (!details.open || loaded || loading) return;
-      const target = details.querySelector(".progression-world");
-      const fallback = details.querySelector(".progression-fallback");
-      loading = true;
-      target.textContent = window.HUB_I18N.t("Fundorte werden geladen …");
-      try {
-        const response = await fetch(details.dataset.progressionUrl, { headers: { "Accept": "application/json" }, cache: "no-store" });
-        if (!response.ok) throw new Error(window.HUB_I18N.t("Reveal failed"));
-        const data = await response.json();
-        const list = document.createElement("ul");
-        data.worlds.forEach((world) => {
-          world.locations.forEach((location) => {
-            const item = document.createElement("li");
-            item.textContent = `${location.name} — ${world.name} · ${world.game}`;
-            list.append(item);
-          });
-        });
-        target.replaceChildren(list);
-        fallback.hidden = true;
-        loaded = true;
-      } catch {
-        target.textContent = window.HUB_I18N.t("Fundorte konnten nicht geladen werden. Erneut aufklappen oder den Link unten verwenden.");
-      } finally {
-        loading = false;
-      }
-    });
-  });
 
   // Range slider <-> number field.
   $$("input[type=range][data-sync]").forEach((slider) => {

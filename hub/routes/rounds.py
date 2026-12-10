@@ -427,20 +427,13 @@ def save_hosting(sid, build_id):
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats')
 def build_stats(sid, build_id):
-    from hub import live_routes, rounds
     room = mvp._session(sid)
     mvp._assert_access(room)
-    build = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
+    build = db.query('SELECT status FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
     if not build:
         abort(404)
-    metadata = json.loads(build['snapshot'])
-    payload = mvp._build_distribution(build, metadata)
-    placements = mvp._build_placements(build, payload)
-    navigation = rounds.navigation(room, build, 'analysis', metadata, payload, live_access=live_routes.can_view(room))
-    return render_template('seed_stats.html', room=room, build=build, stats=payload, **navigation,
-                           overview=stats.game_overview(payload) if payload else [],
-                           progression=stats.progression_items(payload, placements) if placements is not None else [],
-                           progression_available=placements is not None, reveal=request.args.get('spoilers') == '1')
+    anchor = 'seed-overview' if build['status'] == 'succeeded' else 'gen'
+    return redirect(url_for('session_view', sid=sid, build=build_id, _anchor=anchor))
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats/progression/<int:placement_id>')
 def reveal_progression_world(sid, build_id, placement_id):
@@ -456,14 +449,12 @@ def reveal_progression_world(sid, build_id, placement_id):
     placements = mvp._build_placements(build, distribution)
     if placements is None or placement_id >= len(placements) or placements[placement_id]['category'] != 'progression':
         abort(404, 'Für dieses Item sind keine verifizierten Progression-Daten verfügbar.')
-    worlds = stats.progression_worlds(distribution, placements, placement_id)
     if request.accept_mimetypes.best == 'application/json':
-        return jsonify(worlds=worlds)
-    return render_template('progression_world.html', room=room, build=build, item=placements[placement_id], worlds=worlds)
+        return jsonify(worlds=stats.progression_worlds(distribution, placements, placement_id))
+    return _finder_link(room, build_id, search=placements[placement_id]['item'])
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/stats/items/<int:player_id>')
 def build_item_details(sid, build_id, player_id):
-    from hub import live_routes, rounds
     room = mvp._session(sid)
     mvp._assert_access(room)
     build = db.query('SELECT * FROM seed_builds WHERE id=? AND session_id=?', (build_id, sid), one=True)
@@ -488,15 +479,17 @@ def build_item_details(sid, build_id, player_id):
         page = max(1, int(request.args.get('page', '1')))
     except ValueError:
         abort(400)
-    placements = mvp._build_placements(build, distribution)
-    matches = [p for p in placements or [] if p[direction] == player_id and search.casefold() in (p['item'] + ' ' + p['location'] + ' ' + players[p['finder']]['name'] + ' ' + players[p['recipient']]['name']).casefold()]
-    pages = max(1, (len(matches) + 49) // 50)
-    page = min(page, pages)
-    navigation = rounds.navigation(room, build, 'analysis', metadata, distribution, live_access=live_routes.can_view(room))
-    return render_template('seed_items.html', room=room, build=build, **navigation,
-                           player=players[player_id], players=players, available=placements is not None,
-                           rows=matches[(page - 1) * 50:page * 50], total=len(matches), page=page,
-                           pages=pages, direction=direction, q=search)
+    return _finder_link(room, build_id, search=search, page=page, **{direction: players[player_id]['name']})
+
+
+def _finder_link(room, build_id, *, search, recipient=None, finder=None, page=1):
+    from hub import live_routes
+    if not live_routes.can_view(room):
+        return redirect(url_for('session_view', sid=room['id'], build=build_id, _anchor='seed-overview'))
+    return redirect(url_for('session_view', sid=room['id'], build=build_id, finder=1,
+                            q=search or None, recipient_player=recipient, finder_player=finder,
+                            page=page if page > 1 else None,
+                            _anchor='seed-finder'))
 
 @bp.route('/sessions/<int:sid>/builds/<int:build_id>/play')
 def play_page(sid, build_id):

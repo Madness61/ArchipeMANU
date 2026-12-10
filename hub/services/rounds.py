@@ -21,7 +21,7 @@ from hub import ap_bridge, config, db, stats, yamlgen
 from hub.routes.registry import rounds as bp
 from hub.services.selection import slot_fingerprint
 from hub.services import guides as guide_store
-from hub.services import rom_library
+from hub.services import rom_library, round_preview
 from hub.i18n import t
 from hub.integrations import generation_process
 
@@ -141,6 +141,7 @@ def migrate() -> None:
                 conn.execute(f"ALTER TABLE seed_builds ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
         guide_store.migrate(conn)
     _recover_generations()
+    round_preview.recover()
 
 
 def _user():
@@ -219,10 +220,10 @@ def invite_create(sid: int):
     return redirect(url_for("session_view", sid=sid))
 
 
-def preflight(sid: int) -> tuple[list[dict], list[tuple[str, str]], list[str]]:
+def preflight(sid: int, *, require_ready=True, entries=None) -> tuple[list[dict], list[tuple[str, str]], list[str]]:
     """Build an immutable list of slot settings and fail closed on missing worlds."""
     from hub.services.selection import session_entries, session_yamls
-    entries = session_entries(sid)
+    entries = session_entries(sid) if entries is None else entries
     failures = []
     if not entries:
         failures.append("Keine Spieler-Spiele konfiguriert.")
@@ -242,10 +243,11 @@ def preflight(sid: int) -> tuple[list[dict], list[tuple[str, str]], list[str]]:
             failures.append(f"{entry['username']}: {entry['world_error']}")
         if not entry.get("template_found"):
             failures.append(f"{entry['username']}: gespeicherte Vorlage ist nicht mehr vorhanden.")
-        if not entry["ready"]:
-            failures.append(f"{entry['username']} – {entry['game_name']}: noch nicht bereit.")
-        elif not entry.get("ready_valid"):
-            failures.append(f"{entry['username']}: Einstellungen seit der Bereitmeldung verändert.")
+        if require_ready:
+            if not entry["ready"]:
+                failures.append(f"{entry['username']} – {entry['game_name']}: noch nicht bereit.")
+            elif not entry.get("ready_valid"):
+                failures.append(f"{entry['username']}: Einstellungen seit der Bereitmeldung verändert.")
         if entry.get("requested_world_sha") != entry.get("active_world_sha"):
             failures.append(f"{entry['username']}: gewählte APWorld-Version ist nicht aktiv.")
         original = yamlgen.clean_slot_name(entry["slot_name"]).casefold()
@@ -261,13 +263,10 @@ def preflight(sid: int) -> tuple[list[dict], list[tuple[str, str]], list[str]]:
     files = [] if failures else session_yamls(entries)
     if not failures and len(files) != len(entries):
         failures.append("Die Anzahl erzeugter YAML-Dateien stimmt nicht mit der Spieleranzahl überein.")
-    active_worlds = {v["module"]: v for v in ap_bridge.list_apworld_versions() if v["active"]}
-    games = ap_bridge.index()["games"]
     selected = []
     for entry in entries:
         if not entry["installed"]:
             continue
-        world = active_worlds.get(entry["game"])
         selected.append({
             "slot": entry["slot"], "player_id": entry["user_id"], "game": entry["game"],
             "game_name": entry["game_name"], "game_version": entry["game_version"],
@@ -524,7 +523,7 @@ def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[i
                 previous = db.loads(row["snapshot"])
                 spoiler, race = previous.get("spoiler", 1), bool(previous.get("race"))
             selected, files, errors = preflight(sid)
-            yaml_hashes = {name: hashlib.sha256(txt.encode("utf-8")).hexdigest() for name, txt in files}
+            yaml_hashes = round_preview.yaml_hashes(files)
             if previous is not None and not errors and (yaml_hashes != previous.get("yamls") or
                     selected != previous.get("slots")):
                 errors.append("Die bestätigten Spieleinstellungen haben sich geändert. Prüfe sie vor einer neuen Generierung.")
@@ -542,6 +541,10 @@ def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[i
             if roms:
                 snapshot["rom_uploads"] = sorted({field["stored"]["sha256"]
                     for row in roms.values() for field in row["fields"] if field["stored"]})
+            if not race:
+                comparison = round_preview.matching(sid, selected, yaml_hashes, roms)
+                if comparison:
+                    snapshot["round_preview"] = comparison
             bid = conn.execute("INSERT INTO seed_builds(session_id,status,snapshot,created_at) VALUES (?,?,?,?)",
                                (sid, "queued", json.dumps(snapshot, ensure_ascii=False), utc_now())).lastrowid
             conn.execute("UPDATE sessions SET locked=1,completed_at=NULL WHERE id=?",(sid,))
@@ -549,6 +552,7 @@ def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[i
         except Exception:
             conn.rollback()
             raise
+        round_preview.yield_to_generation()
         job = _Generation(bid)
         key = (config.DB_PATH, bid)
         _JOBS[key] = job
@@ -747,14 +751,15 @@ def play_context(sid, build_id):
     hosted = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1",
                       (build_id,), one=True)
     snapshot = json.loads(build["snapshot"])
-    own = [slot for slot in snapshot["slots"] if slot["player_id"] == g.user["id"]]
+    slots = snapshot.get("slots", [])
+    own = [slot for slot in slots if slot["player_id"] == g.user["id"]]
     yaml_slots = []
     if build['status'] == 'succeeded' and seed_yaml_access(room, snapshot):
-        for index, slot in enumerate(snapshot['slots']):
+        for index, slot in enumerate(slots):
             error = _YAML_RACE if snapshot.get('race') else original_yaml(build_id, snapshot, slot)[2]
             yaml_slots.append(dict(index=index, slot=slot['slot'], game=slot['game_name'], game_slug=slot['game'], error=error))
     guides = {}
-    for slot in snapshot["slots"]:
+    for slot in slots:
         guides[slot["game"]] = guide_store.get(slot["game"])
     assets = artifact_files(build_id, build["zip_name"]) if build["status"] == "succeeded" else []
     distribution = _build_distribution(build, snapshot)
@@ -765,6 +770,8 @@ def play_context(sid, build_id):
                            can_manage_session=_manager(room),
                            setup_infos={slot["game"]: game_catalog.details(slot["game"], slot["game_name"], metadata.get(slot["game"]), guides.get(slot["game"])) for slot in own},
                            stats=distribution, race=bool(snapshot.get("race")),
-                           overview=stats.game_overview(distribution) if distribution else [],
-                           slots=snapshot['slots'], own=own, guides=guides, assets=assets,
-                           yaml_slots=yaml_slots, round_colors=rounds.player_colors(snapshot['slots']))
+                           seed_summary=round_preview.generated_summary(slots, distribution,
+                                snapshot.get("round_preview") if not snapshot.get("race") else None)
+                            if build["status"] == "succeeded" else None,
+                           slots=slots, own=own, guides=guides, assets=assets,
+                           yaml_slots=yaml_slots, round_colors=rounds.player_colors(slots))

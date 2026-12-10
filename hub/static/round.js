@@ -67,6 +67,7 @@
   function openView() {
     let hash = location.hash.slice(1) || (root.dataset.phase === 'generating' ? 'gen' : '');
     try { hash = decodeURIComponent(hash); } catch {}
+    if (['play-technical', 'check-analysis', 'spoilers', 'analysis', 'progression'].includes(hash)) hash = 'seed-overview';
     const target = $(hash);
     if (hash === 'progress' || hash === 'round-progress') hash = 'players';
     if (hash === 'more' || hash === 'round-more') hash = 'manage';

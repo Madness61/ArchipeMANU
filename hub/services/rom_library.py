@@ -81,10 +81,10 @@ def _local_status(rule, scope, host):
     values, user_path, local_path = host
     section = values.get(scope, {})
     if not isinstance(section, dict):
-        return MISSING
+        return MISSING, None
     name = section.get(rule["key"], rule.get("default"))
     if not isinstance(name, str) or not name:
-        return MISSING
+        return MISSING, None
     base = local_path if rule.get("location") == "local" else user_path
     path = Path(name)
     if not path.is_absolute():
@@ -93,13 +93,15 @@ def _local_status(rule, scope, host):
     try:
         stat = path.stat()
         if not path.is_file():
-            return MISSING
+            return MISSING, None
         metadata = _metadata(path, (stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino))
     except FileNotFoundError:
-        return MISSING
+        return MISSING, None
     except (OSError, ValueError):
-        return INCOMPATIBLE
-    return AVAILABLE if roms.matches(rule, metadata, roms.local_extension(path, rule)) else INCOMPATIBLE
+        return INCOMPATIBLE, None
+    if roms.matches(rule, metadata, roms.local_extension(path, rule)):
+        return AVAILABLE, metadata["sha256"]
+    return INCOMPATIBLE, None
 
 
 def statuses(slugs, conn=None):
@@ -121,13 +123,13 @@ def statuses(slugs, conn=None):
         for rule in rules:
             copies = roms.matching_uploads(available, slug, rule)
             compatible = next((r for r in copies if _blob_present(r)), None)
-            local = _local_status(rule, cap["group"], host) if compatible is None else None
+            local, local_sha = _local_status(rule, cap["group"], host) if compatible is None else (None, None)
             previous = next((r for r in rows if r["setting"] == rule["key"]), None)
             state = AVAILABLE if compatible else local
             if state == MISSING and (previous or copies):
                 state = INCOMPATIBLE
             fields.append(dict(**rule, state=state, message=LABELS[state], upload=previous, stored=compatible,
-                               local=local == AVAILABLE))
+                               local=local == AVAILABLE, local_sha=local_sha))
         stale = bool(mapping and mapping["revision"] != cap["revision"])
         states = {field["state"] for field in fields}
         state = (REVIEW if stale or mode == "review" else

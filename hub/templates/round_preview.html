@@ -1,0 +1,60 @@
+{% if not preview_body_only %}<section class="panel" id="round-preview" data-url="{{ url_for('session_preview', sid=s.id) }}" aria-labelledby="round-preview-title">
+<h2 id="round-preview-title">{{ _("Rundenvorschau") }}</h2>
+<div id="round-preview-body" data-state="{{ preview.state }}" data-race="{{ 1 if preview.state == 'race' else 0 }}" data-refresh-fragment>{% endif %}
+<p class="muted">{{ _("{v0} Spieler · {v1} Spielslots", v0=preview.players, v1=preview.entries|length) }}</p>
+{% set messages = {
+  'idle': _('Noch kein Probelauf berechnet.'),
+  'waiting': _('Der Probelauf wartet auf Archipelago.'),
+  'running': _('Archipelago berechnet den Probelauf.'),
+  'stale': _('Einstellungen oder Voraussetzungen haben sich geändert. Berechne die Vorschau erneut.'),
+  'race': _('Race-Modus: Die Check-Vorschau ist ausgeblendet.'),
+  'failed': _('Der Probelauf ist fehlgeschlagen.')
+} %}
+{% set failures = {
+  'busy': _('Archipelago ist beschäftigt. Versuche es erneut, sobald die laufende Aufgabe abgeschlossen ist.'),
+  'cancelled': _('Die Seed-Generierung hat Vorrang. Der Probelauf wurde beendet.'),
+  'timeout': _('Der Probelauf hat das Zeitlimit erreicht.'),
+  'no_output': _('Diese Archipelago-Version unterstützt keinen Probelauf ohne Ausgabedateien.'),
+  'runtime': _('Die Archipelago-Laufzeit oder die aktiven APWorld-Dateien konnten nicht geprüft werden.'),
+  'world_error': _('Archipelago konnte mindestens eine ausgewählte APWorld nicht laden.'),
+  'probe_world_error': _('Die angegebene APWorld konnte den Probelauf ohne Spieldateien mit diesen Einstellungen nicht abschließen.'),
+  'rom_missing_error': _('Der AP-Worker konnte keine kompatible Basis-ROM bereitstellen.'),
+  'rom_error': _('Der AP-Worker konnte die Basis-ROM-Anforderungen nicht erfüllen.'),
+  'settings_error': _('Archipelago hat Einstellungen des Probelaufs zurückgewiesen.'),
+  'fill_error': _('Archipelago konnte im Probelauf keine gültige Itemverteilung erstellen.'),
+  'incomplete': _('Der Probelauf lieferte keine verifizierbaren Daten für alle Slots.')
+} %}
+{% set total = preview.counts.values()|sum if preview.state == 'ready' else none %}
+<p role="status" class="small {{ 'muted' if preview.state != 'failed' else 'status-note warn' }}">{% if total is not none %}<strong>{{ _("{v0} Checks im Probelauf", v0=total) }}</strong>{% else %}{{ messages[preview.state] }}{% endif %}
+  {% if preview.reason in failures %}{{ failures[preview.reason] }}{% endif %}
+  {% if preview.game %}<strong>{{ preview.game }}</strong>{% endif %}
+</p>
+{% if preview.entries and not preview.errors %}<p class="small muted">{{ _("APWorlds für alle gewählten Slots verfügbar.") }}</p>{% endif %}
+{% if preview.errors %}<ul class="stack small">{% for problem in preview.errors %}<li>{{ _(problem) }}</li>{% endfor %}</ul>{% endif %}
+{% if preview.rom_blocked or preview.world_blocked and (g.user.is_admin or g.user.is_trusted) %}
+<div class="row small">
+  {% if preview.rom_blocked %}<a href="#round-rom-status">{{ _("Basis-ROMs prüfen") }}</a>{% endif %}
+  {% if preview.world_blocked and (g.user.is_admin or g.user.is_trusted) %}<a href="{{ url_for('games', session=s.id, _anchor='library-management') }}">{{ _("APWorlds verwalten") }}</a>{% endif %}
+</div>{% endif %}
+{% if preview.entries %}<ul class="round-check-list">
+{% for entry in preview.entries %}
+  <li><div><strong>{{ entry.slot }}</strong> · {{ entry.game_name }}
+  <div class="small muted">{{ _("YAML-Grundlage") }} · {{ _("Standard (APWorld)") if entry.template == 'Standard (APWorld)' else entry.template }}</div>
+  {% if entry.options %}<div class="small muted">{% for label, value in entry.options %}{{ _(label) }} {{ _(value) }}{{ ' · ' if not loop.last else '' }}{% endfor %}</div>{% endif %}</div>
+  {% if total is not none %}<div class="round-check-value"><strong>{{ preview.counts[entry.slot] }}</strong> {{ _("Checks") }}{% if total %}<small class="muted"> · {{ ("%.1f"|format(100 * preview.counts[entry.slot] / total))|replace('.', ',' if ui_prefs.language == 'de' else '.') }} %</small>{% endif %}</div>{% endif %}</li>
+{% endfor %}
+</ul>{% endif %}
+{% if total is not none %}
+<p class="small muted">{{ _("Zufallsoptionen und Multiworld-Regeln können die Check-Zahlen im Seed verändern. Ob die Seed-Generierung gelingt, zeigt erst der eigentliche Start.") }}</p>
+<details class="technical-options small"><summary>{{ _("Welche Checks zählen?") }}</summary>
+<p class="muted">{{ _("Gezählt werden adressierte Fundorte mit einem platzierten Item und regulären Spielslots auf beiden Seiten. Events, Startinventar und Item-Link-Gruppenslots bleiben außen vor.") }} {{ _("Ausgeschlossene Fundorte zählen mit, wenn dort ein reguläres Item liegt.") }}</p></details>
+{% endif %}
+{% if manage and preview.state not in ('race', 'ready') and not preview.errors and not preview.rom_blocked %}
+<form class="row" method="post" action="{{ url_for('session_preview', sid=s.id) }}" data-preview-start>
+  <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+  <button type="submit" {% if preview.state in ('waiting', 'running') %}disabled{% endif %}>{{ _("Rundenvorschau berechnen") }}</button>
+</form>
+{% endif %}
+{% if not preview_body_only %}</div>
+<p class="small muted" id="round-preview-feedback" role="status" hidden></p>
+</section>{% endif %}

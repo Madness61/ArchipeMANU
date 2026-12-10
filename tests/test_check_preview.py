@@ -72,7 +72,7 @@ class CheckPreviewTests(unittest.TestCase):
         seen=[]
         def main():
             seen.extend(sys.argv)
-            return SimpleNamespace(),20261110
+            return SimpleNamespace(skip_output=True),20261110
         modules={'settings':SimpleNamespace(),'Generate':SimpleNamespace(main=main),
                  'Main':SimpleNamespace(main=lambda args,seed:world)}
         with tempfile.TemporaryDirectory() as folder,patch.dict(sys.modules,modules),patch.object(sys,'argv',[]),patch.object(ap_runner,'validate_player_files'):

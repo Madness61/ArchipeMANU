@@ -98,17 +98,7 @@ def _sync_custom_worlds() -> None:
     wanted = {p.name: p for p in config.APWORLDS.glob("*.apworld")}
     if any(target.glob("*.apworld")) and not trusted_custom_execution():
         raise ValueError("Bereits installierte Custom APWorlds erfordern eine ausdrückliche Vertrauensfreigabe.")
-    manifest_path = target / ".hub-managed.json"
-    try:
-        managed = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
-        if (not isinstance(managed, dict) or any(
-                not isinstance(name, str) or Path(name).name != name or "\\" in name
-                or not name.endswith(".apworld") or not isinstance(sha, str)
-                or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)
-                for name, sha in managed.items())):
-            raise ValueError("Ungültiges APWorld-Synchronisationsverzeichnis.")
-    except (OSError, ValueError) as exc:
-        raise ValueError("APWorld-Synchronisationsverzeichnis kann nicht gelesen werden.") from exc
+    managed = _managed_worlds(target)
     # Retire only copies previously written by the hub; preserve manual worlds.
     for name, sha in managed.items():
         if name in wanted:
@@ -127,7 +117,54 @@ def _sync_custom_worlds() -> None:
         if not dst.exists() or hashlib.sha256(dst.read_bytes()).hexdigest() != digest:
             shutil.copy2(src, dst)
         current[name] = digest
-    apworld_library._write_atomic(manifest_path, json.dumps(current).encode("utf-8"))
+    apworld_library._write_atomic(target / ".hub-managed.json", json.dumps(current).encode("utf-8"))
+
+
+def _managed_worlds(target):
+    manifest_path = target / ".hub-managed.json"
+    try:
+        managed = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        if (not isinstance(managed, dict) or any(
+                not isinstance(name, str) or Path(name).name != name or "\\" in name
+                or not name.endswith(".apworld") or not isinstance(sha, str)
+                or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)
+                for name, sha in managed.items())):
+            raise ValueError("Ungültiges APWorld-Synchronisationsverzeichnis.")
+    except (OSError, ValueError) as exc:
+        raise ValueError("APWorld-Synchronisationsverzeichnis kann nicht gelesen werden.") from exc
+    return managed
+
+
+def preview_worlds():
+    """Resolve the same archives as generation without synchronizing any runtime files."""
+    target = config.AP_SOURCE / "custom_worlds"
+    managed = _managed_worlds(target)
+    wanted = {p.name: p for p in config.APWORLDS.glob("*.apworld")}
+    installed = {p.name: p for p in target.glob("*.apworld")}
+    if (wanted or installed) and not trusted_custom_execution():
+        raise ValueError("untrusted_worlds")
+    for name, path in installed.items():
+        if name in wanted:
+            continue
+        if name in managed:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != managed[name]:
+                raise ValueError("retired_world_changed")
+        else:
+            wanted[name] = path
+    paths = index().get("rom_host_paths", {})
+    user = Path(paths.get("user", config.AP_SOURCE))
+    if user.resolve() != config.AP_SOURCE.resolve():
+        extras = {path.name: path for path in (user / "worlds").glob("*.apworld")}
+        if extras and not trusted_custom_execution():
+            raise ValueError("untrusted_worlds")
+        # A non-portable AP install loads its user archive directory.
+        if any(name not in extras for name in wanted):
+            raise ValueError("runtime_world_directory")
+        for name, path in extras.items():
+            if name in wanted and path.read_bytes() != wanted[name].read_bytes():
+                raise ValueError("runtime_world_mismatch")
+        wanted = extras
+    return wanted
 
 
 def _hidden_builtins() -> list[str]:
@@ -149,13 +186,17 @@ def worker_environment():
     return dict(env, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
 
 
-def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
+def _run(args: list[str], timeout: int, *, control=None, workspace=None) -> tuple[bool, str]:
     env = worker_environment()
+    cwd = workspace if workspace is not None else config.AP_SOURCE
+    if workspace is not None:
+        env.update(PYTHONDONTWRITEBYTECODE="1")
+        args = [*args, "--ap-source", str(config.AP_SOURCE.resolve())]
     hide = ",".join(_hidden_builtins())
     cmd = [str(config.AP_PYTHON), str(RUNNER), *args] + (["--hide", hide] if hide else [])
     if control:
         code = generation_process.run(
-            cmd, config.AP_SOURCE, env, control.root / "process-work", timeout,
+            cmd, cwd, env, control.root / "process-work", timeout,
             control.cancelled, control.stopping_failed,
         )
         if code:
@@ -164,7 +205,7 @@ def _run(args: list[str], timeout: int, *, control=None) -> tuple[bool, str]:
             raise generation_process.GenerationError(error)
         return True, ""
     try:
-        proc = subprocess.run(cmd, cwd=config.AP_SOURCE, capture_output=True, text=True, encoding="utf-8",
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, env=env)
     except subprocess.TimeoutExpired as e:
         return False, f"Abgebrochen nach {timeout}s.\n{e.stdout or ''}"
@@ -185,8 +226,25 @@ def extract_status() -> dict:
         return {"status": "never"}
 
 
+def extract_activity() -> dict:
+    with _extract_requests:
+        progress = extract_status()
+        if _extract_thread is not None and progress.get("status") not in ("queued", "running"):
+            return dict(status="queued")
+        return progress
+
+
 def _write_status(**status) -> None:
-    STATUS_FILE.write_text(json.dumps(status, ensure_ascii=False), encoding="utf-8")
+    # On Windows, briefly wait for a reader that still holds the old file open.
+    data = json.dumps(status, ensure_ascii=False).encode("utf-8")
+    for attempt in range(5):
+        try:
+            apworld_library._write_atomic(STATUS_FILE, data)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(.025 * (attempt + 1))
 
 
 @artifact_changes.changing()
