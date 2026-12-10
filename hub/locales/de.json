@@ -3079,5 +3079,6 @@
   "ui.round_probe.toggle_on": "an",
   "ui.round_probe.toggle_off": "aus",
   "ui.round_probe.count_rules": "Welche Checks zählen?",
-  "ui.round_probe.variation": "Zufallsoptionen und Multiworld-Regeln können die Check-Zahlen im Seed verändern. Ob die Seed-Generierung gelingt, zeigt erst der eigentliche Start."
+  "ui.round_probe.variation": "Zufallsoptionen und Multiworld-Regeln können die Check-Zahlen im Seed verändern. Ob die Seed-Generierung gelingt, zeigt erst der eigentliche Start.",
+  "ui.seed_overview.open_finder": "Item-Finder ?ffnen"
 }

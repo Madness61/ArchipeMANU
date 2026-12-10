@@ -1,6 +1,7 @@
 """Recording consent, restart recovery and evidence from real localhost AP sockets."""
 import json
 import time
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
@@ -287,10 +288,10 @@ class SharedRoomTests(unittest.TestCase):
         original = ap_console.connect_transport
         failed = False
 
-        def connect(host, port, secure):
+        def connect(host, port, secure, **kwargs):
             if failed:
                 raise ConnectionRefusedError()
-            return original(host, port, secure)
+            return original(host, port, secure, **kwargs)
 
         with patch.object(ap_console, 'connect_transport', side_effect=connect), \
                 patch.object(ap_console, 'RETRY_BASE', .01), patch.object(ap_console, 'RETRY_MAX', .03), \
@@ -368,6 +369,46 @@ class SharedRoomTests(unittest.TestCase):
         rows = self.state()['events']
         self.assertFalse(any('No shared reader' in row['text'] or
                              row.get('delivery', {}).get('item_id') == 502 for row in rows))
+
+    def test_host_can_supply_password_while_previous_reader_is_still_opening(self):
+        self.server.password = 'Room secret'
+        opening = threading.Event()
+        release = threading.Event()
+        connect = ap_console.connect_transport
+
+        def delayed(*args, **kwargs):
+            if not opening.is_set():
+                opening.set()
+                if not release.wait(10):
+                    raise TimeoutError
+            return connect(*args, **kwargs)
+
+        with patch.object(ap_console, 'connect_transport', side_effect=delayed):
+            old = self.room()
+            self.assertTrue(opening.wait(5))
+            # The previous reader is in its handshake and needs longer than the
+            # two seconds used to stop an ordinary TextOnly client.
+            close = old.close
+            timer = threading.Timer(2.3, release.set)
+
+            def stop_old():
+                close()
+                if timer.ident is None:
+                    timer.start()
+
+            try:
+                with patch.object(old, 'close', side_effect=stop_old):
+                    response = self.post(self.url + '/recording/start',
+                                         dict(automatic='1', password=self.server.password, transport='ws'))
+                self.assertEqual(response.status_code, 202, response.get_json())
+                reader = recording.worker(self.bid)
+                self.wait_for(lambda: reader.state == 'connected')
+                self.assertFalse(old.thread.is_alive())
+                self.assertEqual(len([packet for packet in self.server.packets if packet['cmd'] == 'Connect']), 1)
+            finally:
+                release.set()
+                if timer.ident is not None:
+                    timer.join(5)
 
     def test_password_is_supplied_once_by_host_and_reused_for_writers(self):
         self.server.password='One room secret'
@@ -533,11 +574,11 @@ class RecordingTests(unittest.TestCase):
         original=ap_console.connect_transport
         outage=[False]
         failures=[]
-        def connect(host,port,secure):
+        def connect(host,port,secure,**kwargs):
             if outage[0]:
                 failures.append(time.time())
                 raise ConnectionRefusedError()
-            return original(host,port,secure)
+            return original(host,port,secure,**kwargs)
         with patch.object(ap_console,'connect_transport',side_effect=connect),patch.object(ap_console,'RETRY_BASE',.01),patch.object(ap_console,'RETRY_MAX',.03):
             current=self.enable()
             self.wait_for(lambda:current.items_synced)

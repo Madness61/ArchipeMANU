@@ -18,7 +18,10 @@ def configure_room(page, password=''):
         settings.locator('summary').click()
     page.get_by_label('Raumpasswort (optional)',exact=True).fill(password)
     page.get_by_label('Verbindungsart',exact=True).select_option('ws')
-    page.get_by_role('button',name='Raumverbindung aktualisieren',exact=True).click()
+    with page.expect_response(lambda response: response.url.endswith('/console/recording/start')
+                              and response.request.method == 'POST') as submitted:
+        page.get_by_role('button',name='Raumverbindung aktualisieren',exact=True).click()
+    assert submitted.value.status == 202, submitted.value.text()
     expect(page.locator('#console-state')).to_have_text('Mit Archipelago verbunden · WS',timeout=20000)
 
 

@@ -3079,5 +3079,6 @@
   "ui.round_probe.toggle_on": "on",
   "ui.round_probe.toggle_off": "off",
   "ui.round_probe.count_rules": "Which checks count?",
-  "ui.round_probe.variation": "Random options and multiworld rules can change the final check counts. The trial does not guarantee successful seed generation."
+  "ui.round_probe.variation": "Random options and multiworld rules can change the final check counts. The trial does not guarantee successful seed generation.",
+  "ui.seed_overview.open_finder": "Open item finder"
 }

@@ -304,6 +304,9 @@ def test_shared_library_activation_two_player_lobby_and_seed_statistics(actors,l
     expect(alice.locator('[data-round-view="analysis"], .matrix')).to_have_count(0)
     expect(alice.locator('[data-round-view="setup"]')).to_have_attribute('aria-current', 'page')
     alice.screenshot(path=str(artifact_dir/"seed-overview-desktop.png"),full_page=True)
+    summary.get_by_role("button", name="Item-Finder ?ffnen").click()
+    expect(alice.locator("#progression-panel")).to_be_visible()
+    alice.locator("#progression-close").click()
 
     legacy = alice.url.split("#")[0].replace("?build=", "/builds/") + "/stats/items/1?q=Key"
     alice.goto(legacy)

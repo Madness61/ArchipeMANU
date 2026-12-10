@@ -325,8 +325,15 @@ def ensure(build, endpoint, password=None, transport='auto', force=False):
     uses a seed-verified slot solely to read; user commands never reach it.
     """
     with _room_lock:
-        now = time.time()
         active = worker(build['id'])
+        if force and active and active.thread.is_alive():
+            # Finish the old TCP/WebSocket handshake before claiming a new lease.
+            # The worker must be able to publish its final state during this wait.
+            active.close()
+            active.thread.join(ap_console.CONNECT_TIMEOUT * 2 + ap_console.CLOSE_TIMEOUT)
+            if active.thread.is_alive():
+                raise ValueError("Die vorherige Textverbindung wird noch beendet. Bitte kurz warten.")
+        now = time.time()
         with db.transaction() as conn:
             conn.execute('BEGIN IMMEDIATE')
             parent = conn.execute('SELECT created_by FROM sessions WHERE id=?',(build['session_id'],)).fetchone()
