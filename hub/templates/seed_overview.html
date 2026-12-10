@@ -22,7 +22,7 @@
   {% if seed_summary.checks %}<p class="small muted">{{ _("Gezählt werden adressierte Fundorte mit einem platzierten Item und regulären Spielslots auf beiden Seiten. Events, Startinventar und Item-Link-Gruppenslots bleiben außen vor.") }} {{ _("Ausgeschlossene Fundorte zählen mit, wenn dort ein reguläres Item liegt.") }}</p>{% endif %}
   <div class="row">
     <a class="btn" href="{{ url_for('mvp.build_download',sid=s.id,build_id=build.id) }}">{{ _("Multiworld-ZIP herunterladen") }}</a>
-    {% if console_primary and progression_enabled|default(false) %}<button type="button" id="seed-finder" data-progression-open="finder">{{ _("Item-Finder ?ffnen") }}</button>{% endif %}
+    {% if console_primary and progression_enabled|default(false) %}<button type="button" id="seed-finder" data-progression-open="finder">{{ _("Item-Finder öffnen") }}</button>{% endif %}
     {% if yaml_slots %}<a href="#player-yamls">{{ _("Spieler-YAMLs") }}</a>{% endif %}
     {% if slots %}<a href="#compatibility">{{ _("Spielversionen dieses Seeds") }}</a>{% endif %}
   </div>
