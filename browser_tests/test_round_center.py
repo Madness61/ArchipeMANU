@@ -461,6 +461,7 @@ def test_lobby_slot_actions_fit_long_names_on_narrow_screens(actors, live_server
         card = a.locator('#participants article')
         expect(card).to_contain_text(long_user)
         expect(card).to_contain_text(long_template)
+        expect(card.locator('.participant-game .muted')).to_contain_text('Template' if lang == 'en' else 'Vorlage')
         menu = card.locator('.slot-actions')
         menu.locator('summary').press('Enter')
         expect(menu.locator('summary')).to_have_attribute('aria-label', manage_label)

@@ -82,7 +82,8 @@ def session_view(sid, selection=None, build_id=None):
                     if own_entry and own_entry["game"] == selected_game else default_template["ref"]
                     if default_template else "")
     selected_template = next((t for t in selection_templates if t["ref"] == selected_ref), None)
-    template_warning = group_default_warning(selected_game, selection_templates) if selection_templates else ''
+    template_warning = (group_default_warning(selected_game, selection_templates)
+                        if default_template and default_template['ref'] == selected_ref else '')
     joined_ids = {u["user_id"] for u in guests} | {e["user_id"] for e in entries}
     ready_users = {uid for uid in joined_ids if any(e["user_id"] == uid for e in entries)
                    and all(e["ready_valid"] and e["template_found"] for e in entries if e["user_id"] == uid)}

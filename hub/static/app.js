@@ -418,7 +418,7 @@
             addRef.value = standard.ref;
           }
           if (warning) {
-            warning.textContent = standard?.group_warning || "";
+            warning.textContent = addRef.value === standard?.ref ? standard.group_warning || "" : "";
             warning.hidden = !warning.textContent;
           }
           currentTemplates = list;
