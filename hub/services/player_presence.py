@@ -4,33 +4,107 @@ import threading
 
 
 _AUXILIARY = {'TextOnly', 'Tracker', 'PopTracker', 'HintGame', 'ArchipeMANU-Reader'}
-# MultiServer 0.6.8 describes Part tags in a single server-generated text part.
-_PART_TAGS = re.compile(r" Client\(\d+\.\d+\.\d+\), (?:\[([^\[\]]*)\]|\{([^{}]*)\}|set\(\))\.$")
+# MultiServer 0.6.8 prints join and part tags in a single server-generated part.
+_CLIENT_SUFFIX = re.compile(r" Client\(\d+\.\d+\.\d+\), (.+)\.$")
 _TAG = re.compile(r"'([\w .:/+-]{1,80})'")
 
 
+def _valid_tags(tags):
+    return isinstance(tags, list) and all(isinstance(tag, str) for tag in tags)
+
+
 def _client_kind(tags):
-    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+    if not _valid_tags(tags):
         return None
     if _AUXILIARY.intersection(tags):
         return 'aux'
-    # AP is the standard gameplay tag. Custom tags alone are ambiguous.
     return 'game' if 'AP' in tags else None
 
 
-def _departing_kind(packet):
-    if 'tags' in packet:
-        return _client_kind(packet['tags'])
-    data = packet.get('data')
-    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
+def _announcement(packet):
+    parts = packet.get('data')
+    if not isinstance(parts, list) or len(parts) != 1 or not isinstance(parts[0], dict):
+        return ''
+    text = parts[0].get('text')
+    return text if isinstance(text, str) and len(text) <= 2000 else ''
+
+
+def _printed_tags(value):
+    if value in ('[]', 'set()'):
+        return []
+    if not (value.startswith('[') and value.endswith(']') or value.startswith('{') and value.endswith('}')):
         return None
-    text = data[0].get('text')
-    match = _PART_TAGS.search(text) if isinstance(text, str) and len(text) <= 2000 else None
-    if not match:
+    tags = [_TAG.fullmatch(field) for field in value[1:-1].split(', ')]
+    return [tag[1] for tag in tags] if all(tags) else None
+
+
+def _joining_kind(packet, team, game):
+    tags = packet.get('tags')
+    role = _client_kind(tags)
+    if role or not game or not _valid_tags(tags):
+        return role
+    # Some native clients omit AP or send only DeathLink. MultiServer's
+    # authenticated Join identifies the game role explicitly in that case.
+    text = _announcement(packet)
+    suffix = _CLIENT_SUFFIX.search(text)
+    if suffix and text[:suffix.start()].endswith(f' (Team #{team + 1}) playing {game} has joined.'):
+        reported = _printed_tags(suffix[1])
+        if reported is not None and set(reported) == set(tags):
+            return 'game'
+    return None
+
+
+def _departing_kind(packet, team):
+    tags = packet.get('tags')
+    role = _client_kind(tags)
+    if role:
+        return role
+    text = _announcement(packet)
+    suffix = _CLIENT_SUFFIX.search(text)
+    if not suffix:
         return None
-    fields = (match[1] or match[2] or '').split(', ')
-    tags = [_TAG.fullmatch(field) for field in fields]
-    return _client_kind([tag[1] for tag in tags]) if all(tags) else None
+    reported = _printed_tags(suffix[1])
+    if reported is None or (tags is not None and (not _valid_tags(tags) or set(tags) != set(reported))):
+        return None
+    role = _client_kind(reported)
+    if role is None and text[:suffix.start()].endswith(f' (Team #{team + 1}) has left the game.'):
+        return 'game'
+    return role
+
+
+def _old_tags(packet, team):
+    tags = packet.get('tags')
+    text = _announcement(packet)
+    _, marker, change = text.partition(f' (Team #{team + 1}) has changed tags from ')
+    if marker and change.endswith('.') and _valid_tags(tags):
+        before, separator, after = change[:-1].rpartition(' to ')
+        reported = _printed_tags(after)
+        if separator and reported is not None and set(reported) == set(tags):
+            return _printed_tags(before)
+    return None
+
+
+def _remove_connection(counts, role):
+    for known in ('game', 'aux'):
+        if role is None or known == role:
+            counts[known] = max(0, counts[known] - 1)
+
+
+def _change_tags(counts, packet, team):
+    old = _old_tags(packet, team)
+    new = _client_kind(packet.get('tags'))
+    old_group = None
+    if old is not None:
+        old_group = 'aux' if _AUXILIARY.intersection(old) else 'game'
+    new_group = 'aux' if new == 'aux' else 'game'
+    if old_group == new_group:
+        # A feature toggle on the same connection preserves the observed lower bound.
+        if new:
+            counts[new] = max(1, counts[new])
+        return
+    _remove_connection(counts, old_group)
+    if new:
+        counts[new] += 1
 
 
 class Presence:
@@ -59,31 +133,25 @@ class Presence:
                 self.status_roster(packet, players, team, at, aliases or {})
                 return
             number = packet.get('slot')
-            if (type(number) is not int or packet.get('team') != team or number not in players
+            if (type(number) is not int or type(packet.get('team')) is not int or packet['team'] != team
+                    or number not in players
                     or players[number]['type'] != 1):
                 return
             slot = players[number]['name']
             counts = self.current.setdefault(slot, dict(total=None, game=0, aux=0))
             previous = self.state(counts)
             if kind == 'Join':
-                client = _client_kind(packet.get('tags'))
+                client = _joining_kind(packet, team, players[number].get('game'))
                 if counts['total'] is not None:
                     counts['total'] += 1
                 if client in ('game', 'aux'):
                     counts[client] += 1
-            elif kind in ('Part', 'TagsChanged'):
-                client = _departing_kind(packet) if kind == 'Part' else None
-                # Without a socket ID, an ambiguous departure could remove one
-                # of the gameplay connections we previously observed.
-                for role in ('game', 'aux'):
-                    if client is None or client == role:
-                        counts[role] = max(0, counts[role] - 1)
-                if kind == 'Part' and counts['total'] is not None:
+            elif kind == 'Part':
+                _remove_connection(counts, _departing_kind(packet, team))
+                if counts['total'] is not None:
                     counts['total'] = counts['total'] - 1 if counts['total'] else None
-                if kind == 'TagsChanged':
-                    new_kind = _client_kind(packet.get('tags'))
-                    if new_kind in ('game', 'aux'):
-                        counts[new_kind] += 1
+            elif kind == 'TagsChanged':
+                _change_tags(counts, packet, team)
             else:
                 return
             if counts['total'] is not None and counts['total'] < counts['game'] + counts['aux']:

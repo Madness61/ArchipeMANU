@@ -652,7 +652,7 @@ class RealProgressionTests(unittest.TestCase):
                         with ap_console.open_socket('127.0.0.1',port,False) as other:
                             json.loads(other.recv(timeout=5))
                             other.send(json.dumps([{**handshake, 'name':'NativeA','game':'ChecksFinder',
-                                                    'uuid':'other-game-client','tags':['AP','DeathLink']}]))
+                                                    'uuid':'other-game-client','tags':['DeathLink']}]))
                             def other_receive(cmd):
                                 deadline=time.monotonic()+10
                                 while time.monotonic()<deadline:
@@ -665,6 +665,11 @@ class RealProgressionTests(unittest.TestCase):
                             wait(lambda: slot_presence(clients[0], 'NativeA').get('state') == 'connected')
                             self.assertIn('joined_at', slot_presence(clients[0], 'NativeA'))
                             self.assertEqual(slot_presence(clients[1], 'NativeA'), {'state': 'connected'})
+                            other.send(json.dumps([dict(cmd='ConnectUpdate', tags=[])]))
+                            wait(lambda: any(row.get('packet_type') == 'TagsChanged' and 'NativeA' in row['text']
+                                             for row in events()))
+                            self.assertEqual(slot_presence(clients[0], 'NativeA')['state'], 'connected')
+                            other.send(json.dumps([dict(cmd='ConnectUpdate', tags=['DeathLink'])]))
                             with ap_console.open_socket('127.0.0.1', port, False) as second:
                                 json.loads(second.recv(timeout=5))
                                 second.send(json.dumps([{**handshake, 'name': 'NativeA', 'game': 'ChecksFinder',

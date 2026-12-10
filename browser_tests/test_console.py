@@ -581,8 +581,8 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
         search = popup.locator('#console-search')
         search.fill('Progression Key')
         expect(popup.locator('#console-log')).to_contain_text('Progression Key')
-        server.send(reader, [dict(cmd='PrintJSON', type='Join', team=0, slot=2, tags=['AP'],
-                                  data=[dict(text='Bob joined the game')])])
+        server.send(reader, [dict(cmd='PrintJSON', type='Join', team=0, slot=2, tags=[],
+                                  data=[dict(text=f'Bob (Team #1) playing {GAME} has joined. Client(0.6.0), set().')])])
         dashboard = popup.get_by_role('button', name='Dashboard', exact=True)
         dashboard.click()
         overview = popup.locator('#popout-overview')
