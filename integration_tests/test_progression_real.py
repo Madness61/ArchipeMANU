@@ -586,6 +586,14 @@ class RealProgressionTests(unittest.TestCase):
                     self.assertEqual(post(clients[0], cooperation_url, dict(action='create_task', kind='item', slot='NativeA',
                                      item=placed['item_id'], finder=1, location=live_check)).status_code, 200)
                     self.assertEqual(clients[0].get(cooperation_url).json['tasks'][0]['received'], 0)
+                    personal_url = base + '/personal'
+                    first_visit = clients[0].get(personal_url).json
+                    self.assertTrue(first_visit['first'])
+                    self.assertEqual(post(clients[0], personal_url, dict(action='seen',
+                                     acknowledgement=first_visit['acknowledgement'])).status_code, 200)
+                    self.assertEqual(post(clients[0], personal_url, {'action':'preferences','progression.site':'1',
+                                     'other.site':'1','requests.site':'1'}).status_code, 200)
+                    notice_cursor = clients[0].get(base+'/data?notices=1').json['notice_cursor']
                     def events():
                         return clients[0].get(base+'/data').json['events']
                     self.assertFalse(any('Itemaufzeichnung gestartet' in row['text'] for row in events()))
@@ -676,6 +684,11 @@ class RealProgressionTests(unittest.TestCase):
                             wait(lambda: clients[0].get(cooperation_url+'?view=checks').json['checks'][0]['status'] == 'checked')
                             confirmed = clients[0].get(cooperation_url).json['tasks'][0]
                             self.assertEqual((confirmed['found'], confirmed['received'], confirmed['status']), (1, 1, 'open'))
+                            notices = clients[0].get(base+'/data', query_string={'notices':'1',
+                                **{'notice_'+key: value for key, value in notice_cursor.items()}}).json
+                            self.assertIn('requests', {row['kind'] for row in notices['notice_events']})
+                            self.assertEqual(sum(row['kind'] in ('progression','other') for row in notices['notice_events']), 1)
+                            self.assertEqual(clients[0].get(personal_url).json['counts']['requests'], 1)
                             original = delivery(live_check)
                             self.assertEqual(original['source'], 'live')
                             self.assertGreaterEqual(original['at'], start)
@@ -708,6 +721,7 @@ class RealProgressionTests(unittest.TestCase):
                             recovered = delivery(missed_check)
                             self.assertEqual(recovered['receipt_index'], 1)
                             self.assertEqual(recovered['source'], 'received_items')
+                            self.assertEqual(clients[0].get(personal_url).json['synchronized'], 1)
                             self.assertIsNone(recovered['found_at'])
                             self.assertGreaterEqual(recovered['synchronized_at'], gap_start)
                             self.assertEqual(original, delivery(live_check))

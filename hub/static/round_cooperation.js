@@ -308,7 +308,13 @@ window.HUB_COOPERATION = (api, isRevealed) => {
         actions.append(taskAction(task, 'withdraw', t('Aufgabe zurückziehen')));
         const editor = node('details'), form = node('form');
         editor.append(node('summary', t('Aufgabe bearbeiten')), form);
-        form.append(control(t('Beschreibung'), textField('note', 280, task.note)), saveButton(t('Speichern')));
+        form.append(control(t('Beschreibung'), textField('note', 280, task.note)));
+        if (task.stream_allowed) {
+          const stream = node('input');
+          Object.assign(stream, {name: 'stream_safe', type: 'checkbox', value: '1', checked: Boolean(task.stream_safe)});
+          form.append(control(t('Für den Stream-Modus freigeben'), stream));
+        }
+        form.append(saveButton(t('Speichern')));
         formAction(form, {action: 'edit_task', task: task.id}, loadTasks, taskMessage);
         item.append(editor);
       }

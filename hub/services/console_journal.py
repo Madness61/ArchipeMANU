@@ -168,10 +168,27 @@ def technical_events(build_id, user_id):
     return result
 
 
-def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False):
+def stream_text(kind, payload, packages):
+    if kind == 'items' and payload.get('type') == 'item':
+        return (payload['sender'] + ' → ' + payload['recipient'] + ' · '
+                + named(packages, payload['recipient_game'], 'items', payload['item_id']))
+    if kind == 'system' and payload.get('public_type') == 'Goal':
+        return i18n.t('{v0} hat das Spielziel erreicht.', v0=payload.get('player_slot', ''))
+    if kind == 'chat':
+        return (''.join(part.get('text', '') for part in payload['parts'])[:12000]
+                if 'parts' in payload else payload.get('text', ''))
+    return ''
+
+
+def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False,
+           stream=False, show_chat=True):
     conn = db.get()
     args = [build_id, user_id, *_TECHNICAL_NOTICES]
     scope = f"build_id=? AND (user_id IS NULL OR user_id=?) AND NOT ({_TECHNICAL_SCOPE})"
+    if stream:
+        scope += """ AND user_id IS NULL AND (kind='items' AND json_extract(payload,'$.type')='item'
+                    OR kind='system' AND json_extract(payload,'$.public_type')='Goal'"""
+        scope += " OR kind='chat')" if show_chat else ')'
     endpoint = conn.execute("SELECT id FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,)).fetchone()
     if not query:
         scope += " AND (hosted_id IS NULL OR hosted_id=?)"
@@ -200,8 +217,9 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         scope += " AND (kind<>'items' OR json_extract(payload,'$.source') IS NOT 'received_items')"
     if query:
         packages = catalog(conn, build_id)
-        conn.create_function('console_search', 1, lambda raw: display_payload(db.loads(raw), packages).casefold())
-        scope += ' AND instr(console_search(payload),?)>0'
+        conn.create_function('console_search', 2, lambda kind, raw: (stream_text(kind, db.loads(raw), packages)
+            if stream else display_payload(db.loads(raw), packages)).casefold())
+        scope += ' AND instr(console_search(kind,payload),?)>0'
         args.append(query.casefold())
     if after:
         rows = conn.execute(f"SELECT * FROM console_events WHERE {scope} AND id>? ORDER BY id LIMIT 100", (*args, after)).fetchall()
@@ -213,6 +231,12 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
         return []
     packages = catalog(conn, build_id)
     payloads = [db.loads(row['payload']) for row in rows]
+    if stream:
+        return [dict(id=row['id'], kind=row['kind'], at=row['observed_at'], visibility='team',
+                     text=stream_text(row['kind'], payload, packages),
+                     source=payload.get('source') if row['kind'] == 'items' else None,
+                     packet_type='Goal' if row['kind'] == 'system' else None)
+                for row, payload in zip(rows, payloads)]
     batches = {payload['sync_batch'] for payload in payloads if payload.get('sync_batch')}
     batch_sizes = {}
     if batches and not query:
@@ -261,13 +285,14 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
     return result
 
 
-def deathlink_messages(build_id, after=0, before=0, query=''):
+def deathlink_messages(build_id, after=0, before=0, query='', *, stream=False):
     """Read the existing DeathLink journal; never create a second event record."""
     scope, args = 'build_id=?', [build_id]
     conn = db.get()
     if query:
         conn.create_function('console_casefold', 1, lambda value: (value or '').casefold())
-        scope += " AND instr(console_casefold('DeathLink ' || source || ' ' || COALESCE(slot,'') || ' ' || COALESCE(cause,'')),?)>0"
+        text = "COALESCE(slot,'')" if stream else "source || ' ' || COALESCE(slot,'') || ' ' || COALESCE(cause,'')"
+        scope += f" AND instr(console_casefold('DeathLink ' || {text}),?)>0"
         args.append(query.casefold())
     if after:
         scope += ' AND id>?'
@@ -278,6 +303,9 @@ def deathlink_messages(build_id, after=0, before=0, query=''):
     rows = conn.execute(f"SELECT * FROM deathlink_events WHERE {scope} ORDER BY id {'ASC' if after else 'DESC'} LIMIT 100", args).fetchall()
     if not after:
         rows = list(reversed(rows))
+    if stream:
+        return [dict(id=row['id'], kind='deathlinks', at=row['observed_at'], visibility='team',
+                     text='DeathLink' + (' · ' + row['slot'] if row['slot'] else '')) for row in rows]
     return [dict(id=row['id'], kind='deathlinks', at=row['observed_at'],
                  text='DeathLink · ' + (row['slot'] or row['source']) + (': ' + row['cause'] if row['cause'] else ''),
                  visibility='team', player=row['slot'], death_time=row['death_time']) for row in rows]

@@ -33,6 +33,7 @@
       <button type="button" class="primary" id="round-analysis-open" data-progression-open="next" data-round-analysis>{{ _("Was bringt mich weiter?") }}</button>
       {% endif %}
     </header>
+    {% if own and not race and not build.completed_at %}<a class="small" href="#round-visit">{{ _('Seit deinem letzten Besuch') }}</a>{% endif %}
     {% if completion.own %}<div id="round-player-completion" class="small">
       <p>{{ _('Deine persönliche Abschlussbestätigung bleibt vom Serverziel getrennt.') }}</p>
       {% if not build.completed_at and hosted %}<form method="post" action="{{ url_for('mvp.finish_game',sid=s.id,build_id=build.id) }}" {% if not completion.own.finished %}data-confirm="{{ _('Bist du mit allen deinen Spielen in diesem Seed fertig? Wenn alle bestätigen, wird die Lobby im Hub abgeschlossen.') }}"{% endif %}><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="finished" value="{{ 0 if completion.own.finished else 1 }}"><button class="small">{{ _('Doch noch spielen') if completion.own.finished else _('Meinen Abschluss bestätigen') }}</button></form>{% else %}<span class="chip">{{ _('Persönlich bestätigt') if completion.own.finished else _('Persönlich noch nicht bestätigt') }}</span>{% endif %}

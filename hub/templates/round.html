@@ -14,6 +14,7 @@
 {% if round_ready %}
   {% if race and live_access and live_connection %}<p class="status-note" id="round-server-start" role="status" hidden></p>{% endif %}
   {% if console_primary %}
+    {% if own and not build.completed_at %}{% include 'round_visit.html' %}{% endif %}
     {% if build.completed_at %}<details class="panel recap-journal"><summary>{{ _('Gespeichertes Nachrichtenprotokoll') }}</summary>{% endif %}
     {% with endpoint=hosted,commands=console_commands,archived=build.completed_at,console_embedded=true %}{% include "console_workspace.html" %}{% endwith %}
     {% if build.completed_at %}</details>{% endif %}
@@ -81,7 +82,7 @@
 {% endblock %}
 {% block scripts %}
 {% if round_ready and live_access %}<script src="{{ url_for('static',filename='player_connection.js') }}" defer></script>{% endif %}
-{% if console_primary %}<link rel="stylesheet" href="{{ url_for('static',filename='console.css') }}"><script src="{{ url_for('static',filename='console.js') }}" defer></script>{% endif %}
+{% if console_primary %}<link rel="stylesheet" href="{{ url_for('static',filename='console.css') }}"><script src="{{ url_for('static',filename='console_personal.js') }}" defer></script><script src="{{ url_for('static',filename='console.js') }}" defer></script>{% endif %}
 <script>window.HUB_TEMPLATES_URL = {{ url_for('api_templates', slug='__SLUG__')|tojson }};window.HUB_SELECTION_TEMPLATES = {{ selection_template_info|tojson }};</script>
 <script src="{{ url_for('static',filename='round.js') }}" defer></script>
 {% if play and not race %}<script src="{{ url_for('static',filename='round_cooperation.js') }}" defer></script><script src="{{ url_for('static',filename='progression.js') }}" defer></script>{% endif %}

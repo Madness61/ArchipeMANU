@@ -118,6 +118,8 @@ class BackupTests(unittest.TestCase):
             task = db.execute("""INSERT INTO round_tasks(build_id,created_by,slot,kind,title,created_at)
                                  VALUES (1,1,'Host','free','Shared task',0)""")
             db.execute("INSERT INTO round_task_comments(task_id,user_id,note,created_at) VALUES (?,2,'Shared note',0)", (task,))
+            db.execute("INSERT INTO round_visits(build_id,user_id,seen_at,cursor,progress) VALUES (1,1,1,?,?)",
+                       (db.dumps({'events': 4, 'deaths': 3, 'analysis': 0}), db.dumps({'checks': {'Host': 2}})))
         return original, output, rom, sha, old, world
 
     def test_round_trip_with_live_journal_and_real_http_reads(self):
@@ -158,6 +160,7 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT mark,note FROM check_bookmarks").fetchone(), ('tried', 'Private checkpoint'))
                 self.assertEqual(conn.execute("SELECT title FROM round_tasks").fetchone()[0], 'Shared task')
                 self.assertEqual(conn.execute("SELECT note FROM round_task_comments").fetchone()[0], 'Shared note')
+                self.assertEqual(db.loads(conn.execute("SELECT cursor FROM round_visits").fetchone()[0])['events'], 4)
                 self.assertIsNone(conn.execute("SELECT 1 FROM game_defaults WHERE game='in_flight'").fetchone())
             with ExitStack() as stack:
                 for key, path in dict(DATA=new_data, DB_PATH=new_data / "hub.db", APWORLDS=new_data / "apworlds",
