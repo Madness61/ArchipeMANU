@@ -76,6 +76,7 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     difficulty['doc'] = full_doc
     schema_file.write_text(json.dumps(schema), encoding='utf-8')
     alice.get_by_role("link", name="Neue Vorlage", exact=True).click()
+    alice.get_by_role('searchbox', name='Optionen suchen', exact=True).fill('Difficulty')
     doc = alice.locator('[data-option-key="difficulty"] .option-doc')
     expect(doc.locator('.option-description:visible')).to_have_count(1)
     doc.locator('summary').press('Enter')

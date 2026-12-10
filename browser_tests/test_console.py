@@ -364,7 +364,7 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         expect(alice.locator('#console-command-menu')).to_be_visible()
         alice.keyboard.press('ArrowDown');alice.keyboard.press('Enter')
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('/received')
-        assert sum(p['cmd']=='Say' for p in server.packets)==1
+        assert [p['text'] for p in server.packets if p['cmd'] == 'Say' and p['text'] != '!status'] == ['!hint Progression Key']
         alice.get_by_role("button",name="Senden",exact=True).click()
         expect(alice.locator("#console-log")).to_contain_text("Progression Key ← Bob")
         composer = alice.get_by_label('Nachricht oder Befehl', exact=True)

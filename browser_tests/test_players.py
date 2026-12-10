@@ -87,7 +87,8 @@ def create_lobby(page,name):
     expect(page.get_by_role("heading",name=name,exact=True)).to_be_visible()
     expect(page.get_by_role("heading",name="Deine Spielauswahl",exact=True)).to_be_visible()
     area(page,"Mitspieler")
-    expect(page.get_by_text("Alice · Spiel fehlt",exact=True)).to_be_visible()
+    guest = page.locator('#participants article').filter(has=page.get_by_text('Alice', exact=True))
+    expect(guest.get_by_text('Noch kein Spiel ausgewählt', exact=True)).to_be_visible()
     area(page,"Spielen")
     return page.url.split('#')[0]
 
@@ -99,7 +100,8 @@ def join_lobby(page,name):
     card.get_by_role("button",name="Mitmachen →",exact=True).click()
     expect(page.get_by_role("heading",name=name,exact=True)).to_be_visible()
     area(page,"Mitspieler")
-    expect(page.get_by_text("Bob · Spiel fehlt",exact=True)).to_be_visible()
+    guest = page.locator('#participants article').filter(has=page.get_by_text('Bob', exact=True))
+    expect(guest.get_by_text('Noch kein Spiel ausgewählt', exact=True)).to_be_visible()
     area(page,"Spielen")
 
 

@@ -42,7 +42,7 @@ def manifest(build):
     return None
 
 
-def observations(build, players, rows=None):
+def observations(build, players, rows=None, *, require_current_room=False):
     """Read synchronized sources only. Never poll upstream on search/page visits."""
     endpoint = db.query('SELECT id,host,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                         (build['id'],), one=True)
@@ -53,7 +53,10 @@ def observations(build, players, rows=None):
         if row['slot_name'] in ids:
             result[ids[row['slot_name']]] = (db.loads(row['payload']),row['observed_at'],'console')
     linked = live_store.current(build['id'])
-    if not linked or (endpoint and not live_store.official_address(endpoint['room_url'], endpoint['host'], linked['room_id'])):
+    if not linked:
+        return result
+    if require_current_room and endpoint and not live_store.official_address(
+            endpoint['room_url'], endpoint['host'], linked['room_id']):
         return result
     room = db.loads(linked['room_json'])
     expected = [[p['name'], p['game']] for p in sorted(players, key=lambda p:p['id'])]

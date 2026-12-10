@@ -110,7 +110,7 @@ def bookmarks(build, user_id, slot):
     if not player:
         return dict(checks=[], ids=saved_ids, newly_reachable=0)
     locations = {row['location_id']: row['location'] for row in rows if row['finder'] == player['id']}
-    observation = item_finder.observations(build, summary['players'], rows).get(player['id'])
+    observation = item_finder.observations(build, summary['players'], rows, require_current_room=True).get(player['id'])
     checked, missing = set(), set()
     analysis = {}
     stale = False
