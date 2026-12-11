@@ -1,11 +1,12 @@
 /* Mounted only in the Players & Items panel. Refreshes on the existing round observations. */
-window.HUB_COOPERATION = (api, isRevealed) => {
+window.HUB_COOPERATION = (api, isRevealed, checkView, disclose, analysisReasons) => {
   const panel = document.getElementById('round-cooperation');
   if (!panel) return null;
   const {t, locale} = window.HUB_I18N;
   const writable = panel.dataset.writable === '1';
   const own = new Set(JSON.parse(panel.dataset.ownSlots));
   const checks = panel.querySelector('#round-check-bookmarks');
+  const group = panel.querySelector('#round-group-progression');
   const tasks = panel.querySelector('#round-tasks');
   const checkSlot = checks?.querySelector('[data-bookmark-slot]');
   const checkList = checks?.querySelector('[data-bookmark-list]');
@@ -13,12 +14,20 @@ window.HUB_COOPERATION = (api, isRevealed) => {
   const checkFilter = checks?.querySelector('[data-bookmark-filter]');
   const checkSearch = checks?.querySelector('[data-bookmark-query]');
   const checkMore = checks?.querySelector('[data-bookmark-more]');
+  const bookmarkView = checkList && checkView(checkList, 'round-cooperation-list');
   const taskList = tasks.querySelector('[data-task-list]');
   const taskMessage = tasks.querySelector('[data-task-summary]');
   const taskCount = tasks.querySelector('[data-task-count]');
   const taskCreate = tasks.querySelector('[data-task-create]');
   const taskPrev = tasks.querySelector('[data-task-prev]');
   const taskNext = tasks.querySelector('[data-task-next]');
+  const groupFilter = group?.querySelector('[data-group-filter]');
+  const groupRefresh = group?.querySelector('[data-group-refresh]');
+  const groupList = group?.querySelector('[data-group-list]');
+  const groupMessage = group?.querySelector('[data-group-message]');
+  const groupSlots = group?.querySelector('[data-group-slots]');
+  const groupPrev = group?.querySelector('[data-group-prev]');
+  const groupNext = group?.querySelector('[data-group-next]');
   const markers = new Map(), markerLoads = new Map();
   const marks = {
     later: t('Später überprüfen'), blocked: t('Momentan praktisch nicht erreichbar'),
@@ -31,6 +40,7 @@ window.HUB_COOPERATION = (api, isRevealed) => {
   const visible = section => section?.open && !panel.closest('[data-round-panel]').hidden && !document.hidden;
   const query = value => value.trim().toLocaleLowerCase(locale);
   let epoch = 0, checksSequence = 0, tasksSequence = 0, taskPage = 1, checkLimit = 40, checkData, lastEvidence;
+  let groupPage = 1, groupTimer, groupRequest, groupKey, groupBatch = false;
 
   function node(tag, value) {
     const element = document.createElement(tag);
@@ -141,15 +151,17 @@ window.HUB_COOPERATION = (api, isRevealed) => {
     return submit;
   }
 
-  function taskRequest(copy, slot, kind = 'item') {
-    if (!writable || !own.has(slot) || (kind === 'item' && !Number.isInteger(copy.item_id))) return '';
+  function taskRequest(copy, slot, kind = 'item', groupTask = false) {
+    if (!writable || (!groupTask && !own.has(slot)) || (kind === 'item' && !Number.isInteger(copy.item_id))) return '';
     const details = node('details');
     details.className = 'round-task-request';
-    details.append(node('summary', kind === 'item' ? t('Gemeinsam anfragen') : t('Check-Unterstützung anfragen')));
+    const title = groupTask ? t('In gemeinsame Aufgaben übernehmen')
+      : kind === 'item' ? t('Gemeinsam anfragen') : t('Check-Unterstützung anfragen');
+    details.append(node('summary', title));
     details.addEventListener('toggle', () => {
       if (!details.open || details.children.length > 1) return;
       const form = node('form');
-      const payload = {action: 'create_task', kind, slot, location: copy.location_id};
+      const payload = {action: groupTask ? 'create_group_task' : 'create_task', kind, slot, location: copy.location_id};
       if (kind === 'item') {
         Object.assign(payload, {item: copy.item_id, finder: copy.finder});
         form.append(node('p', copy.item));
@@ -173,7 +185,7 @@ window.HUB_COOPERATION = (api, isRevealed) => {
       form.append(control(t('Fundort mit der Gruppe teilen'), location), control(t('Beschreibung'), textField('note', 280)),
         saveButton(t('Aufgabe erstellen')), message);
       formAction(form, payload, () => {
-        const created = node('p', t('Aufgabe erstellt.'));
+        const created = node('p', groupTask ? t('In gemeinsame Aufgaben übernommen.') : t('Aufgabe erstellt.'));
         created.setAttribute('role', 'status');
         form.replaceWith(created);
         if (visible(tasks)) loadTasks();
@@ -181,6 +193,110 @@ window.HUB_COOPERATION = (api, isRevealed) => {
       details.append(form);
     });
     return details;
+  }
+
+  function groupRow(copy) {
+    const row = node('li');
+    const text = node('div');
+    text.style.borderInlineStartColor = window.HUB_UI.playerColor(copy.recipient_slot);
+    let gain = t('Progressionsgewinn unbekannt');
+    if (copy.gain) {
+      const {checks, regions} = copy.gain;
+      const parts = [];
+      if (checks) parts.push(checks === 1 ? t('+1 Check') : t('+{v0} Checks', {v0: checks.toLocaleString(locale)}));
+      if (regions) parts.push(regions === 1 ? t('+1 Bereich') : t('+{v0} Bereiche', {v0: regions.toLocaleString(locale)}));
+      gain = parts.join(' · ') || t('Kein unmittelbarer Einzeleffekt');
+    }
+    text.append(node('strong', copy.item), node('small', t('Für {v0} · {v1}', {v0: copy.recipient_slot, v1: gain})));
+    const world = node('details');
+    world.append(node('summary', t('Fundwelt aufdecken')));
+    disclose(world, () => {
+      const evidence = node('div');
+      const location = node('details');
+      location.append(node('summary', t('Konkreten Fundort aufdecken')));
+      disclose(location, () => node('p', copy.location));
+      evidence.append(node('p', t('Findet: {v0}', {v0: copy.finder_slot})), location);
+      return evidence;
+    });
+    row.append(text, world);
+    if (copy.reachability === 'reachable' && copy.gain && (copy.gain.checks || copy.gain.regions)) {
+      row.append(taskRequest(copy, copy.recipient_slot, 'item', true));
+    }
+    return row;
+  }
+
+  function stopGroup(clear = false) {
+    clearTimeout(groupTimer);
+    groupRequest?.abort();
+    groupRequest = null;
+    groupBatch = false;
+    if (!group || !clear) return;
+    groupPage = 1;
+    groupKey = null;
+    groupList.replaceChildren();
+    groupSlots.querySelector('ul').replaceChildren();
+    groupSlots.hidden = true;
+    groupMessage.textContent = '';
+    for (const option of groupFilter.options) option.removeAttribute('label');
+    group.querySelector('[data-group-pagination]').hidden = true;
+  }
+
+  async function loadGroup(start = false) {
+    if (!visible(group) || !isRevealed()) return;
+    clearTimeout(groupTimer);
+    groupRequest?.abort();
+    const request = new AbortController();
+    groupRequest = request;
+    groupRefresh.disabled = true;
+    const params = new URLSearchParams({reachability: groupFilter.value, page: groupPage});
+    try {
+      const {rows, slots, available, counts, page, pages} = await api('/group?' + params, start ? {} : null, request.signal);
+      if (request.signal.aborted || !isRevealed() || !visible(group)) return;
+      const working = slots.some(slot => slot.state === 'loading' || slot.state === 'waiting');
+      const busy = slots.some(slot => slot.state === 'busy');
+      if (start) groupBatch = working;
+      const queueNext = groupBatch && !working && slots.some(slot => slot.state === 'idle');
+      if (!working) groupBatch = false;
+      groupMessage.textContent = !available ? t('Keine verifizierten Itemplatzierungen verfügbar.')
+        : working ? t('Gruppenanalyse läuft …')
+        : busy ? analysisReasons.busy
+        : groupFilter.value === 'reachable' && !rows.length && counts.unknown
+          ? t('Bei {v0} offenen Items ist die Erreichbarkeit unbekannt.', {v0: counts.unknown.toLocaleString(locale)})
+        : rows.length ? '' : t('Keine passenden offenen Items für Mitspieler.');
+      for (const option of groupFilter.options) {
+        option.label = option.text + (available ? ' · ' + counts[option.value].toLocaleString(locale) : '');
+      }
+      const key = JSON.stringify(rows);
+      if (key !== groupKey) {
+        groupList.replaceChildren(...rows.map(groupRow));
+        groupKey = key;
+      }
+      groupPage = page;
+      groupPrev.disabled = page === 1;
+      groupNext.disabled = page === pages;
+      group.querySelector('[data-group-page]').textContent = t('Seite {v0} von {v1}', {v0: page, v1: pages});
+      group.querySelector('[data-group-pagination]').hidden = pages <= 1;
+      groupSlots.hidden = !slots.length;
+      const slotStates = {
+        ready: t('Bereit'), idle: t('Analyse ausstehend'), loading: t('Berechnung läuft …'),
+        waiting: t('Berechnung läuft …'), busy: t('Analyse ausstehend'),
+      };
+      groupSlots.querySelector('ul').replaceChildren(...slots.map(slot => {
+        const status = slot.inventory_stale ? t('Der Inventarstand ist veraltet.')
+          : slot.state === 'ready' && !slot.singles_complete ? t('Die Analyse ist unvollständig.')
+          : slotStates[slot.state] || analysisReasons[slot.reason] || t('Status unbekannt');
+        const at = slot.observed_at ? new Date(slot.observed_at * 1000).toLocaleString(locale) : '';
+        return node('li', [slot.slot, status, at].filter(Boolean).join(' · '));
+      }));
+      groupRefresh.disabled = working || queueNext;
+      groupTimer = setTimeout(() => loadGroup(queueNext), working || queueNext ? 2000 : 30000);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      if (error.status === 403) stopGroup(true);
+      groupMessage.textContent = error.message;
+      groupRefresh.disabled = false;
+      groupBatch = false;
+    }
   }
 
   function editCheck(row, slot) {
@@ -208,8 +324,7 @@ window.HUB_COOPERATION = (api, isRevealed) => {
     if (newlyReachable) checkMessage.append(' · ', t('Neu logisch erreichbar: {v0}', {v0: newlyReachable}));
     const visibleRows = rows.filter(row => query((row.name || '') + ' ' + (row.region || '')).includes(term) &&
       (filter === 'all' || filter === row.status || filter === 'later' && row.mark === 'later' || filter === 'reachable' && row.reachable));
-    checkMore.hidden = visibleRows.length <= checkLimit;
-    checkList.replaceChildren(...visibleRows.slice(0, checkLimit).map(row => {
+    bookmarkView(visibleRows, row => {
       const item = node('li');
       const text = node('div');
       const status = row.status === 'checked' ? t('Serverbestätigt erledigt') : row.status === 'open' ? t('Offen') : t('Status unbekannt');
@@ -224,8 +339,7 @@ window.HUB_COOPERATION = (api, isRevealed) => {
         if (row.name) item.append(taskRequest({location_id: row.id}, slot, 'check'));
       }
       return item;
-    }));
-    if (!visibleRows.length) checkList.append(node('li', t('Keine passenden gemerkten Checks.')));
+    }, {scope: slot, limit: checkLimit, more: checkMore, empty: t('Keine passenden gemerkten Checks.')});
     refreshMarkers(slot);
   }
 
@@ -350,20 +464,32 @@ window.HUB_COOPERATION = (api, isRevealed) => {
     panel.querySelectorAll('[data-cooperation-content]').forEach(part => { part.hidden = !value; });
     panel.querySelectorAll('[data-cooperation-locked]').forEach(part => { part.hidden = value; });
     if (value) {
+      if (visible(group)) loadGroup();
       if (visible(checks)) loadChecks();
       if (visible(tasks)) loadTasks();
     } else {
+      stopGroup(true);
       markers.clear();
       markerLoads.clear();
       checkData = null;
       taskList.replaceChildren();
-      checkList?.replaceChildren();
+      bookmarkView?.([], null);
       taskCount.textContent = taskMessage.textContent = '';
       if (checkMessage) checkMessage.textContent = '';
     }
   }
 
   checks?.addEventListener('toggle', () => { if (visible(checks)) loadChecks(); });
+  group?.addEventListener('toggle', () => { if (visible(group)) loadGroup(); else stopGroup(); });
+  groupRefresh?.addEventListener('click', () => loadGroup(true));
+  groupFilter?.addEventListener('change', () => {
+    groupPage = 1;
+    groupKey = null;
+    groupList.replaceChildren();
+    loadGroup();
+  });
+  groupPrev?.addEventListener('click', () => { groupPage--; loadGroup(); });
+  groupNext?.addEventListener('click', () => { groupPage++; loadGroup(); });
   tasks.addEventListener('toggle', () => { if (visible(tasks)) loadTasks(); });
   const filterChecks = () => { checkLimit = 40; renderChecks(); };
   checkSearch?.addEventListener('input', filterChecks);
@@ -387,8 +513,13 @@ window.HUB_COOPERATION = (api, isRevealed) => {
     }, taskMessage);
   }
   document.addEventListener('hub:round-players-visible', () => {
+    if (visible(group)) loadGroup();
     if (visible(checks)) loadChecks();
     if (visible(tasks)) loadTasks();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (visible(group)) loadGroup();
+    else if (document.hidden) stopGroup();
   });
   document.addEventListener('hub:round-data', event => {
     const evidence = JSON.stringify(event.detail);

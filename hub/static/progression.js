@@ -49,7 +49,7 @@
     if(!response.ok){const error=Error(data.error||t('Die Anfrage konnte nicht abgeschlossen werden.'));error.status=response.status;throw error;}
     return data;
   }
-  const cooperation = window.HUB_COOPERATION?.(api, () => revealed);
+  const cooperation = window.HUB_COOPERATION?.(api, () => revealed, checkView, disclose, reasons);
   function showTab(value){
     view=value;
     root.dataset.view=value;
@@ -726,8 +726,8 @@
         details.append(hintDisclosure(key, t('Neu erreichbare Checks anzeigen'), () => {
           const gainDetails = node('div');
           if (row.new_checks.length) {
-            const list = node('ul');
-            for (const id of row.new_checks) list.append(checkListItem(targets.get(id) || {id, name: String(id)}));
+            const list = node('div');
+            checkView(list)(row.new_checks.map(id => targets.get(id) || {id, name: String(id)}), checkListItem);
             gainDetails.append(node('strong', t('Neue Checks')), list);
           }
           if (row.new_regions.length) {
@@ -783,11 +783,70 @@
     return item;
   }
 
+  function checkView(container, className = '') {
+    const label = node('label', t('Ansicht'), 'small check-view-control');
+    const select = node('select');
+    select.append(new Option(t('Liste'), 'list'), new Option(t('Nach Spielgebiet'), 'area'));
+    label.append(select);
+    const output = node('div', null, 'check-view-results');
+    const expanded = new Set();
+    let update, context;
+    select.addEventListener('change', () => update());
+
+    return (rows, renderRow, {limit = rows.length, empty, scope, more} = {}) => {
+      if (context !== scope) expanded.clear();
+      context = scope;
+      update = () => {
+        const grouped = select.value === 'area';
+        if (more) more.hidden = grouped || rows.length <= limit;
+        if (!rows.length) {
+          output.replaceChildren();
+          container.replaceChildren(...(empty ? [node('p', empty, 'small muted')] : []));
+          return;
+        }
+        if (label.parentNode !== container) container.replaceChildren(label, output);
+        const list = entries => {
+          const result = node('ul', null, className);
+          result.append(...entries.map(renderRow));
+          return result;
+        };
+        if (!grouped) {
+          output.replaceChildren(list(rows.slice(0, limit)));
+          return;
+        }
+        const regions = new Map();
+        for (const row of rows) {
+          const region = row.region || null;
+          if (!regions.has(region)) regions.set(region, []);
+          regions.get(region).push(row);
+        }
+        output.replaceChildren(...[...regions].sort(([a], [b]) =>
+          a && b ? a.localeCompare(b, window.HUB_I18N.locale) : Number(!a) - Number(!b)
+        ).map(([region, entries]) => {
+          const area = node('details', null, 'check-view-area');
+          area.open = expanded.has(region);
+          area.append(node('summary', [region || t('Spielgebiet unbekannt'), number(entries.length)].join(' · ')));
+          disclose(area, () => list(entries));
+          area.addEventListener('toggle', () => {
+            if (!area.isConnected) return;
+            if (area.open) expanded.add(region);
+            else expanded.delete(region);
+          });
+          return area;
+        }));
+      };
+      update();
+    };
+  }
+
+  const reachableView = checkView($('progression-reachable'));
   function renderReachableList() {
     const list = $('progression-reachable');
-    list.replaceChildren();
-    if (!$('progression-reachable-details').open || !revealed) return;
-    list.append(...(reachableChecks.length ? reachableChecks.map(checkListItem) : [node('li', t('Keine offenen Checks erreichbar.'))]));
+    if (!$('progression-reachable-details').open || !revealed) {
+      list.replaceChildren();
+      return;
+    }
+    reachableView(reachableChecks, checkListItem, {scope: analyzedSlot, empty: t('Keine offenen Checks erreichbar.')});
   }
 
   $('progression-reachable-details').addEventListener('toggle', renderReachableList);
@@ -795,6 +854,7 @@
   function clearRecommendations() {
     resultsKey = shownInventory = null;
     reachableChecks = [];
+    reachableView([], null);
     for (const id of ['progression-pending-items', 'progression-helpful', 'progression-reachable', 'progression-reachable-count']) $(id).replaceChildren();
     $('progression-pending').hidden = $('progression-reachable-details').hidden = true;
   }

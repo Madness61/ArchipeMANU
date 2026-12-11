@@ -131,6 +131,11 @@
 .round-cooperation-list small { display: block; color: var(--muted); }
 .round-cooperation-list p { margin: 4px 0; white-space: pre-wrap; }
 .round-cooperation-list :is(details, form), .round-task-request > form { margin-top: 5px; }
+.check-view-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 6px; }
+.check-view-control select { max-width: 100%; }
+.check-view-area { border-bottom: 1px solid var(--line); padding-block: 5px; overflow-wrap: anywhere; }
+.check-view-area > summary, #round-group-progression details > summary { cursor: pointer; }
+#round-group-progression [data-group-pagination] { align-items: center; }
 .round-task-actions { flex-wrap: wrap; margin-block: 5px; }
 .round-task-request :is(label, button) { margin-top: 4px; }
 .round-task-request label:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 5px; }

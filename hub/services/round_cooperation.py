@@ -110,6 +110,11 @@ def bookmarks(build, user_id, slot):
     if not player:
         return dict(checks=[], ids=saved_ids, newly_reachable=0)
     locations = {row['location_id']: row['location'] for row in rows if row['finder'] == player['id']}
+    evidence = item_finder.manifest(build)
+    regions = {loc['id']: loc['region'] for loc in evidence['model']['locations']
+               if loc['player'] == player['id'] and type(loc['id']) is int
+               and locations.get(loc['id']) == loc.get('name') and loc['id'] in locations
+               and isinstance(loc.get('region'), str) and loc['region']} if evidence else {}
     observation = item_finder.observations(build, summary['players'], rows, require_current_room=True).get(player['id'])
     checked, missing = set(), set()
     analysis = {}
@@ -134,7 +139,8 @@ def bookmarks(build, user_id, slot):
     checks = []
     for row in saved:
         location = row['location_id']
-        checks.append(dict(id=location, name=locations.get(location), region=targets.get(location, {}).get('region'),
+        checks.append(dict(id=location, name=locations.get(location),
+                           region=regions.get(location) or targets.get(location, {}).get('region'),
                            mark=row['mark'], note=row['note'],
                            status='checked' if location in checked else 'open' if location in missing or location in targets else 'unknown',
                            stale=stale and location in checked,
@@ -143,7 +149,7 @@ def bookmarks(build, user_id, slot):
     return dict(checks=checks, ids=saved_ids, newly_reachable=sum(check['newly_reachable'] for check in checks))
 
 
-def create_task(build, user_id, own, form):
+def create_task(build, user_id, own, form, *, group_copy=None):
     slots = {slot['slot']: slot for slot in db.loads(build['snapshot']).get('slots', [])}
     personal = {slot['slot']: slot for slot in own}
     slot = form.get('slot', '')
@@ -153,7 +159,13 @@ def create_task(build, user_id, own, form):
     finder = location = item = None
     quantity = 1
     show_world = show_location = False
-    if kind == 'item':
+    if group_copy:
+        if kind != 'item' or slot != group_copy['recipient_slot']:
+            return False
+        title, item, finder, location = (group_copy[key] for key in ('item', 'item_id', 'finder', 'location_id'))
+        show_world = form.get('show_world') == '1'
+        show_location = show_world and form.get('show_location') == '1'
+    elif kind == 'item':
         if slot not in personal:
             return False
         placed = item_finder.find(build, own, recipient_slot=slot, limit=0)['rows']
@@ -185,11 +197,17 @@ def create_task(build, user_id, own, form):
         title = row['location'] if show_location else title
     if not title:
         return False
-    db.execute('''INSERT INTO round_tasks(build_id,created_by,slot,kind,title,note,created_at,finder,location_id,
-                  item_id,quantity,show_world,show_location,stream_safe) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-               (build['id'], user_id, slot, kind, title, note, time.time(), finder, location,
-                item, quantity, int(show_world), int(show_location),
-                int(form.get('stream_safe') == '1' and not show_world and not show_location)))
+    args = (build['id'], user_id, slot, kind, title, note, time.time(), finder, location,
+            item, quantity, int(show_world), int(show_location),
+            int(form.get('stream_safe') == '1' and not show_world and not show_location))
+    insert = '''INSERT INTO round_tasks(build_id,created_by,slot,kind,title,note,created_at,finder,location_id,
+                item_id,quantity,show_world,show_location,stream_safe)'''
+    if group_copy:
+        db.execute(insert + ''' SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+            SELECT 1 FROM round_tasks WHERE build_id=? AND slot=? AND kind='item' AND status!='done'
+            AND finder=? AND location_id=? AND item_id=?)''', (*args, build['id'], slot, finder, location, item))
+    else:
+        db.execute(insert + ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', args)
     return True
 
 

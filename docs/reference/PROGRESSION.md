@@ -23,7 +23,7 @@ Nur `mode=goal` ruft `progression/goals.py` auf. Der eigene Button startet diese
 - Ein separater Prozess, 90 Sekunden harte Gesamtlaufzeit, 2 GiB Prozessspeicher; 12 Sekunden weiches Analysebudget.
 - Eine Worker-Warteschlange, maximal vier aktive/ausstehende Aufträge; gemeinsamer AP-Lock. Ein hängender einzelner AP-Regelaufruf kann erst durch das Prozesslimit gestoppt werden.
 - Cache-Schlüssel enthält Modus, Algorithmusversion, Seed-Evidenz, Inventar und Checkzustand. Veraltete Paar-Caches werden nicht wiederverwendet. Empfangs-/Checkänderungen erzeugen einen neuen Schlüssel.
-- GET startet niemals einen Job; POST benötigt Anmeldung, eigene Slotrechte, Spoilerfreigabe, CSRF und Rate-Limit. Race sperrt auch direkte API-Aufrufe.
+- GET startet niemals einen Job. POST benötigt Anmeldung, Spoilerfreigabe, CSRF und Rate-Limit. Persönliche Ergebnisse bleiben auf eigene Slots beschränkt. Die Gruppenansicht erfordert einen eigenen Rundenslot. Race sperrt auch direkte API-Aufrufe.
 - Item-Link-Gruppen bleiben ausdrücklich nicht unterstützt. Echte lokale Story-/Speicherzustände werden nicht gelesen. Ein in AP erreichbarer Check kann lokale Spielaktionen voraussetzen.
 - Bereitschaft, Konsole, Suchfunktion und Seed-Generierung sind von einem fehlgeschlagenen Hilfsjob unabhängig. Historische Seeds ohne Evidenz behalten die Itemsuche, sofern verifizierte Platzierungen vorliegen.
 
@@ -32,3 +32,7 @@ Nur `mode=goal` ruft `progression/goals.py` auf. Der eigene Button startet diese
 Zehn hilfreiche Items sichtbar, weitere per **Mehr anzeigen**. Jede Karte nennt konkrete Fundorte, Finder/Welt und separat bestätigten Check-/Empfangsstatus; zusätzliche Kopien und neue Checks bleiben aufklappbar. Typen ohne Einzeleffekt sind eingeklappt und können später/in Kombination wichtig sein. Keine Aussage, dass viele Checks ein notwendiges Zielitem beweisen.
 
 Der globale Finder nutzt ausschließlich validierte `item_placements.json`-Daten. Events, Startinventar und Gruppenslots sind keine normalen Platzierungen. Zeitstempel kennzeichnen Beobachtungsstände, keine erfundenen Fundzeiten. [API-Vertrag](API.md), [Tests und native Spiele](../DEVELOPMENT.md).
+
+**Gemeinsame Progression** verbindet offene Progression-Items in fremden Welten mit der Einzelitemanalyse beider Slots. Der Finder bestimmt die logische Erreichbarkeit, der Empfänger den theoretischen Gewinn durch genau ein Exemplar. Fehlende, veraltete oder unvollständige Evidenz lässt den jeweiligen Wert unbekannt. Die Ansicht zeigt die Beobachtungszeit je Slot. Fundwelt und Fundort lassen sich stufenweise aufdecken. Eine erreichbare Kopie mit nachgewiesenem Einzeleffekt kann als gemeinsame Aufgabe übernommen werden.
+
+Offene Checks, neue Checks pro Empfehlung und persönliche Check-Merklisten lassen sich nach der beim Seed erfassten APWorld-Region anzeigen. Jede aufklappbare Region zeigt die Anzahl der passenden Checks. Ältere Platzierungen ohne Gebietsangabe erscheinen unter **Spielgebiet unbekannt**.

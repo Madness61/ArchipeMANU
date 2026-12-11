@@ -603,6 +603,88 @@ class RealProgressionTests(unittest.TestCase):
         roms.assert_archive_safe(archive, [metadata])
         self.assertEqual(roms.file_metadata(original), metadata)
 
+    def test_group_progression_with_real_cross_world_seed(self):
+        from hub import ap_bridge, config, db
+        from hub.app import create_app
+        from werkzeug.security import generate_password_hash
+
+        root = self.root / 'group-progression'
+        players, output = root / 'players', root / 'output'
+        players.mkdir(parents=True)
+        output.mkdir()
+        names = ('GroupA', 'GroupB')
+        for name in names:
+            (players / f'{name}.yaml').write_text(
+                f'name: {name}\ngame: ChecksFinder\nChecksFinder:\n  non_local_items: [Map Width, Map Height, Map Bombs]\n',
+                encoding='utf-8')
+        env = {key: value for key, value in os.environ.items() if not key.startswith(('HUB_', 'AP_'))}
+        env.update(PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
+        generated = subprocess.run(
+            [str(AP_PYTHON), str(PROJECT/'ap_runner.py'), 'generate', '--players', str(players),
+             '--out', str(output), '--seed', '20261118', '--spoiler', '0'],
+            cwd=self.source, env=env, capture_output=True, timeout=180)
+        (self.artifacts/'group-generation.log').write_bytes(generated.stdout + generated.stderr)
+        self.assertEqual(generated.returncode, 0)
+        evidence = json.loads((output/'progression_seed.json').read_text(encoding='utf-8'))
+        data = root/'hub-data'
+        with patch.multiple(config, DATA=data, DB_PATH=data/'hub.db', SESSIONS=data/'sessions',
+                            SCHEMAS=data/'schemas', APWORLDS=data/'apworlds',
+                            AP_SOURCE=self.source, AP_PYTHON=AP_PYTHON), patch.object(ap_bridge, 'start_extract'):
+            app = create_app()
+            app.config.update(TESTING=True)
+            with app.app_context():
+                slots = []
+                for name in names:
+                    uid = db.execute('INSERT INTO users(username,slot_name,password_hash) VALUES (?,?,?)',
+                                     (name, name, generate_password_hash('p')))
+                    slots.append(dict(slot=name, game='checksFinder', game_name='ChecksFinder', player_id=uid))
+                sid = db.execute("INSERT INTO sessions(name,created_by,locked) VALUES ('Group progression',?,1)",
+                                 (slots[0]['player_id'],))
+                snap = dict(race=False, slots=slots, yamls=evidence['yamls'])
+                stats = (output/'item_distribution.json').read_text(encoding='utf-8')
+                bid = db.execute("INSERT INTO seed_builds(session_id,status,snapshot,stats_json,created_at) "
+                                 "VALUES (?,'succeeded',?,?,'today')", (sid, db.dumps(snap), stats))
+                hid = db.execute("INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at) "
+                                 "VALUES (?,'127.0.0.1',1234,?,'today')", (bid, slots[0]['player_id']))
+                uids = {slot['slot']: slot['player_id'] for slot in slots}
+                for player in evidence['model']['players']:
+                    pid = player['id']
+                    missing = [loc['id'] for loc in evidence['model']['locations']
+                               if loc['player'] == pid and type(loc['id']) is int]
+                    live = dict(slot=pid, team=0, checked=[], missing=missing, received=[])
+                    db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)',
+                               (bid, player['name'], hid, uids[player['name']], db.dumps(live), time.time()))
+            folder = config.SESSIONS/'_seeds'/str(bid)
+            shutil.copytree(players, folder/'players')
+            shutil.copytree(output, folder/'output')
+            client = app.test_client()
+            client.get('/login')
+
+            def post(path, **values):
+                with client.session_transaction() as session:
+                    csrf = session['_csrf']
+                return client.post(path, data=dict(_csrf=csrf, **values))
+
+            self.assertEqual(post('/login', username=names[0], password='p').status_code, 302)
+            url = f'/sessions/{sid}/builds/{bid}/progression'
+            self.assertEqual(post(url+'/consent', reveal='1').status_code, 200)
+            self.assertEqual(client.get(url+'/group').json['counts']['unknown'], 50)
+            self.assertEqual(post(url+'/group').status_code, 200)
+            deadline = time.monotonic() + 150
+            while time.monotonic() < deadline:
+                result = client.get(url+'/group').json
+                states = {slot['state'] for slot in result['slots']}
+                if states == {'ready'} or 'unsupported' in states:
+                    break
+                if states <= {'idle', 'ready'}:
+                    self.assertEqual(post(url+'/group').status_code, 200)
+                time.sleep(.25)
+            self.assertEqual(states, {'ready'}, result['slots'])
+            self.assertEqual(result['counts'], dict(reachable=10, unreachable=40, unknown=0))
+            for row in result['rows']:
+                self.assertNotEqual(row['finder_slot'], row['recipient_slot'])
+                self.assertEqual(row['gain'], dict(checks=1, regions=0))
+
     def test_05_shared_console_with_real_archipelago_multiserver(self):
         """Real AP seed/server, one reader and two automatically mapped writers."""
         from hub import config,db,ap_bridge,ap_console,recording
