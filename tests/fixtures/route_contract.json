@@ -751,6 +751,14 @@
     ]
   },
   {
+    "rule": "/sessions/<int:sid>/builds/<int:build_id>/progression/group",
+    "endpoint": "progression.group",
+    "methods": [
+      "GET",
+      "POST"
+    ]
+  },
+  {
     "rule": "/sessions/<int:sid>/builds/<int:build_id>/progression/cooperation",
     "endpoint": "progression.cooperation_data",
     "methods": [

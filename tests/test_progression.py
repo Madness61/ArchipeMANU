@@ -75,6 +75,105 @@ class FinderTests(unittest.TestCase):
         self.assertFalse(self.post(url, {'action': 'forget', 'location': 10}).json['marked'])
         self.assertEqual(self.client.get(status_url).json['checks'], [])
 
+    def test_bookmark_uses_seed_area_even_for_checked_or_unobserved_locations(self):
+        from progression_model import digest
+
+        self.grant()
+        url = self.url + '/cooperation'
+        self.post(url, {'action': 'bookmark', 'location': 10})
+        model = dict(players=self.players, locations=[
+            dict(player=1, id=10, name='Tower', region='Castle exterior', item=None),
+            dict(player=2, id=10, name='Tower', region='Another world', item=None),
+        ])
+        evidence = dict(version=1, source='archipelago_generated_logic', seed=123, model=model,
+                        model_hash=digest(model), yamls={})
+        self.output.joinpath('progression_seed.json').write_text(db.dumps(evidence), encoding='utf-8')
+        with self.app.app_context():
+            db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)',
+                       (self.bid, 'Host', self.hid, 1, db.dumps(dict(checked=[10], missing=[], received=[])), time.time()-600))
+        check, = self.client.get(url + '?view=checks').json['checks']
+        self.assertEqual((check['status'], check['region'], check['reachable']), ('checked', 'Castle exterior', None))
+        evidence['model_hash'] = 'corrupt'
+        self.output.joinpath('progression_seed.json').write_text(db.dumps(evidence), encoding='utf-8')
+        self.assertIsNone(self.client.get(url + '?view=checks').json['checks'][0]['region'])
+
+    def test_group_progression_reuses_slot_jobs_and_only_shares_verified_gains(self):
+        from progression_model import digest
+
+        url = self.url + '/group'
+        tasks = self.url + '/cooperation'
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.grant()
+        self.grant(self.friend)
+        self.assertEqual(self.outsider.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, data={}).status_code, 403)
+        model = dict(players=self.players, locations=[
+            dict(player=row['finder'], id=row['location_id'], item=dict(player=row['recipient'], id=row['item_id']))
+            for row in self.rows
+        ])
+        evidence = dict(version=1, source='archipelago_generated_logic', seed=123, model=model,
+                        model_hash=digest(model), yamls={})
+        self.output.joinpath('progression_seed.json').write_text(db.dumps(evidence), encoding='utf-8')
+        with self.app.app_context():
+            snap = db.loads(db.query('SELECT snapshot FROM seed_builds WHERE id=?', (self.bid,), one=True)['snapshot'])
+            snap['yamls'] = {}
+            db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?', (db.dumps(snap), self.bid))
+            for uid, name, missing in [(1, 'Host', [10, 11]), (2, 'Friend', [20, 21, 22, 23])]:
+                db.execute('INSERT INTO progression_live VALUES (?,?,?,?,?,?)',
+                           (self.bid, name, self.hid, uid,
+                            db.dumps(dict(slot=uid, checked=[], missing=missing, received=[])), time.time()))
+
+        def finish(work):
+            future = Future()
+            work()
+            future.set_result(None)
+            return future
+
+        def analyze(payload):
+            uid = payload['live']['slot']
+            targets = [dict(id=loc, name=str(loc)) for loc in payload['live']['missing']]
+            singles = [dict(items=[dict(name='Sword', count=1, locations=[
+                dict(finder=2, location_id=20), dict(finder=2, location_id=21),
+            ])], new_checks=[11], new_regions=['Caves'])] if uid == 1 else []
+            return dict(state='ready', targets=targets, reachable=targets[:1], singles=singles,
+                        singles_complete=uid == 1, private_details='omitted')
+
+        with (patch.object(progression._pool, 'submit', side_effect=finish) as submit,
+              patch.object(progression, 'run_worker', side_effect=analyze),
+              patch.object(ap_bridge, 'ap_ready', return_value=True),
+              patch.object(ap_bridge, 'trusted_custom_execution', return_value=True)):
+            self.assertEqual(self.client.get(url).json['counts'], dict(reachable=0, unreachable=0, unknown=3))
+            submit.assert_not_called()
+            self.assertEqual(self.post(url, {}).status_code, 200)
+            self.assertEqual(submit.call_count, 2)
+            response = self.friend.get(url)
+            self.assertNotIn(b'private_details', response.data)
+            sword, key = response.json['rows']
+            self.assertEqual((sword['finder_slot'], sword['recipient_slot'], sword['gain']),
+                             ('Friend', 'Host', dict(checks=1, regions=1)))
+            self.assertEqual((key['item'], key['gain']), ('Key', None))
+            unavailable, = self.client.get(url + '?reachability=unreachable').json['rows']
+            self.assertEqual(unavailable['location_id'], 21)
+            request = dict(action='create_group_task', kind='item', slot='Host', item=51, finder=2, location=20)
+            self.assertEqual(self.post(tasks, request | {'location': 21}, client=self.friend).status_code, 409)
+            self.assertEqual(self.post(tasks, request | {'item': 50}, client=self.friend).status_code, 409)
+            for _ in range(2):
+                self.assertEqual(self.post(tasks, request, client=self.friend).status_code, 200)
+            task, = self.client.get(tasks).json['tasks']
+            self.assertEqual((task['slot'], task['title']), ('Host', 'Sword'))
+            self.assertNotIn('world', task)
+            self.assertNotIn('location', task)
+            self.assertEqual(self.client.get(self.url + '/analysis?slot=Host&overview=1').json['state'], 'ready')
+            self.post(url, {}, client=self.friend)
+            self.assertEqual(submit.call_count, 2)
+            with self.app.app_context():
+                db.execute("UPDATE progression_live SET observed_at=? WHERE slot_name='Friend'", (time.time()-301,))
+            unknown = self.client.get(url + '?reachability=unknown').json
+            self.assertEqual([row['reachability'] for row in unknown['rows']], ['unknown', 'unknown'])
+            self.assertEqual(self.post(tasks, request, client=self.friend).status_code, 409)
+            self.post(self.url + '/consent', {'reveal': '0'}, client=self.friend)
+            self.assertEqual(self.friend.get(url).status_code, 403)
+
     def test_shared_task_exact_copy_receipt_and_voluntary_assignment(self):
         from hub.services.console_journal import record
 
@@ -394,7 +493,7 @@ class FinderTests(unittest.TestCase):
         with self.app.app_context():
             snap=db.loads(db.query('SELECT snapshot FROM seed_builds WHERE id=?',(self.bid,),one=True)['snapshot']);snap['race']=True
             db.execute('UPDATE seed_builds SET snapshot=? WHERE id=?',(db.dumps(snap),self.bid))
-        for suffix in ('','/state','/items','/analysis','/cooperation'):
+        for suffix in ('','/state','/items','/analysis','/cooperation','/group'):
             self.assertEqual(self.client.get(self.url+suffix).status_code,403)
         self.assertEqual(self.post(self.url+'/analysis',{}).status_code,403)
 

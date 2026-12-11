@@ -92,21 +92,23 @@ def observations(build, players, rows=None, *, require_current_room=False):
             except (ValueError, KeyError, TypeError):
                 items = None
         remaining={r['location_id'] for r in (rows or []) if r['finder']==player['id']}
-        missing=sorted(remaining-set(checked)) if (set(checked)<=remaining and
-            totals.get(pair,{}).get('total_locations')==len(remaining)) else []
+        checks_complete = set(checked) <= remaining and totals.get(pair, {}).get('total_locations') == len(remaining)
+        missing = sorted(remaining - set(checked)) if checks_complete else []
         result[player['id']] = (dict(slot=player['id'],team=0,checked=checked,missing=missing,
-            received=parsed, received_complete=isinstance(items,list)), at,'webhost')
+            checks_complete=checks_complete, received=parsed, received_complete=isinstance(items,list)), at,'webhost')
     return result
 
 
 def find(build, own, query='', category='all', owner='all', status='all', page=1, limit=50, *,
-         recipient_slot=None, finder_slot=None, receipt_filter='all', include_sends=False, location_query=''):
-    summary, rows = placements(build)
+         recipient_slot=None, finder_slot=None, receipt_filter='all', include_sends=False, location_query='',
+         placement_data=None, observed=None):
+    summary, rows = placement_data if placement_data is not None else placements(build)
     if rows is None:
         return dict(available=False, rows=[], total=0, pages=0, page=1)
     players = {p['id']:p for p in summary['players']}
     names = {slot['slot'] for slot in own}
-    observed = observations(build,summary['players'],rows)
+    if observed is None:
+        observed = observations(build,summary['players'],rows)
     checks = {pid: (set(state['checked']), set(state.get('missing', ())), at)
               for pid, (state, at, _) in observed.items()}
     receipts = {

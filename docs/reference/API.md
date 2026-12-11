@@ -243,6 +243,9 @@ Präfix: `/sessions/<sid>/builds/<build_id>/progression`. Alle Antworten privat/
 | `GET /items` | `q`, `category=all/progression/useful/filler/trap`, `owner=all/mine`, `status=all/checked/unchecked/unknown`, `page`, `limit=1..50` (Standard 50, Inline-Suche 5) |
 | `GET /analysis` | Eigener `slot`, `mode=items/goal`; liest Cache/Status, startet nichts |
 | `POST /analysis` | Dieselben Felder; startet ausdrücklich einen begrenzten, separat gecachten Auftrag |
+| `GET /group` | Offene Progression-Items für andere Slots, mit `reachability=reachable/unreachable/unknown` und `page`. Liefert den theoretischen Gewinn als Check- und Gebietszahl oder `null`, dazu Analysestände je Slot. |
+| `POST /group` | Dieselbe Ansicht, mit Start noch ausstehender Einzelitemanalysen über die vorhandene Warteschlange. |
+| `POST /cooperation` | `action=create_group_task`, `kind=item`, `slot`, `item`, `finder`, `location`. Prüft die aktuell erreichbare Kopie und ihren Einzeleffekt vor dem Speichern der Aufgabe. |
 
 Die optionale eingeklappte Check-/Bereichsauswahl verwendet `target_kind/target_id/target_name`. Sie wird validiert und mit den bereits berechneten Check-/Regionsmengen verglichen (`target_reachable`, je Einzelitem `target_reached`). Sie startet keine zusätzliche Ziel-, Paar- oder Kandidatensuche und verändert die Sortierung nicht.
 

@@ -5,6 +5,7 @@ from progression_model import digest
 from . import ap_bridge, auth, console_routes, db, i18n, progression, live_store, rounds
 from .services.item_finder import helpful_singles, player_items
 from .services import round_cooperation as cooperation
+from .services import group_progression
 
 bp = Blueprint('progression',__name__)
 PREFIX = '/sessions/<int:sid>/builds/<int:build_id>/progression'
@@ -120,6 +121,25 @@ def own_slot(own):
     return slot
 
 
+@bp.route(PREFIX+'/group', methods=['GET', 'POST'])
+def group(sid, build_id):
+    _, build, own = access(sid, build_id)
+    if not own:
+        abort(403)
+    reachability = request.args.get('reachability', 'reachable')
+    page = request.args.get('page', 1, type=int)
+    if reachability not in group_progression.REACHABILITY or page < 1:
+        abort(400)
+    start = request.method == 'POST'
+    if start:
+        if build['completed_at']:
+            abort(409)
+        limited = auth.consume_attempt('progression-analysis', str(g.user['id']), 30)
+        if limited:
+            return limited
+    return jsonify(group_progression.overview(build, reachability, page, start))
+
+
 @bp.route(PREFIX+'/cooperation', methods=['GET', 'POST'])
 def cooperation_data(sid, build_id):
     _, build, own = access(sid, build_id)
@@ -158,6 +178,16 @@ def cooperation_data(sid, build_id):
         return jsonify(marked=marked)
     if action == 'create_task':
         accepted = cooperation.create_task(build, uid, own, form)
+    elif action == 'create_group_task':
+        if not own:
+            abort(403)
+        limited = auth.consume_attempt('progression-analysis', str(uid), 30)
+        if limited:
+            return limited
+        copy = group_progression.task_candidate(build, form)
+        if not copy:
+            abort(409, 'Diese Empfehlung hat sich geändert. Aktualisiere die Gruppenanalyse.')
+        accepted = cooperation.create_task(build, uid, own, form, group_copy=copy)
     else:
         task_id = form.get('task', type=int)
         if task_id is None or not 1 <= task_id < 2**63:

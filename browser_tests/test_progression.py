@@ -106,6 +106,16 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             assert previous_posts == len(item_posts)
             panel.locator('#progression-reachable-count').click()
             expect(panel.locator('#progression-reachable')).to_contain_text('Open Check')
+            reachable = panel.locator('#progression-reachable')
+            reachable.locator('select').select_option('area')
+            area_summary = reachable.get_by_text('Village · 1', exact=True)
+            expect(area_summary).to_be_visible()
+            expect(reachable.get_by_text('Open Check', exact=False)).to_have_count(0)
+            area_summary.click()
+            expect(reachable.get_by_role('button', name='Check merken' if language == 'de' else 'Bookmark check')).to_be_visible()
+            area_summary.click()
+            expect(reachable.get_by_text('Open Check', exact=False)).to_have_count(0)
+            reachable.locator('select').select_option('list')
             panel.locator('#progression-reachable-count').click()
             with a.expect_response(lambda response:'/progression/analysis' in response.url and response.request.method=='POST'):
                 panel.locator('#progression-refresh').click()
@@ -132,6 +142,9 @@ def test_global_finder_and_progression_fallback_languages_themes(actors,artifact
             expect(details).not_to_contain_text('New Check')
             details.locator(':scope > details > summary').click()
             expect(details).to_contain_text('New Check')
+            details.locator('.check-view-control select').select_option('area')
+            details.get_by_text('Fortress · 1', exact=True).click()
+            expect(details.locator('.check-view-area')).to_contain_text('New Check')
             expect(details).not_to_contain_text('Already found')
             copies = details.locator('.progression-copy-list > li')
             expect(copies).to_have_count(4)
@@ -315,16 +328,54 @@ def test_bookmarks_and_tasks_from_finder_remain_personal_or_explicitly_shared(ac
     bookmarks.get_by_label('Private Notiz').fill('Meine private Route')
     bookmarks.get_by_role('button', name='Speichern', exact=True).click()
     expect(bookmarks.locator('[data-bookmark-list]')).to_contain_text('Meine private Route')
+    bookmarks.locator('[data-bookmark-list] > label select').select_option('area')
+    bookmarks.get_by_text('Spielgebiet unbekannt · 1', exact=True).click()
+    expect(bookmarks.locator('.check-view-area')).to_contain_text('Meine private Route')
+    bookmarks.locator('[data-bookmark-query]').fill('No such check')
+    expect(bookmarks.locator('[data-bookmark-list]')).to_contain_text('Keine passenden gemerkten Checks.')
+    bookmarks.locator('[data-bookmark-query]').fill(location)
+    expect(bookmarks.locator('.check-view-area[open]')).to_contain_text(location)
+    bookmarks.locator('[data-bookmark-list] > label select').select_option('list')
+    bookmarks.locator('[data-bookmark-query]').clear()
     tasks = alice.locator('#round-tasks')
     tasks.locator(':scope > summary').click()
     expect(tasks.locator('[data-task-list]')).to_contain_text(name)
     expect(tasks.locator('[data-task-list]')).not_to_contain_text('Meine private Route')
+
+    group = alice.locator('#round-group-progression')
+    group_posts = []
+    def group_data(route):
+        if route.request.method == 'POST':
+            group_posts.append(route.request.url)
+        rows = [dict(item='Team key', item_id=51, finder=1, finder_slot='Alice', recipient_slot='Bob',
+                     location='Tower chest', location_id=10, reachability='reachable', gain=dict(checks=2, regions=1))]
+        if 'reachability=unknown' in route.request.url:
+            rows = [dict(rows[0], reachability='unknown', gain=None)]
+        route.fulfill(json=dict(rows=rows if group_posts else [], slots=[], available=True, page=1, pages=1,
+                                counts=dict(reachable=int(bool(group_posts)), unreachable=0, unknown=1)))
+    alice.route('**/progression/group?*', group_data)
+    group.locator(':scope > summary').click()
+    expect(group.locator('[data-group-message]')).to_contain_text('die Erreichbarkeit unbekannt')
+    assert group_posts == []
+    group.get_by_role('button', name='Gruppe analysieren').click()
+    expect(group.locator('[data-group-list]')).to_contain_text('Für Bob · +2 Checks · +1 Bereich')
+    expect(group.locator('[data-group-list]')).not_to_contain_text('Tower chest')
+    group.get_by_text('Fundwelt aufdecken', exact=True).click()
+    expect(group.get_by_text('Findet: Alice', exact=True)).to_be_visible()
+    expect(group.locator('[data-group-list]')).not_to_contain_text('Tower chest')
+    group.get_by_text('Konkreten Fundort aufdecken', exact=True).click()
+    expect(group.get_by_text('Tower chest', exact=True)).to_be_visible()
+    group.locator('[data-group-filter]').select_option('unknown')
+    expect(group.get_by_text('Progressionsgewinn unbekannt', exact=False)).to_be_visible()
+    expect(group.get_by_text('In gemeinsame Aufgaben übernehmen', exact=True)).to_have_count(0)
+    group.locator('[data-group-filter]').select_option('reachable')
+    expect(group.get_by_text('In gemeinsame Aufgaben übernehmen', exact=True)).to_be_visible()
     for language, theme in [('de', 'dark'), ('en', 'light')]:
         alice.set_viewport_size(dict(width=1365, height=920))
         set_preference(alice, 'language', language)
         set_preference(alice, 'theme', theme)
         alice.locator('[data-round-view=players]').click()
-        for section in (bookmarks, tasks):
+        for section in (group, bookmarks, tasks):
             if section.get_attribute('open') is None:
                 section.locator(':scope > summary').click()
         for width in (1365, 390):
