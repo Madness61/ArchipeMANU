@@ -394,6 +394,7 @@
       line.className = 'console-line console-' + entry.kind;
       line.dataset.at = entry.at;
       line.dataset.eventId = String(entry.id);
+      if (entry.has_cause === false) line.dataset.pendingDeath = entry.id.split(':')[1];
       if (entry.flags & 1) line.classList.add('console-progression');
       if (entry.packet_type === 'Goal') line.classList.add('console-goal');
       if (entry.hint_key && entry.visibility === 'personal') line.dataset.privateHint = entry.hint_key;
@@ -541,6 +542,11 @@
       } else {
         if (cursor) params.set('after', cursor);
         if (deathCursor) params.set('death_after', deathCursor);
+        if (!streaming && !background && deathCursor) {
+          for (const row of [...log.querySelectorAll('[data-pending-death]')].slice(-100)) {
+            params.append('pending_death', row.dataset.pendingDeath);
+          }
+        }
       }
       const data = await api('/data?' + params, null, request.signal);
       readFailures = 0;
@@ -629,6 +635,14 @@
         ? 'ok' : showLaunch && launch.state==='error' || ['error','action_required'].includes(shared.state) ? 'err' : '');
       document.dispatchEvent(new CustomEvent('hub:console-state',{detail:data}));
       fail(archived ? '' : showLaunch ? launch.error || '' : retrying(shared) ? '' : shared.error || '');
+      for (const [id, cause] of Object.entries(data.supplied_causes || {})) {
+        const row = log.querySelector('[data-pending-death="' + CSS.escape(id) + '"]');
+        if (row) {
+          row.lastElementChild.append(': ' + cause);
+          delete row.dataset.pendingDeath;
+          followLatest();
+        }
+      }
       append([...data.events, ...(data.deathlinks || []).map(entry => ({...entry, id: 'deathlink:' + entry.id}))],previous,historyLoaded && !previous);
       if (previous || !deathCursor) olderDeaths = (data.deathlinks?.length || 0) >= data.limit;
       if (previous || !cursor) olderEvents = data.events.length >= data.limit;

@@ -1158,7 +1158,12 @@
       } else fail(error.message);
     } finally {
       context.controller = null;
-      if (analysisIsActive(context)) button.disabled = false;
+      if (analysisIsActive(context)) {
+        button.disabled = false;
+        if (context.live && context.watching && evidence !== undefined && evidence !== personalEvidence.get(slot)) {
+          checkForAnalysisChanges();
+        }
+      }
     }
   }
 

@@ -343,6 +343,14 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
     expect(page.locator('[data-visit-events]')).to_contain_text('Lost in fog')
     expect(log).to_contain_text('Lost in fog')
     assert log.evaluate('n => n.scrollTop') == 100
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("""INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,observed_at)
+            VALUES (?,'late','Emilia','Emilia',2,?)""", (bid, time.time()))
+    expect(log.locator('[data-pending-death]')).to_have_count(1, timeout=12000)
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE deathlink_events SET cause='Late cause' WHERE event_key='late'")
+    expect(log).to_contain_text('Late cause', timeout=12000)
+    expect(log.locator('.console-deathlinks')).to_have_count(2)
     page.locator('[data-live-lock]').click()
     expect(page.locator('#live-reachable li')).to_have_count(0)
     page.reload()

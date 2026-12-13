@@ -154,6 +154,12 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertEqual(first['events'], [])
         self.assertEqual(len(first['deathlinks']), 100)
         oldest = first['deathlinks'][0]['id']
+        params = dict(pending_death=str(oldest), death_after=first['deathlink_cursor'])
+        updated = self.client.get(url, query_string=params).json
+        self.assertEqual(updated['supplied_causes'], {str(oldest): 'fell'})
+        self.assertEqual(updated['deathlinks'], [])
+        stream = self.client.get(url, query_string=dict(params, stream=1)).json
+        self.assertNotIn('supplied_causes', stream)
         previous = self.client.get(url, query_string={'kind': 'deathlinks', 'death_before': oldest}).json
         self.assertEqual(len(previous['deathlinks']), 5)
         self.assertIn('<img>', previous['deathlinks'][0]['text'])

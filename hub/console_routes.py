@@ -5,7 +5,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, make_response, rend
 from werkzeug.exceptions import HTTPException
 
 from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics, mvp, rounds
-from .services.console_journal import identities, deathlink_messages, technical_events
+from .services.console_journal import identities, deathlink_messages, supplied_causes, technical_events
 from .services import round_cooperation, round_recap, round_visits
 
 bp = Blueprint("console", __name__)
@@ -226,6 +226,7 @@ def data(sid, build_id):
                    game_client_connection=slot_status.get(personal['slot'], {}).get('state', 'unknown'),
                    players=players, events=rows, cursor=rows[-1]["id"] if rows else after,
                    deathlinks=deaths, deathlink_cursor=deaths[-1]['id'] if deaths else death_after,
+                   supplied_causes=supplied_causes(build_id, request.args.getlist('pending_death')),
                    catalog_version=catalog_version, endpoint_id=endpoint["id"] if endpoint else None,
                    server=dict(host=endpoint["host"], port=endpoint["port"], room_url=endpoint["room_url"],
                                auto_port=bool(linked and linked["auto_host"] and not build['completed_at'])) if endpoint else None,

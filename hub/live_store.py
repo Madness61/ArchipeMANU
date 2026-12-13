@@ -469,7 +469,7 @@ def goals_reached(build):
     return all(slot['slot'] in reached for slot in slots)
 
 
-def round_summary(linked, build, *, use_console=True):
+def round_summary(linked, build, *, use_console=True, viewer_id=None):
     """Verified per-slot snapshots for the round. History stays in the dashboard."""
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
@@ -541,7 +541,7 @@ def round_summary(linked, build, *, use_console=True):
         players.append(dict(name=name, game=slot['game_name'], checks=checks, total=total, goal=goal,
                             progress=live_metrics.percent(checks, total), received=None if race else received,
                             observed_at=iso(at), stale=not at or (not build['completed_at'] and now - at > 120)))
-        if not race:
+        if not race and viewer_id is not None and slot.get("player_id") == viewer_id:
             # Exclude polling timestamps, chat and changes to other inventories.
             evidence = [hosted_id, linked['tracker_id'] if linked else None, players[-1]['stale'],
                         local['payload'] if local else None, sorted(checked),
