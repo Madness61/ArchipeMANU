@@ -121,7 +121,9 @@ class CommunityTests(unittest.TestCase):
         self.assertNotIn(b"Private closed round",host_page.data)
         self.assertEqual(host_page.data.count(b'data-round-id="1"'),1)
         navigation=host_page.data.split(b'id="main-navigation"',1)[1].split(b'</nav>',1)[0]
-        self.assertEqual(navigation.count(b'<a '),3)
+        self.assertEqual(navigation.count(b'<a '),2)
+        self.assertIn(b"Private closed round", self.host.get('/?manage=1').data)
+        self.assertIn(b'>Runden</span>', navigation)
         self.assertIn(b"Private closed round",self.friend.get("/").data)
 
     def test_ui_library_combines_search_type_and_status_filters(self):

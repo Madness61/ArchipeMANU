@@ -71,14 +71,14 @@ def mixed_runs(build, slots, use_console, manual, endpoints):
     return observed_reset or len(contexts) > 1 or len(endpoint_keys) > 1 or not use_console
 
 
-def companion(build, endpoint):
+def companion(build, endpoint, *, fresh=False):
     """The statistics overview and recorded DeathLinks without journal or chart data."""
     cache = current_app.extensions.setdefault('companion_round_cache', OrderedDict())
     address = (endpoint['id'], endpoint['port']) if endpoint else None
     key = (str(config.DB_PATH), build['id'], address, build['completed_at'])
     now = time.monotonic()
     cached = cache.get(key)
-    if cached and now - cached[0] < 6:
+    if not fresh and cached and now - cached[0] < 6:
         return cached[1], cached[2]
     slots = db.loads(build['snapshot'])['slots']
     tracker, use_console, manual, endpoints = observation_context(build)

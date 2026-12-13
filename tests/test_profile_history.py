@@ -242,9 +242,9 @@ class ProfileHistoryTests(unittest.TestCase):
     def test_deathlink_discovery_requires_an_actual_world_setting(self):
         self.prepare()
         def card():
-            page = self.client.get('/games')
+            page = self.client.get('/games/test_world')
             self.assertEqual(page.status_code, 200)
-            return re.search(r'<article[^>]*class="[^"]*game-card[^\"]*"[^>]*>(.*?)</article>', page.text, re.S)[1]
+            return page.text
         with self.app.app_context():
             db.execute('UPDATE users SET overrides=? WHERE id=1', (db.dumps({'death_link': True}),))
         self.assertNotIn('DeathLink-Einstellung vorhanden', card())

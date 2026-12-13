@@ -166,17 +166,19 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     });
   }
 
+  let activeVisit = false, visitVersion, visibleVersion, visitEpoch = 0, visibleChecks;
+  const present = () => visit && !disposed && !document.hidden && !visit.closest('[data-round-panel]')?.hidden;
   const visitedTime = at => new Date(at * 1000).toLocaleString(locale);
   function renderVisit(data) {
     const status = visit.querySelector('[data-visit-status]');
-    status.textContent = data.first ? t('Erster Besuch. Markiere diesen Stand als gesehen, um Änderungen ab jetzt zu sehen.')
+    status.textContent = data.first ? t('Erster Besuch. Ab jetzt werden Änderungen während deiner Abwesenheit angezeigt.')
       : t('Beobachtungszeitraum {v0} bis {v1}', {v0: visitedTime(data.since), v1: visitedTime(data.until)});
     if (data.gap) status.append(' · ', t('Aufzeichnung lückenhaft. Ereignisse können fehlen.'));
     if (data.more) status.append(' · ', t('Weitere Ereignisse stehen aus. Markiere diesen Abschnitt als gesehen, um den nächsten Abschnitt zu laden.'));
     const counts = Object.entries(data.counts).map(([kind, count]) => element('li', categories[kind] + ' · ' + count));
     if (data.checks !== null && data.checks > 0) counts.push(element('li', t('{v0} zusätzliche Gruppenchecks', {v0: data.checks})));
-    if (data.synchronized) counts.push(element('li', t('{v0} frühere Items nachträglich synchronisiert', {v0: data.synchronized})));
-    if (data.synchronized_goals) counts.push(element('li', t('{v0} frühere Spielziele nachträglich bestätigt', {v0: data.synchronized_goals})));
+    if (data.synchronized) status.append(' · ', t('{v0} frühere Items nachträglich synchronisiert', {v0: data.synchronized}));
+    if (data.synchronized_goals) status.append(' · ', t('{v0} frühere Spielziele nachträglich bestätigt', {v0: data.synchronized_goals}));
     if (!data.first && !counts.length) counts.push(element('li', t('Keine neuen Ereignisse beobachtet.')));
     visit.querySelector('[data-visit-counts]').replaceChildren(...counts);
     visit.querySelector('[data-visit-events]').replaceChildren(...data.events.map(event => {
@@ -192,35 +194,60 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     acknowledgement = data.acknowledgement;
     visitMore = data.more;
     visit.querySelector('[data-visit-seen]').disabled = !acknowledgement;
-    return data.first || data.more || Object.keys(data.counts).length || data.checks > 0 || data.synchronized > 0 || data.synchronized_goals > 0;
+    return data.more || Object.keys(data.counts).length || data.checks > 0;
   }
 
-  async function loadVisit(open = false) {
-    if (!visit || visitLoading || disposed || document.hidden || visit.closest('[data-round-panel]')?.hidden) return;
+  async function loadVisit(enter = false) {
+    if (!present() || visitLoading || visitMore) return;
+    const epoch = visitEpoch, version = visibleVersion;
     visitLoading = true;
     try {
       const data = await api('/personal');
-      if (!disposed && !document.hidden && renderVisit(data) && open) visit.open = true;
-    } catch (error) { if (!disposed) visit.querySelector('[data-visit-status]').textContent = error.message; }
-    finally { visitLoading = false; }
+      if (!present() || epoch !== visitEpoch) return;
+      // Preserve the arrival summary while advancing only visible visits.
+      if (enter || data.more) visit.open = renderVisit(data) || location.hash === '#round-visit';
+      if (!data.more) {
+        await api('/personal', new URLSearchParams({action:'seen', acknowledgement:data.acknowledgement}));
+        visitVersion = version;
+      }
+    } catch (error) {
+      if (present()) visit.querySelector('[data-visit-status]').textContent = error.message;
+    } finally {
+      visitLoading = false;
+      if (epoch !== visitEpoch && present()) loadVisit(true);
+    }
   }
 
   if (visit) {
-    visit.addEventListener('toggle', () => { if (visit.open && !acknowledgement) loadVisit(); });
+    const updatePresence = () => {
+      if (activeVisit === present()) return;
+      activeVisit = present();
+      visitEpoch++;
+      if (activeVisit) loadVisit(true);
+    };
     visit.querySelector('[data-visit-seen]').addEventListener('click', async event => {
-      if (document.hidden || !acknowledgement) return;
+      if (!present() || !acknowledgement) return;
+      if (!visitMore) { visit.open = false; return; }
       const button = event.currentTarget;
       button.disabled = true;
       try {
-        await api('/personal', new URLSearchParams({action: 'seen', acknowledgement}));
-        acknowledgement = null;
-        const showNext = visitMore;
-        await loadVisit();
-        visit.open = showNext;
-      } catch (error) { visit.querySelector('[data-visit-status]').textContent = error.message; button.disabled = false; }
+        await api('/personal', new URLSearchParams({action:'seen', acknowledgement}));
+        visitMore = false;
+        await loadVisit(true);
+      } catch (error) { visit.querySelector('[data-visit-status]').textContent = error.message; }
+      finally { button.disabled = false; }
     });
-    requestAnimationFrame(() => loadVisit(true));
-    document.addEventListener('visibilitychange', () => { if (!acknowledgement) loadVisit(true); });
+    document.addEventListener('hub:round-view', updatePresence);
+    document.addEventListener('visibilitychange', updatePresence);
+    document.addEventListener('hub:round-checks', event => {
+      if (present()) visibleChecks = event.detail;
+    });
+    document.addEventListener('hub:console-state', event => {
+      if (!present() || !event.detail.notice_cursor) return;
+      visibleVersion = JSON.stringify([event.detail.notice_cursor,visibleChecks]);
+      if (activeVisit && visibleVersion !== visitVersion) loadVisit();
+    });
+    requestAnimationFrame(updatePresence);
   }
   return {
     prepare(params) {

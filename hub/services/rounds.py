@@ -531,7 +531,7 @@ def begin_build(sid: int, spoiler: int, race: bool, *, retry_id=None) -> tuple[i
                 errors.append("Die bestätigten Spieleinstellungen haben sich geändert. Prüfe sie vor einer neuen Generierung.")
             roms = rom_library.statuses((slot["game"] for slot in selected), conn) if not errors else {}
             errors.extend(f"{row['game']} – {t(row['message'])}" for row in roms.values()
-                          if row["state"] not in (rom_library.AVAILABLE, rom_library.NONE))
+                          if rom_library.blocks_generation(row))
             if errors:
                 conn.rollback()
                 return None, errors

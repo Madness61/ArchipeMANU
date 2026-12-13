@@ -34,8 +34,9 @@ def test_added_games_show_game_titles_and_covers(actors, live_server, artifact_d
         ("Nine Sols", "Yi", "Metroidvania"),
     ):
         card = page.locator(".game-card").filter(has=page.get_by_role("heading", name=title, exact=True))
-        expect(card).to_contain_text(character)
-        expect(card).to_contain_text(genre)
+        expect(card).not_to_contain_text(character)
+        detail = page.context.request.get(card.locator('.game-cover-link').get_attribute('href')).text()
+        assert character in detail and genre in detail
         image = card.locator("img.game-art-image")
         image.scroll_into_view_if_needed()
         expect(image).to_have_js_property("complete", True)
@@ -117,7 +118,7 @@ def test_game_metadata_upload_edit_filters_and_full_width(actors, live_server, a
     expect(page.get_by_text("Das Spiel kann ausgewählt werden.", exact=True)).to_be_visible(timeout=15000)
     page.locator("[data-upload-status]").get_by_role("link", name="Spielebibliothek", exact=True).click()
     card = page.locator(".game-card").filter(has=page.get_by_role("heading", name=GAME, exact=True))
-    expect(card).to_contain_text("Ein Abenteuer in eurer gemeinsamen Runde.")
+    expect(card).not_to_contain_text("Ein Abenteuer in eurer gemeinsamen Runde.")
     expect(card.locator(".catalog-tags")).to_have_count(0)
     expect(page.get_by_role("combobox", name="Tag", exact=True)).to_have_count(0)
     page.get_by_label("Spiel suchen", exact=True).fill("Abenteuer")

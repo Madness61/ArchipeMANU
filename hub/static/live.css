@@ -195,7 +195,7 @@
 #deathlink-history details { margin-top: 4px; color: var(--muted); font-size: 12px; }
 #deathlink-history details p { margin: 4px 0 0; white-space: pre-wrap; }
 #deathlink-history summary { cursor: pointer; }
-.deathlink-cause { display: list-item; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deathlink-cause { display:list-item; overflow-wrap:anywhere; white-space:pre-wrap }
 
 .stat-methods { margin-top: 20px; color: var(--muted); font-size: 12px; }
 .stat-methods summary, .stat-disclosure summary { cursor: pointer; color: var(--text); font-weight: 650; }
@@ -238,4 +238,17 @@
   .stat-facts:not(.deathlink-facts) > div:nth-child(3) { grid-column: 1 / -1; border-inline-start: 0; border-block-start: 1px solid var(--stat-border); }
   .deathlink-lane { grid-template-columns: 91px minmax(0, 1fr); }
   #live-item-list li small { flex: 0 0 100%; }
+}
+
+@media (min-width:1280px) {
+  #live-exchange { grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); align-items:start }
+  #live-exchange > .stat-facts { grid-column:1 / -1 }
+  #live-item-matrix, #live-item-classes { min-width:0 }
+  #live-item-matrix { padding-inline:16px }
+  #live-matrix table { width:100%; table-layout:fixed; min-width:calc(78px + var(--matrix-columns) * 44px) }
+  #live-matrix th:first-child { width:78px; min-width:78px }
+  #live-matrix button { inline-size:100%; min-width:0 }
+  #live-matrix thead .stat-slot::before { display:block; margin:0 auto 4px }
+  #live-matrix td { padding-inline:1px }
+  #live-matrix th:not(:first-child) { max-width:56px; padding-inline:2px }
 }

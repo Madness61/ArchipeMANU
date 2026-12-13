@@ -176,7 +176,7 @@ def data(sid, build_id):
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1",(build_id,),one=True)
     if stream:
         rows = ap_console.events(build_id, None, after, kind, before, players=[], query=query,
-                                live_only=source == 'live', stream=True, show_chat=request.args.get('chat') != '0')
+                                live_only=source == 'live', stream=True, quiet=True, show_chat=request.args.get('chat') != '0')
         deaths = deathlink_messages(build_id, death_after, death_before, query, stream=True) if kind in ('all', 'deathlinks') else []
         shared = recording.status(build_id, endpoint)
         dashboard = {}
@@ -196,7 +196,7 @@ def data(sid, build_id):
     players = identities(build_id)
     hints = round_visits.hint_preference(g.user)
     rows = ap_console.events(build_id, g.user["id"], after, kind, before, players=players, query=query,
-                             live_only=source == 'live', hints=hints)
+                             live_only=source == 'live', hints=hints, quiet=request.args.get('quiet') == '1')
     deaths = deathlink_messages(build_id, death_after, death_before, query) if kind in ('all', 'deathlinks') else []
     if not current_app.testing and not build['completed_at']:
         recording.start_supervisor()

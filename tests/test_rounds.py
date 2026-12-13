@@ -25,12 +25,13 @@ class RoundTests(unittest.TestCase):
             db.execute('UPDATE sessions SET locked=1 WHERE id=1')
         return bid, slots
 
-    def test_one_dashboard_card_three_main_links_and_four_round_areas(self):
+    def test_one_dashboard_card_two_main_links_and_four_round_areas(self):
         bid,slots=self.seed()
         page=self.client.get('/').get_data(as_text=True)
         self.assertEqual(page.count('data-round-id="1"'),1)
         nav=page.split('id="main-navigation"',1)[1].split('</nav>',1)[0]
-        self.assertEqual(nav.count('<a '),3)
+        self.assertEqual(nav.count('<a '),2)
+        self.assertEqual(nav.count('aria-current="page"'),1)
         for url in ('/rounds','/lobbies',f'/sessions/1',f'/sessions/1/builds/{bid}/play'):
             self.assertEqual(self.client.get(url).status_code,200,url)
         for url in ('/sessions/1',f'/sessions/1/builds/{bid}/play'):

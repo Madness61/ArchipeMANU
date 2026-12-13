@@ -23,8 +23,7 @@
   <div class="sidebar-body" id="sidebar-body">
     <nav aria-label="{{ _("Hauptnavigation") }}" id="main-navigation">
       {% set current = request.endpoint or '' %}
-      <a href="{{ url_for('index') }}" {% if current == 'index' %}aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>{{ _("Übersicht") }}</span></a>
-      <a href="{{ url_for('mvp.lobby_list') }}" {% if current == 'session_view' or current.startswith(('mvp.','live.','console.','logic.')) %}aria-current="page"{% endif %}>{{ icon('users') }}<span>{{ _("Meine Runden") }}</span></a>
+      <a href="{{ url_for('index') }}" {% if current in ('index','session_view') or current.startswith(('mvp.','live.','console.','logic.','progression.')) %}aria-current="page"{% endif %}>{{ icon('users') }}<span>{{ _("Runden") }}</span></a>
       <a href="{{ url_for('games') }}" {% if current in ('games','game','game_setup','template_new','template_edit','import_view') or current.startswith('community.') %}aria-current="page"{% endif %}>{{ icon('library') }}<span>{{ _("Spiele entdecken") }}</span></a>
     </nav>
     <div class="sidebar-footer"><p class="nav-label">{{ _("Dein Bereich") }}</p><div class="me">{% include "preferences.html" %}

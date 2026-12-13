@@ -147,3 +147,13 @@
 .progression-sphere ul { margin:4px 0; max-height:17rem; overflow:auto }
 .progression-sphere li { padding:2px 0; overflow-wrap:anywhere }
 .progression-sphere li small { margin-inline-start:7px }
+
+#live-progression { overflow-wrap:anywhere; min-width:0 }
+#live-progression select { max-width:100% }
+#live-reachable { max-height:18rem; overflow:auto; margin:6px 0 12px }
+#live-reachable ul { padding-inline-start:20px; margin-block:6px }
+#live-reachable li { margin-block:4px }
+.round-cooperation { margin-block:0 12px; display:flex; flex-wrap:wrap; gap:8px }
+.round-cooperation-panel { flex:1 1 200px; min-width:0 }
+.round-cooperation-panel[open] { flex-basis:100% }
+#round-group-progression { color:var(--text); border:1px solid var(--accent); border-radius:10px; padding:10px 14px }

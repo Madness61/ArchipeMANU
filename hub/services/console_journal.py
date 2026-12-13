@@ -188,10 +188,18 @@ def stream_text(kind, payload, packages):
 
 
 def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False,
-           stream=False, show_chat=True, hints='none'):
+           stream=False, show_chat=True, hints='none', quiet=False):
     conn = db.get()
     args = [build_id, user_id, *_TECHNICAL_NOTICES]
     scope = f"build_id=? AND (user_id IS NULL OR user_id=?) AND NOT ({_TECHNICAL_SCOPE})"
+    if quiet and kind in ('all', 'chat') and not query:
+        # Filter before pagination, including structured chat from older readers.
+        scope += """ AND kind!='sent'
+            AND COALESCE(json_extract(payload,'$.public_type'),'') != 'CommandResult'
+            AND COALESCE(json_extract(payload,'$.message_type'),'') != 'CommandResult'
+            AND NOT (kind='system' AND json_type(payload,'$.lines') IS NOT NULL)
+            AND NOT (kind='chat' AND lower(trim(COALESCE(json_extract(payload,'$.parts[1].text'),
+                json_extract(payload,'$.parts[0].text'),json_extract(payload,'$.text'),''), ': ')) IN ('!status','/status'))"""
     if stream:
         scope += """ AND user_id IS NULL AND (kind='items' AND json_extract(payload,'$.type')='item'
                     OR kind='system' AND json_extract(payload,'$.public_type')='Goal'"""

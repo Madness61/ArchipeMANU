@@ -176,7 +176,7 @@ class RomPreparationError(ValueError):
         self.module = module
 
 
-def prepare(players, plan, working):
+def prepare(players, plan, working, *, preview=False):
     """Resolve the actual AP runtime again and only expose per-job ROM copies."""
     import settings
     import yaml
@@ -197,10 +197,9 @@ def prepare(players, plan, working):
         except (OSError, ValueError) as exc:
             raise RomPreparationError("rom_error", slug, f"{game}: ROM-Anforderungen konnten nicht gelesen werden.") from exc
         mapping = plan["mappings"].get(slug)
-        mode, rules = requirements(capability, mapping)
-        if mode == "review" or mapping and mapping["revision"] != capability["revision"]:
-            raise RomPreparationError("rom_review_error", slug,
-                                      f"{game}: ROM-Anforderungen für diese APWorld-Version prüfen.")
+        # Only current, verified requirements can select managed uploads.
+        # Unknown requirements are left to the APWorld itself.
+        _, rules = requirements(capability, mapping)
         if not rules:
             continue
         section = capability["group"]
@@ -263,6 +262,8 @@ def prepare(players, plan, working):
                     if copy is None:
                         target.unlink(missing_ok=True)
             if copy is None:
+                if preview and not sources:
+                    continue
                 if inaccessible:
                     raise RomPreparationError("rom_access_error", slug,
                                               f"{game}: Die Basis-ROM konnte nicht gelesen oder kopiert werden ({key}).")

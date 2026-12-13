@@ -37,6 +37,50 @@
     return new Intl.DateTimeFormat(locale, options);
   };
 
+  // Compress only confirmed gaps. Values, timestamps and segment boundaries
+  // stay untouched, including when mapping axis labels back to calendar time.
+  function timeScale(first, last, gaps) {
+    const compact = $('live-time-scale').value === 'compact';
+    const intervals = [];
+    for (const [start, end] of [...gaps].sort((a, b) => a[0] - b[0])) {
+      const a = Math.max(start, first), b = Math.min(end, last);
+      if (b <= a) continue;
+      const previous = intervals.at(-1);
+      if (previous && a <= previous.end) previous.end = Math.max(previous.end, b);
+      else intervals.push({start:a, end:b});
+    }
+    const duration = last - first;
+    const recorded = intervals.reduce((span, gap) => span - (gap.end - gap.start), duration);
+    const cap = compact && recorded > 0 ? recorded / Math.max(20, intervals.length * 4) : Infinity;
+    let removed = 0;
+    for (const gap of intervals) {
+      gap.left = gap.start - first - removed;
+      gap.width = Math.min(cap, gap.end - gap.start);
+      removed += gap.end - gap.start - gap.width;
+      gap.removed = removed;
+    }
+    const span = duration - removed;
+    function project(value, inverse) {
+      let lo = 0, hi = intervals.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if ((inverse ? intervals[mid].left : intervals[mid].start) <= value) lo = mid + 1;
+        else hi = mid;
+      }
+      const gap = intervals[lo - 1];
+      if (!gap) return inverse ? first + value : value - first;
+      const length = gap.end - gap.start;
+      if (inverse) return value >= gap.left + gap.width ? first + value + gap.removed
+        : gap.start + (value - gap.left) * length / gap.width;
+      return value >= gap.end ? value - first - gap.removed
+        : gap.left + (value - gap.start) * gap.width / length;
+    }
+    return {
+      position: time => span ? project(time, false) / span : 0.5,
+      timestamp: ratio => project(ratio * span, true)
+    };
+  }
+
   class Chart {
     constructor(container) {
       this.container = container;
@@ -115,8 +159,7 @@
     }
 
     x(time) {
-      const span = this.last - this.first;
-      return this.left + (span ? (time - this.first) / span : 0.5) * (this.right - this.left);
+      return this.left + this.scale.position(time) * (this.right - this.left);
     }
 
     draw() {
@@ -136,6 +179,7 @@
       const gaps = this.options.gaps || this.points.flatMap((point, index) =>
         index && point.continuity !== this.points[index - 1].continuity
           ? [[this.points[index - 1].time, point.time]] : []);
+      this.scale = timeScale(this.first, this.last, gaps);
       for (const [start, end] of gaps) {
         const a = Math.max(start, this.first), b = Math.min(end, this.last);
         if (b <= a) continue;
@@ -157,7 +201,7 @@
           x: this.left + (this.right - this.left) * ratio, y: bottom + 22,
           "text-anchor": ratio === 0 ? "start" : ratio === 1 ? "end" : "middle"
         });
-        label.textContent = axisDate.format(this.first + ratio * (this.last - this.first));
+        label.textContent = axisDate.format(this.scale.timestamp(ratio));
         this.grid.append(label);
       }
       this.series.forEach((series, index) => {
@@ -258,7 +302,7 @@
   }
 
   window.HUB_UI.Chart = Chart;
-  window.HUB_UI.statistics = { $, t, el, set, number, percent, date, color, timeFormatter, renderBars };
+  window.HUB_UI.statistics = { $, t, el, set, number, percent, date, color, timeFormatter, renderBars, timeScale };
 
   const pages = {
     overview: "overview", players: "overview", history: "overview", comparisons: "overview",
@@ -570,6 +614,7 @@
 
   $("live-refresh").addEventListener("click", () => load(true));
   $("live-window").addEventListener("change", () => load(false, true));
+  $("live-time-scale").addEventListener("change", () => historyChart.draw());
   $("live-player-sort").addEventListener("change", renderPlayers);
   $("live-measurements").addEventListener("toggle", () => {
     if ($("live-measurements").open) renderMeasurements($("live-history-table"));

@@ -20,11 +20,11 @@ def register(page,name,password=PASSWORD):
     expect(page.locator('input[name="password_confirm"]')).to_have_count(0)
     page.get_by_label("Passwort",exact=True).fill(password)
     page.get_by_role("button",name="Registrieren",exact=True).click()
-    expect(page.get_by_role("heading",name=f"Hallo {name}")).to_be_visible()
+    expect(page.get_by_role("heading",name="Runden",exact=True)).to_be_visible()
 
 
 def nav(page,name):
-    name = {"Dashboard":"Übersicht", "Spielebibliothek":"Spiele entdecken", "Lobbys":"Meine Runden", "Aktive Lobby":"Meine Runden", "Seed-Analyse":"Meine Runden"}.get(name,name)
+    name = {"Dashboard":"Runden", "Spielebibliothek":"Spiele entdecken", "Lobbys":"Runden", "Aktive Lobby":"Runden", "Seed-Analyse":"Runden"}.get(name,name)
     toggle = page.locator("#menu-toggle")
     if toggle.is_visible() and toggle.get_attribute("aria-expanded") != "true":
         toggle.click()
@@ -204,7 +204,7 @@ def test_registration_login_logout_and_independent_identities(actors):
     login(alice,"Alice","incorrect password")
     expect(alice.locator(".flash.error")).to_contain_text("Benutzername oder Passwort ist falsch")
     login(alice,"Alice",password="x")
-    expect(alice.get_by_role("heading",name="Hallo Alice")).to_be_visible()
+    expect(alice.get_by_role("heading",name="Runden",exact=True)).to_be_visible()
     response = bob.goto("/admin")
     assert response.status == 403
     bob.goto("/profile")
@@ -385,8 +385,8 @@ def test_mobile_library_filters_navigation_and_player_host_separation(actors,art
     register(bob,"Bob")
     navigation = alice.get_by_role("navigation",name="Hauptnavigation")
     alice.get_by_role("button", name="Menü öffnen", exact=True).click()
-    expect(navigation.get_by_role("link")).to_have_count(3)
-    expect(navigation.locator('[aria-current="page"]')).to_have_text("\u00dcbersicht")
+    expect(navigation.get_by_role("link")).to_have_count(2)
+    expect(navigation.locator('[aria-current="page"]')).to_have_text("Runden")
     alice.get_by_role("button", name="Menü schließen", exact=True).click()
     assert alice.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     alice.screenshot(path=str(artifact_dir/"overview-mobile.png"),full_page=True)
@@ -438,7 +438,7 @@ def test_mobile_library_filters_navigation_and_player_host_separation(actors,art
     for page in (alice,bob):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     bob.screenshot(path=str(artifact_dir/"lobby-mobile.png"),full_page=True)
-    nav(alice,"Übersicht").click()
+    nav(alice,"Runden").click()
     expect(alice.locator("#featured-round")).to_contain_text("Mobile Runde")
 
 
@@ -681,7 +681,7 @@ def test_direct_defaults_template_explanation_and_single_value_reset(actors, liv
     upload_world(page)
     create_lobby(page, "Simple selection")
     page.get_by_role("combobox", name="Ich spiele:", exact=True).select_option("browser_test_world")
-    page.get_by_label("Grundeinstellungen", exact=True).select_option("default")
+    page.get_by_label("YAML-Grundlage", exact=True).select_option("default")
     expect(page.locator("#template-explanation")).to_contain_text("Spiel-Standard")
     page.get_by_role("button", name="Standardwerte übernehmen", exact=True).click()
     expect(page.locator("#selection-editor")).to_have_count(0)
@@ -716,7 +716,7 @@ def test_direct_defaults_template_explanation_and_single_value_reset(actors, liv
     assert overrides == {"goal": "collect"}
     area(page,"Spielen")
     ref = page.locator('#add-ref option[value^="c:"]').get_attribute("value")
-    page.get_by_label("Grundeinstellungen", exact=True).select_option(ref)
+    page.get_by_label("YAML-Grundlage", exact=True).select_option(ref)
     expect(page.locator("#template-explanation")).to_contain_text("Goal: Collect")
     expect(page.get_by_role("button", name="Vorlage übernehmen", exact=True)).to_be_visible()
     page.set_viewport_size({"width": 390, "height": 844})

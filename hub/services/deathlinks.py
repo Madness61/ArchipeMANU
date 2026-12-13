@@ -62,7 +62,7 @@ def observe(reader, packet):
     data = data if isinstance(data, dict) else {}
     source, stamp = data.get('source'), data.get('time')
     cause = data.get('cause')
-    cause = cause[:12000] if isinstance(cause, str) and cause else None
+    cause = cause[:12000] if isinstance(cause, str) and cause.strip() else None
     try:
         (source if isinstance(source, str) else '').encode('utf-8')
         (cause or '').encode('utf-8')
@@ -82,8 +82,10 @@ def observe(reader, packet):
                   and source in (p['name'], reader.deathlink_aliases.get(slot))]
     slot = candidates[0] if len(candidates) == 1 else None
     with connection(reader.path) as conn:
-        conn.execute('''INSERT OR IGNORE INTO deathlink_events
-            (build_id,event_key,source,death_time,cause,slot,observed_at) VALUES (?,?,?,?,?,?,?)''',
+        conn.execute('''INSERT INTO deathlink_events
+            (build_id,event_key,source,death_time,cause,slot,observed_at) VALUES (?,?,?,?,?,?,?)
+            ON CONFLICT(build_id,event_key) DO UPDATE SET cause=excluded.cause
+            WHERE NULLIF(TRIM(deathlink_events.cause),'') IS NULL AND excluded.cause IS NOT NULL''',
                      (reader.build_id, key, source, stamp, cause, slot, time.time()))
 
 

@@ -62,6 +62,19 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertNotIn(b'id="console-notifications"', page)
         self.assertNotIn(b'id="console-player-connection"', page)
 
+    def test_quiet_log_preserves_commands_for_filters_and_search(self):
+        bid, url = self.prepare()
+        for kind, payload in [('chat', dict(parts=[dict(text='Host'), dict(text=': !status')])),
+                              ('system', dict(public_type='CommandResult', text='roster')),
+                              ('chat', dict(text='Ask about !status'))]:
+            record(config.DB_PATH, bid, None, kind, payload)
+        def messages(**params):
+            return [row['text'] for row in self.client.get(url, query_string=params).json['events']]
+        self.assertEqual(messages(quiet=1), ['Ask about !status'])
+        self.assertIn('roster', messages(quiet=1, kind='system'))
+        self.assertIn('Host: !status', messages(quiet=1, q='!status'))
+        self.assertIn('roster', messages())
+
     def test_visit_cursor_and_notifications_distinguish_new_sends_from_synchronized_items(self):
         bid, url = self.prepare()
         personal = url.removesuffix('/data') + '/personal'

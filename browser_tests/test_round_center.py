@@ -15,7 +15,7 @@ def test_preparation_ready_summary_and_automatic_refresh_keep_draft(actors, arti
     register(a, 'Alice'); register(b, 'Bob'); upload_world(a)
     a.goto('/rounds')
     expect(a.locator('#new-lobby form')).not_to_be_visible()
-    a.get_by_role('link', name='Neue Lobby', exact=True).click()
+    a.locator('#new-lobby > summary').click()
     expect(a.locator('#new-lobby form')).to_be_visible()
     a.get_by_label('Neue Lobby', exact=True).fill('Ready together')
     a.get_by_role('button', name='+ Lobby erstellen', exact=True).click()
@@ -369,7 +369,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         set_preference(a, 'language', 'de')
         a.goto('/')
         expect(a.locator('[data-round-id="1"]')).to_have_count(1)
-        expect(a.locator('#main-navigation>a')).to_have_count(3)
+        expect(a.locator('#main-navigation>a')).to_have_count(2)
         # The manual server must record Alice's send for the helper award. A
         # co-configured WebHost tracker is not proof of a send on this server.
         server.send(server.clients[0], [dict(cmd='PrintJSON', type='ItemSend', receiving=2,
@@ -499,6 +499,8 @@ def test_many_participants_remain_compact_and_only_preparation_shows_readiness(a
         for path, label in (('/rounds', 'rounds'), ('/', 'overview')):
             a.goto(path)
             people = a.locator('[data-round-id="1"] .round-participants')
+            expect(people).to_be_hidden()
+            a.locator('[data-round-id="1"] details > summary').click()
             expect(people.get_by_role('listitem')).to_have_count(21)
             expect(people).to_contain_text('Alice')
             expect(people).to_contain_text(GAME)

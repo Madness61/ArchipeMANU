@@ -6,7 +6,7 @@ import zipfile
 from flask import abort, flash, g, jsonify, redirect, render_template, request, send_file, session, url_for
 from hub.services import artifact_changes
 from hub import ap_bridge, config, db, yamlgen, mvp, live_routes, live_store, ap_console
-from hub import game_catalog, i18n
+from hub import game_catalog
 from hub.web import app
 from hub.services.selection import get_schema, lobby_default, group_default_warning, resolve_template, capture_template, template_info, templates_for, session_entries, session_yamls, get_session, can_manage_session
 from hub.routes.security import login_required
@@ -122,8 +122,10 @@ def session_view(sid, selection=None, build_id=None):
         live_routes.open_room(chosen)
     rom_entries = play["slots"] if play and not round_ready else entries
     rom_statuses = rom_library.statuses(entry["game"] for entry in rom_entries) if not round_ready else {}
-    rom_blocked = any(row["state"] not in (rom_library.AVAILABLE, rom_library.NONE) for row in rom_statuses.values())
-    rom_reminders = [row for row in game_catalog.host_rom_requirements(rom_entries) if row["slug"] not in rom_statuses]
+    rom_blocked = any(rom_library.blocks_generation(row) for row in rom_statuses.values())
+    rom_requirements = game_catalog.host_rom_requirements(rom_entries)
+    rom_reminders = [row for row in rom_requirements if row["slug"] not in rom_statuses]
+    player_roms = [row for row in rom_requirements if row["slug"] in rom_statuses and row["player"]]
     preview = None
     if live_access and not row["locked"] and not chosen:
         race_preview = bool(db.loads(generation_preferences["snapshot"]).get("race", row["race"])
@@ -139,7 +141,7 @@ def session_view(sid, selection=None, build_id=None):
                            round_ready=round_ready, live_access=live_access,
                            console_primary=console_primary,console_commands=ap_console.COMMANDS,
                            play=play, **play, s=row, entries=entries, games=games, round_preview=preview,
-                           host_rom_requirements=rom_reminders, rom_statuses=rom_statuses, rom_blocked=rom_blocked,
+                           host_rom_requirements=rom_reminders, player_roms=player_roms, rom_statuses=rom_statuses, rom_blocked=rom_blocked,
                            manage=can_manage_session(row), build_history=history,
                            host_name=host_user["username"] if host_user else "Nicht mehr vorhanden",
                            lobby_guests=guests, is_member=is_member,
@@ -154,14 +156,12 @@ def session_view(sid, selection=None, build_id=None):
 
 def _preview_context(sid, entries, roms, *, race, start=False):
     selected, files, errors = mvp.preflight(sid, require_ready=False, entries=entries)
-    rom_issues = [f"{row['game']} – {i18n.t(row['message'])}" for row in roms.values()
-                  if row["state"] not in (rom_library.AVAILABLE, rom_library.NONE)] if not race else []
+    # A no-output probe may succeed without the patch writer's base ROM.
     result = (dict(state="race") if race else
-              round_preview.status(sid, selected, [] if rom_issues else files, roms,
-                                   start=start and not rom_issues))
+              round_preview.status(sid, selected, files, roms, start=start))
     accounts = {e["user_id"] for e in entries}
     accounts.update(row["user_id"] for row in db.query("SELECT user_id FROM lobby_members WHERE session_id=?", (sid,)))
-    return dict(result, errors=[*errors, *rom_issues], rom_blocked=bool(rom_issues), players=len(accounts),
+    return dict(result, errors=errors, players=len(accounts),
                 world_blocked=any(not e["installed"] or e["world_error"] for e in entries),
                 entries=[dict(slot=e["slot"], game_name=e["game_name"],
                               template=e["template_label"], default_template=e["template_ref"] == "default",

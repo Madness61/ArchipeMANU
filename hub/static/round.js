@@ -87,6 +87,7 @@
       const destination = target.matches('[data-round-player]') && target.offsetParent === null ? sheet : target;
       requestAnimationFrame(() => destination.scrollIntoView({block: 'start'}));
     }
+    document.dispatchEvent(new CustomEvent('hub:round-view', {detail:view}));
     if (view === 'players') document.dispatchEvent(new Event('hub:round-players-visible'));
     load();
   }
@@ -138,6 +139,7 @@
     const goalsReached = $('round-goals-reached');
     if (goalsReached && data.goals_reached) goalsReached.hidden = false;
     if (liveStatus) renderTeam(data);
+    document.dispatchEvent(new CustomEvent('hub:round-checks', {detail:data.checks}));
     renderPlayers(data);
   }
 
@@ -170,6 +172,11 @@
       choice.dataset.goal = player.goal === true ? 'reached' : player.goal === false ? 'open' : 'unknown';
     }
     renderPlayer();
+    const ownEvidence = choices.filter(choice => choice.dataset.own).map(choice => {
+      const slot = choice.dataset.roundPlayer;
+      return [slot, playerStates.get(slot)?.analysis_version];
+    });
+    document.dispatchEvent(new CustomEvent('hub:personal-data', {detail:new Map(ownEvidence)}));
     document.dispatchEvent(new CustomEvent('hub:round-data', {detail: data.item_version}));
   }
 

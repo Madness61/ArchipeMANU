@@ -43,8 +43,10 @@ class DashboardUITests(unittest.TestCase):
         self.post("/login", {"username": "Host"})
         page = self.client.get("/").get_data(as_text=True)
         self.assertNotIn('id="featured-action"', page)
-        self.assertIn("Deine erste Runde wartet", page)
-        self.assertIn("Noch keine weiteren Runden", page)
+        self.assertIn("Neue Lobby", page)
+        self.assertIn("Noch keine offene Lobby", page)
+        self.assertIn("Laufende Runden", page)
+        self.assertIn("Archiv", page)
 
     def test_unconfirmed_lobby_action_precedes_configured_round(self):
         self.post('/login', {'username': 'Host'})

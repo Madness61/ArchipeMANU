@@ -34,7 +34,7 @@ def test_dark_platform_navigation_options_and_responsive_pages(actors, live_serv
     expect(alice.locator("#main-content")).to_have_js_property("inert", False)
     # Representative text/control contrast and reduced-motion behavior.
     alice.emulate_media(reduced_motion="reduce")
-    primary = alice.get_by_role("link", name="Meine Runden entdecken", exact=True)
+    primary = alice.locator("#new-lobby > summary")
     for hover in (False, True):
         if hover: primary.hover()
         ratio = primary.evaluate("""node => {

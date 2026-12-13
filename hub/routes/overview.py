@@ -1,9 +1,8 @@
 """Overview HTTP handlers. Stable public endpoints."""
 import hashlib
-from flask import g, render_template, url_for
+from flask import g, render_template, request
 from hub import ap_bridge, config, db, mvp, live_store
 from hub.web import app
-from hub.services.selection import session_entries, can_manage_session
 from hub.routes.security import login_required
 
 ITEM_LOC_GROUP = "Item & Location Options"
@@ -25,20 +24,15 @@ def game_hue(value):
 @login_required
 def index():
     from hub import rounds
-    focus, others = rounds.dashboard()
-    action, target, live = None, None, None
-    if focus:
-        entries = session_entries(focus["id"])
-        member_ids = {r["user_id"] for r in db.query("SELECT user_id FROM lobby_members WHERE session_id=?",(focus["id"],))} | {e["user_id"] for e in entries}
-        focus["ready_count"] = sum(any(e["user_id"] == uid for e in entries) and all(
-            e["ready_valid"] and e["template_found"] for e in entries if e["user_id"] == uid) for uid in member_ids)
-        focus["member_count"] = len(member_ids)
-        build = focus['latest_build']
-        anchor, action = focus['action_anchor'], focus['next_action']
-        if focus['phase'] == 'running':
-            linked = live_store.current(build['id'])
-            if linked and linked['latest_json']:
-                live = db.loads(linked['latest_json'])
-        target = url_for("session_view",sid=focus["id"],_anchor=anchor)
-    return render_template("overview.html",focus=focus,other_rounds=others,
-                           focus_action=action,focus_url=target,focus_live=live)
+    rooms = rounds.catalog()
+    managed = [r for r in rooms if not r['is_member'] and r['locked']]
+    show_managed = g.user['is_admin'] and request.args.get('manage') == '1'
+    if not show_managed:
+        rooms = [r for r in rooms if r['is_member'] or not r['locked']]
+    focus = next((r for r in rooms if r['is_member'] and r['phase'] != 'completed'), None)
+    if focus and focus['phase'] == 'running':
+        linked = live_store.current(focus['latest_build']['id'])
+        if linked and linked['latest_json']:
+            focus['live'] = db.loads(linked['latest_json'])
+    return render_template("round_directory.html", rooms=rooms, focus=focus,
+                           managed=bool(managed), show_managed=show_managed)

@@ -192,6 +192,7 @@
   const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base + (streaming ? ':stream' : '');
   const sourceKey = 'hub.console.source.v1:' + root.dataset.user + (streaming ? ':stream' : '');
   const notice = document.getElementById('console-new');
+  const technical = document.getElementById('console-technical');
   const hints = document.getElementById('console-hints');
   const hintKey = 'hub.console.hints:' + root.dataset.user;
   let hintMode, hintSaving, legacyEnabled = false;
@@ -201,6 +202,7 @@
     const saved = JSON.parse(localStorage.getItem(preferenceKey) || '{}');
     if ([...kind.options].some(option => option.value === saved.kind)) kind.value = saved.kind;
     if (search && typeof saved.query === 'string') search.value = saved.query;
+    if (technical) technical.checked = saved.technical === true;
     legacyEnabled = saved.notifications === true;
     if (streamChat) streamChat.checked = localStorage.getItem(preferenceKey + ':chat') !== '0';
   } catch {}
@@ -220,18 +222,33 @@
   kind.addEventListener('change', syncFilters);
   syncFilters();
   function savePreferences() {
-    try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, query: search?.value || '', ...(legacyEnabled ? {notifications: true} : {})})); } catch {}
+    try { localStorage.setItem(preferenceKey, JSON.stringify({kind: kind.value, technical: technical?.checked, query: search?.value || '', ...(legacyEnabled ? {notifications: true} : {})})); } catch {}
   }
   log.addEventListener('scroll', () => { if (nearBottom()) { unseen = 0; notice.hidden = true; } });
   notice?.addEventListener('click', () => { log.scrollTop = log.scrollHeight; unseen = 0; notice.hidden = true; });
   const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < (compact ? 40 : 90);
-  if (compact) {
-    let following = true;
-    log.addEventListener('scroll', () => { following = nearBottom(); });
-    new ResizeObserver(() => {
-      if (following) log.scrollTop = log.scrollHeight;
-    }).observe(log);
-  }
+  let following = true, resumePending = false, away = false;
+  log.addEventListener('scroll', () => {
+    if (log.clientHeight) following = nearBottom();
+  });
+  const followLatest = () => {
+    if (following && log.clientHeight) log.scrollTop = log.scrollHeight;
+  };
+  new ResizeObserver(followLatest).observe(log);
+  document.addEventListener('hub:round-view', event => {
+    if (event.detail !== 'play') { away = true; return; }
+    if (!away) return;
+    away = false;
+    requestAnimationFrame(followLatest);
+    if (archiveLoaded) return;
+    if (following && historyLoaded) {
+      // Resume at the latest page even after more than one page of activity.
+      generation++;
+      clearHistory();
+    }
+    if (fetching) resumePending = true;
+    else load();
+  });
   let cursor = 0, first = 0, generation = 0, fetching = false, sending=false, catalogVersion = 0, endpointId, authLost=false, archiveLoaded=false;
   let reading;
   let readFailures = 0;
@@ -291,11 +308,12 @@
   function clearHistory() {
     deathCursor = deathFirst = unseen = cursor = first = 0;
     notice.hidden = true;
+    following = true;
     ids.clear();
     archiveLoaded = historyLoaded = false;
     olderEvents = olderDeaths = false;
     older.disabled = true;
-    log.querySelectorAll(':scope > .console-line, :scope > .console-sync').forEach(row => row.remove());
+    log.querySelectorAll(':scope > .console-line, :scope > .console-sync, :scope > .console-day').forEach(row => row.remove());
     empty.hidden = false;
   }
   let lastHubContact=null,hubReachable=null,lastData=null;
@@ -445,7 +463,7 @@
     if (!added) return;
     const previousHeight = log.scrollHeight;
     const previousTop = log.scrollTop;
-    const atBottom = nearBottom();
+    const atBottom = log.clientHeight ? nearBottom() : following;
     const logTop = log.getBoundingClientRect().top;
     const anchor = prepend ? [...log.querySelectorAll('.console-line, .console-sync > summary')]
       .find(line => line.getBoundingClientRect().bottom > logTop) : null;
@@ -471,6 +489,19 @@
     }
     // Keep disclosed batches and existing rows in place across polls and pagination.
     insertRows(log, additions);
+    const calendar = new Intl.DateTimeFormat(locale, {dateStyle:'long'});
+    let day = '';
+    for (const row of log.querySelectorAll(':scope > [data-event-id]')) {
+      const current = calendar.format(Number(row.dataset.at) * 1000);
+      const divider = row.previousElementSibling;
+      if (current !== day) {
+        const label = divider?.classList.contains('console-day') ? divider : document.createElement('div');
+        label.className = 'console-day';
+        if (label.textContent !== current) label.textContent = current;
+        if (!label.isConnected) row.before(label);
+      } else if (divider?.classList.contains('console-day')) divider.remove();
+      day = current;
+    }
     empty.hidden = ids.size > 0;
     if (prepend) log.scrollTop = anchor ? previousTop + anchor.getBoundingClientRect().top - anchorTop
       : previousTop + log.scrollHeight - previousHeight;
@@ -490,6 +521,7 @@
     reading = request;
     try {
       const params = new URLSearchParams({kind:kind.value, source:source.value, q:search.value.trim()});
+      if (!technical?.checked) params.set('quiet', '1');
       if (streaming) {
         params.set('stream', '1');
         if (!streamChat.checked) params.set('chat', '0');
@@ -621,7 +653,14 @@
       }
       if (requestGeneration === generation) fail(e.message);
     }
-    finally { fetching = false; if (reading === request) reading = null; }
+    finally {
+      fetching = false;
+      if (reading === request) reading = null;
+      if (resumePending && !away) {
+        resumePending = false;
+        load();
+      }
+    }
   }
   playerConnection?.addEventListener('toggle', () => { if (playerConnection.open) load(); });
   connectionSlot?.addEventListener('change', () => {
@@ -669,6 +708,7 @@
     clearHistory();
     load();
   }
+  technical?.addEventListener('change', () => { savePreferences(); reloadHistory(); });
   kind.addEventListener('change',() => {
     savePreferences();
     reloadHistory();
