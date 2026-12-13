@@ -304,6 +304,11 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
         conn.execute('UPDATE sessions SET locked=1 WHERE id=1')
         hid = conn.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
             VALUES (?,'localhost',38281,1,CURRENT_TIMESTAMP)""", (bid,)).lastrowid
+        # Keep the two historical days deterministic. A live connection attempt
+        # to an unused port can add a system event dated today.
+        conn.execute("""INSERT INTO console_recordings
+            (build_id,hosted_id,actor_id,slot,uuid,automatic,enabled,state,updated_at)
+            VALUES (?,?,?,'Alice','fixture',1,0,'disconnected',?)""", (bid, hid, slots[0]['player_id'], time.time()))
         conn.executemany("""INSERT INTO console_events(build_id,hosted_id,observed_at,kind,payload)
             VALUES (?,?,?,'chat',?)""", [(bid, hid, 1700000000 + i + 86400 * (i // 35),
             json.dumps(dict(text=f'Line {i}'))) for i in range(70)])
@@ -329,6 +334,8 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
     expect(page.locator('#live-reachable li')).to_have_text('Clock tower')
     log = page.locator('#console-log')
     expect(log.locator('.console-day')).to_have_count(2)
+    expect(log.locator('.console-day + .console-chat')).to_have_count(2)
+    expect(log.locator('.console-chat')).to_have_count(70)
     assert log.evaluate('n => n.scrollHeight - n.scrollTop - n.clientHeight < 3')
     capture('live')
     page.wait_for_timeout(900)
@@ -351,6 +358,7 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
         conn.execute("UPDATE deathlink_events SET cause='Late cause' WHERE event_key='late'")
     expect(log).to_contain_text('Late cause', timeout=12000)
     expect(log.locator('.console-deathlinks')).to_have_count(2)
+    expect(log.locator('.console-day')).to_have_count(3)
     page.locator('[data-live-lock]').click()
     expect(page.locator('#live-reachable li')).to_have_count(0)
     page.reload()
