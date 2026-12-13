@@ -28,10 +28,10 @@
   {% if preview.game %}<strong>{{ preview.game }}</strong>{% endif %}
 </p>
 {% if preview.entries and not preview.errors %}<p class="small muted">{{ _("APWorlds für alle gewählten Slots verfügbar.") }}</p>{% endif %}
-{% if preview.errors %}<ul class="stack small">{% for problem in preview.errors %}<li>{{ _(problem) }}</li>{% endfor %}</ul>{% endif %}
-{% if preview.rom_blocked or preview.world_blocked and (g.user.is_admin or g.user.is_trusted) %}
+{% if preview.errors %}<details class="small" {% if preview.errors|length <= 2 %}open{% endif %}><summary>{{ _('Voraussetzungen prüfen') }} · {{ preview.errors|length }}</summary><ul class="stack small">{% for problem in preview.errors %}<li>{{ _(problem) }}</li>{% endfor %}</ul></details>{% endif %}
+{% if preview.rom_error or preview.world_blocked and (g.user.is_admin or g.user.is_trusted) %}
 <div class="row small">
-  {% if preview.rom_blocked %}<a href="#round-rom-status">{{ _("Basis-ROMs prüfen") }}</a>{% endif %}
+  {% if preview.rom_error %}<a href="#round-rom-status">{{ _("Basis-ROMs prüfen") }}</a>{% endif %}
   {% if preview.world_blocked and (g.user.is_admin or g.user.is_trusted) %}<a href="{{ url_for('games', session=s.id, _anchor='library-management') }}">{{ _("APWorlds verwalten") }}</a>{% endif %}
 </div>{% endif %}
 {% if preview.entries %}<ul class="round-check-list">
@@ -47,7 +47,7 @@
 <details class="technical-options small"><summary>{{ _("Welche Checks zählen?") }}</summary>
 <p class="muted">{{ _("Gezählt werden adressierte Fundorte mit einem platzierten Item und regulären Spielslots auf beiden Seiten. Events, Startinventar und Item-Link-Gruppenslots bleiben außen vor.") }} {{ _("Ausgeschlossene Fundorte zählen mit, wenn dort ein reguläres Item liegt.") }}</p></details>
 {% endif %}
-{% if manage and preview.state not in ('race', 'ready') and not preview.errors and not preview.rom_blocked %}
+{% if manage and preview.state not in ('race', 'ready') and not preview.errors %}
 <form class="row" method="post" action="{{ url_for('session_preview', sid=s.id) }}" data-preview-start>
   <input type="hidden" name="_csrf" value="{{ csrf_token }}">
   <button type="submit" {% if preview.state in ('waiting', 'running') %}disabled{% endif %}>{{ _("Rundenvorschau berechnen") }}</button>

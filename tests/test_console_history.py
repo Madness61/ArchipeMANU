@@ -62,6 +62,19 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertNotIn(b'id="console-notifications"', page)
         self.assertNotIn(b'id="console-player-connection"', page)
 
+    def test_quiet_log_preserves_commands_for_filters_and_search(self):
+        bid, url = self.prepare()
+        for kind, payload in [('chat', dict(parts=[dict(text='Host'), dict(text=': !status')])),
+                              ('system', dict(public_type='CommandResult', text='roster')),
+                              ('chat', dict(text='Ask about !status'))]:
+            record(config.DB_PATH, bid, None, kind, payload)
+        def messages(**params):
+            return [row['text'] for row in self.client.get(url, query_string=params).json['events']]
+        self.assertEqual(messages(quiet=1), ['Ask about !status'])
+        self.assertIn('roster', messages(quiet=1, kind='system'))
+        self.assertIn('Host: !status', messages(quiet=1, q='!status'))
+        self.assertIn('roster', messages())
+
     def test_visit_cursor_and_notifications_distinguish_new_sends_from_synchronized_items(self):
         bid, url = self.prepare()
         personal = url.removesuffix('/data') + '/personal'
@@ -141,6 +154,12 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertEqual(first['events'], [])
         self.assertEqual(len(first['deathlinks']), 100)
         oldest = first['deathlinks'][0]['id']
+        params = dict(pending_death=str(oldest), death_after=first['deathlink_cursor'])
+        updated = self.client.get(url, query_string=params).json
+        self.assertEqual(updated['supplied_causes'], {str(oldest): 'fell'})
+        self.assertEqual(updated['deathlinks'], [])
+        stream = self.client.get(url, query_string=dict(params, stream=1)).json
+        self.assertNotIn('supplied_causes', stream)
         previous = self.client.get(url, query_string={'kind': 'deathlinks', 'death_before': oldest}).json
         self.assertEqual(len(previous['deathlinks']), 5)
         self.assertIn('<img>', previous['deathlinks'][0]['text'])

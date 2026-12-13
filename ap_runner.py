@@ -232,14 +232,14 @@ def headless_settings():
         settings.get_settings._cache = settings.Settings(None)
 
 
-def prepare_roms(players, rom_plan, event):
+def prepare_roms(players, rom_plan, event, *, preview=False):
     from hub.integrations import roms
 
     event("rom")
     try:
         path = Path(rom_plan)
         plan = json.loads(path.read_text(encoding="utf-8"))
-        return plan, roms.prepare(players, plan, path.parent)
+        return plan, roms.prepare(players, plan, path.parent, preview=preview)
     except roms.WorldUnavailable:
         event("world_error")
         raise
@@ -404,7 +404,7 @@ def preview_round(players, out, rom_plan, event):
     from collections import Counter
     from Fill import FillError
 
-    prepare_roms(players, rom_plan, event)
+    prepare_roms(players, rom_plan, event, preview=True)
     event("generate")
     try:
         multiworld = preview_world(players, out)

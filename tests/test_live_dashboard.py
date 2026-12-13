@@ -308,6 +308,11 @@ class LiveIntegrationTests(unittest.TestCase):
         current=self.client.get(self.url+'/data?summary=1').json
         self.assertFalse(current['stale'])
         self.assertEqual(current['item_version'],first['item_version'])
+        self.assertIn('analysis_version', current['players'][0])
+        self.assertNotIn('analysis_version', current['players'][1])
+        other = self.friend.get(self.url + '/data?summary=1').json
+        self.assertNotIn('analysis_version', other['players'][0])
+        self.assertIn('analysis_version', other['players'][1])
 
     def test_verified_goal_enters_journal_once_across_tracker_and_socket(self):
         from hub import config

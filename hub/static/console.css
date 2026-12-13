@@ -167,3 +167,6 @@
 
 .popout-players .popout-presence { display: inline-block; flex: 0 0 .55rem; width: .55rem; height: .55rem; border-radius: 50%; align-self: center; border: 1px solid currentColor; }
 .popout-players .popout-presence[data-presence="connected"] { background: currentColor; }
+
+.console-day { display:flex; align-items:center; gap:12px; color:var(--muted); font-size:.8rem; margin-block:12px }
+.console-day::before,.console-day::after { content:""; height:1px; background:var(--line); flex:1 }

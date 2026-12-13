@@ -13,7 +13,7 @@
 {% elif tab == 'installation' %}
 {% if rom and rom.state != 'none' %}
 <section class="panel" id="base-rom">
-  <div class="row spread"><h2>{{ _("Basis-ROM") }}</h2><span class="chip {{ 'ok' if rom.state == 'available' else 'warn' }}">{{ _(rom.message) }}</span></div>
+  <div class="row spread"><h2>{{ _("Host-ROM für die Generierung") }}</h2><span class="chip {{ 'ok' if rom.state == 'available' else 'warn' }}">{{ _(rom.message) }}</span></div>
   {% with preselect=lobby %}{% include "rom_fields.html" %}{% endwith %}
 </section>
 {% endif %}
@@ -22,6 +22,9 @@
 <section class="panel game-catalog-details">
   {% with game_slug=schema.slug %}{% include "game_catalog_details.html" %}{% endwith %}
   {% with check_slug=schema.slug %}{% include "check_preview.html" %}{% endwith %}
+  <p class="small muted">{{ _("Die Check-Vorschau zählt tatsächliche Item-Fundorte in einem Probelauf mit den Spielvorgaben, ohne Gruppen-Vorlage oder Profilwerte. Events und Startinventar zählen nicht mit. Andere Einstellungen, Zufallswerte und eure Multiworld können die Anzahl verändern.") }}</p>
+  {% if experience %}<p class="small">{{ _('In {v0} zugänglichen Runden gewählt · {v1} abgeschlossen',v0=experience.rounds|localnumber,v1=experience.completed|localnumber) }}</p>{% endif %}
+  <p class="small">{{ _('Vorlagen: {v0}',v0=templates|rejectattr('errors')|list|length|localnumber) }}{% if deathlink_setting %} · {{ _('DeathLink-Einstellung vorhanden') }}{% endif %}</p>
   <p class="small">{{ schema.options|length|localnumber }} {{ _('Optionen') }}</p>
   <details class="technical-options"><summary>{{ _('Technische Details') }}</summary>
     <a href="{{ url_for('games', session=lobby, _anchor='library-management') }}">{{ _('APWorlds verwalten') }}</a>

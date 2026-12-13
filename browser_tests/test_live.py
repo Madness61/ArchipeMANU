@@ -181,7 +181,16 @@ def test_statistics_many_players_dense_observations_and_historical_export(actors
     expect(page.locator("#kpi-goals")).to_have_text("1 / 7")
     expect(page.locator("#kpi-goals-detail")).to_contain_text("1 Zielstatus unbekannt")
     expect(page.locator("#history-chart .chart-goal")).to_have_count(1)
-    expect(page.locator("#history-chart .chart-gap")).to_have_count(1)
+    gap = page.locator("#history-chart .chart-gap")
+    expect(gap).to_have_count(1)
+    compressed = float(gap.get_attribute("width"))
+    chart = page.locator("#history-chart .chart-line").first
+    path = chart.get_attribute("d")
+    page.locator("#live-time-scale").select_option("calendar")
+    assert float(gap.get_attribute("width")) > compressed > 0
+    assert path.count("M") == chart.get_attribute("d").count("M") >= 2
+    page.locator("#live-time-scale").select_option("compact")
+    assert chart.get_attribute("d") == path
     expect(page.locator("#history-chart .chart-legend button")).to_have_count(8)
     page.locator("#history-chart .chart-legend button").first.click()
     expect(page.locator("#history-chart .chart-line")).to_have_count(7)
@@ -194,6 +203,14 @@ def test_statistics_many_players_dense_observations_and_historical_export(actors
     page.get_by_role("tab", name="Zusammenspiel").click()
     expect(page.locator("#live-matrix tbody tr")).to_have_count(8)
     expect(page.locator("#live-item-bars .stat-bar-row")).to_have_count(8)
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=900))
+        matrix = page.locator('#live-item-matrix').bounding_box()
+        bars = page.locator('#live-item-classes').bounding_box()
+        assert (matrix['y'] == bars['y']) == (width == 1440)
+        if width == 1440:
+            assert page.locator('#live-matrix').evaluate('n=>n.scrollWidth<=n.clientWidth+1')
+    page.set_viewport_size(dict(width=1440, height=900))
     page.locator("#live-item-direction").select_option("received")
     expect(page.locator("#live-item-bars [data-class=unknown]").first).to_be_visible()
     cell = page.locator("#live-matrix tbody tr").first.get_by_role("button").nth(7)
@@ -251,3 +268,98 @@ def test_statistics_many_players_dense_observations_and_historical_export(actors
     expect(page.locator("#kpi-sends")).to_have_text("—")
     expect(page.locator("#kpi-deaths")).to_have_text("—")
     expect(page.locator("[data-record]")).to_have_count(0)
+
+
+def test_eight_player_live_navigation_visits_and_checks(actors, live_server, artifact_dir):
+    page = actors.alice
+    register(page, "Alice")
+    upload_world(page)
+    create_lobby(page, "Acht Welten")
+    names = ["Alice", "Bernard", "Coralie", "Darian", "Emilia", "Florian", "Gabrielle", "Hugo"]
+    database = live_server.root / "hub.db"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        for name in names[1:]:
+            uid = conn.execute('INSERT INTO users(username,slot_name) VALUES (?,?)', (name, name)).lastrowid
+            conn.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,?)', (uid,))
+        slots = [dict(slot=name, game='browser_test_world', game_name='Browser Test World', player_id=uid)
+                 for name, uid in conn.execute('SELECT username,id FROM users WHERE id IN (SELECT user_id FROM lobby_members WHERE session_id=1) ORDER BY id')]
+    page.reload()
+    expect(page.locator('#round-participants li')).to_have_count(8)
+
+    def capture(name):
+        for width in (1440, 390):
+            page.set_viewport_size(dict(width=width, height=920))
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+            page.evaluate("window.scrollTo(0,0)")
+            if name == 'players':
+                assert page.locator('.round-player-list').evaluate(
+                    'n => n.scrollWidth <= n.clientWidth + 1 && n.scrollHeight <= n.clientHeight + 1')
+            page.screenshot(path=str(artifact_dir / f'eight-{name}-{width}.png'), full_page=True)
+
+    page.locator('#add-game').select_option('browser_test_world')
+    capture('lobby')
+    with closing(sqlite3.connect(database)) as conn, conn:
+        bid = conn.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at)
+            VALUES (1,'succeeded',?,CURRENT_TIMESTAMP)""", (json.dumps(dict(slots=slots)),)).lastrowid
+        conn.execute('UPDATE sessions SET locked=1 WHERE id=1')
+        hid = conn.execute("""INSERT INTO hosted_rooms(build_id,host,port,entered_by,created_at)
+            VALUES (?,'localhost',38281,1,CURRENT_TIMESTAMP)""", (bid,)).lastrowid
+        # Keep the two historical days deterministic. A live connection attempt
+        # to an unused port can add a system event dated today.
+        conn.execute("""INSERT INTO console_recordings
+            (build_id,hosted_id,actor_id,slot,uuid,automatic,enabled,state,updated_at)
+            VALUES (?,?,?,'Alice','fixture',1,0,'disconnected',?)""", (bid, hid, slots[0]['player_id'], time.time()))
+        conn.executemany("""INSERT INTO console_events(build_id,hosted_id,observed_at,kind,payload)
+            VALUES (?,?,?,'chat',?)""", [(bid, hid, 1700000000 + i + 86400 * (i // 35),
+            json.dumps(dict(text=f'Line {i}'))) for i in range(70)])
+    page.goto('/')
+    capture('directory')
+    reads = []
+    def analysis(route):
+        reads.append(route.request.method)
+        route.fulfill(json=dict(state='ready', slot='Alice', singles_complete=True,
+                                reachable=[dict(id=11, name='Clock tower', region='Village')]))
+    page.route('**/progression/analysis*', analysis)
+    page.goto('/sessions/1#players')
+    expect(page.locator('[data-round-player]')).to_have_count(8)
+    group = page.locator('#round-group-progression')
+    group.locator('summary').first.click()
+    group.locator('[data-reveal-spoilers]').click()
+    expect(group.locator('[data-group-refresh]')).to_be_visible()
+    capture('players')
+    page.locator('[data-round-view=play]').click()
+    expect(page.locator('#live-reachable')).to_contain_text('Clock tower')
+    page.locator('#live-reachable select').select_option('area')
+    page.locator('#live-reachable summary').click()
+    expect(page.locator('#live-reachable li')).to_have_text('Clock tower')
+    log = page.locator('#console-log')
+    expect(log.locator('.console-day')).to_have_count(2)
+    expect(log.locator('.console-day + .console-chat')).to_have_count(2)
+    expect(log.locator('.console-chat')).to_have_count(70)
+    assert log.evaluate('n => n.scrollHeight - n.scrollTop - n.clientHeight < 3')
+    capture('live')
+    page.wait_for_timeout(900)
+    assert reads == ['GET']
+    log.evaluate('n => n.scrollTop=100')
+    page.wait_for_timeout(100)
+    page.locator('[data-round-view=players]').click()
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("""INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,cause,observed_at)
+            VALUES (?,'unique','Hugo','Hugo',1,'Lost in fog',?)""", (bid, time.time()))
+    page.locator('[data-round-view=play]').click()
+    expect(page.locator('[data-visit-events]')).to_contain_text('Lost in fog')
+    expect(log).to_contain_text('Lost in fog')
+    assert log.evaluate('n => n.scrollTop') == 100
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("""INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,observed_at)
+            VALUES (?,'late','Emilia','Emilia',2,?)""", (bid, time.time()))
+    expect(log.locator('[data-pending-death]')).to_have_count(1, timeout=12000)
+    with closing(sqlite3.connect(database)) as conn, conn:
+        conn.execute("UPDATE deathlink_events SET cause='Late cause' WHERE event_key='late'")
+    expect(log).to_contain_text('Late cause', timeout=12000)
+    expect(log.locator('.console-deathlinks')).to_have_count(2)
+    expect(log.locator('.console-day')).to_have_count(3)
+    page.locator('[data-live-lock]').click()
+    expect(page.locator('#live-reachable li')).to_have_count(0)
+    page.reload()
+    expect(page.locator('[data-visit-counts]')).to_contain_text('Keine neuen Ereignisse')

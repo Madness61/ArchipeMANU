@@ -1,6 +1,6 @@
 {% from "ui.html" import icon with context %}
 <div class="round-heading">
-  <a class="small round-back" href="{{ url_for('mvp.lobby_list') }}">{{ icon('arrow','back-arrow') }} {{ _('Meine Runden') }}</a>
+  <a class="small round-back" href="{{ url_for('mvp.lobby_list') }}">{{ icon('arrow','back-arrow') }} {{ _('Runden') }}</a>
   <header class="round-header" id="session-overview" {% if not round_active %}data-refresh-fragment{% endif %}>
     <div><h1>{{ room.name }}</h1>
       {% if build %}

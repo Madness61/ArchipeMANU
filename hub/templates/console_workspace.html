@@ -35,6 +35,7 @@
 
         </select>
       </label>
+      {% if not stream %}<label><input type="checkbox" id="console-technical"> {{ _('Befehle und technische Antworten anzeigen') }}</label>{% endif %}
       <button id="console-older" type="button" class="small" disabled>{{ _('Frühere Nachrichten') }}</button>
       </details>
       <details id="console-settings"><summary>{{ _('Einstellungen') }}</summary>
@@ -83,13 +84,32 @@
   {% if not console_popout %}
   <aside class="console-sidebar" aria-label="{{ _('Itemsuche und Rundeninformationen') }}">
     {% if progression_enabled|default(false) %}
+    {% if own and not archived and round_phase|default('running') == 'running' %}
+    <section class="panel" id="live-progression">
+      <h3>{{ _('Meine Progression') }}</h3>
+      <a class="small" href="{{ '#round-group-progression' if console_embedded else url_for('session_view', sid=room.id, build=build.id, _anchor='round-group-progression') }}">{{ _('Gemeinsame Progression') }} ↗</a>
+      <div data-live-locked>
+        <p class="small muted">{{ _('Fundorte enthalten Spoiler für den gesamten Seed.') }}</p>
+        <button type="button" class="small" data-reveal-spoilers>{{ _('Fundort-Spoiler bewusst freigeben') }}</button>
+      </div>
+      <div data-live-analysis hidden>
+        {% if own|length > 1 %}<label>{{ _('Dein Slot') }}<select id="live-analysis-slot">{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }}</option>{% endfor %}</select></label>{% endif %}
+        <p class="small muted" data-live-observed></p>
+        <p class="small" data-live-state role="status"></p>
+        <strong id="live-reachable-count"></strong>
+        <div id="live-reachable" class="small"></div>
+        <div class="row"><button type="button" class="small" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>
+        <button type="button" class="small" data-live-lock>{{ _('Spoiler wieder sperren') }}</button></div>
+      </div>
+    </section>
+    {% endif %}
     <section class="panel live-item-finder" id="live-item-finder" aria-labelledby="live-finder-title">
       <h3 id="live-finder-title">{{ _('Item in der Multiworld suchen') }}</h3>
       <form id="live-item-search" class="row"><label for="live-item-query">{{ _('Item, Empfänger oder Spiel') }}</label><input id="live-item-query" name="q" type="search" maxlength="100" placeholder="{{ _('Itemname eingeben …') }}" required><button class="primary">{{ _('Suchen') }}</button></form>
       <p id="live-item-error" class="err small" role="alert" hidden></p>
       <div id="live-item-consent" hidden><p class="small muted">{{ _('Nach der Freigabe kannst du einzelne Fundorte aufdecken.') }}</p><button type="button" id="live-item-reveal">{{ _('Fundort-Spoiler bewusst freigeben') }}</button></div>
       <div id="live-item-output" hidden><p id="live-item-count" class="small muted" role="status"></p><div id="live-item-results"></div><div class="row"><button type="button" id="live-item-previous">{{ _('Zurück') }}</button><button type="button" id="live-item-next">{{ _('Weiter') }}</button><button type="button" id="live-item-hide" class="small">{{ _('Spoiler wieder sperren') }}</button></div></div>
-      <div class="technical-options row">{% if own %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
+      <div class="technical-options row">{% if own and (archived or round_phase|default('running') != 'running') %}<button type="button" data-progression-open="next">{{ _('Was bringt mich weiter?') }}</button>{% endif %}<button type="button" class="small" data-progression-open="finder">{{ _('Item-Finder') }}</button></div>
     </section>
     {% endif %}
       <details id="console-player-list"><summary>{{ _('Spieler und Benutzerkonten') }}</summary><ul id="console-players" class="console-players"></ul></details>

@@ -122,10 +122,11 @@ def journal(build, own, uid, lower, upper, categories, limit=200):
             add('connection', row['id'], i18n.t(GAP))
     deaths = []
     if 'deathlinks' in categories:
-        deaths = db.query('''SELECT id,slot FROM deathlink_events WHERE build_id=? AND id>? AND id<=? ORDER BY id LIMIT ?''',
+        deaths = db.query('''SELECT id,slot,cause FROM deathlink_events WHERE build_id=? AND id>? AND id<=? ORDER BY id LIMIT ?''',
                           (bid, lower['deaths'], upper['deaths'], limit + 1))
         for row in deaths[:limit]:
-            add('deathlinks', row['id'], 'DeathLink' + (' · ' + row['slot'] if row['slot'] else ''), row['slot'])
+            add('deathlinks', row['id'], 'DeathLink' + (' · ' + row['slot'] if row['slot'] else '')
+                + (' · ' + row['cause'] if row['cause'] else ''), row['slot'])
     if 'checks' in categories and upper['analysis'] > lower['analysis']:
         for slot in own:
             ready = db.query('''SELECT MAX(finished_at) AS time FROM progression_jobs WHERE build_id=? AND user_id=?
@@ -152,16 +153,16 @@ def _signer():
 def summary(build, own, uid, endpoint, *, spoilers=False):
     previous = db.query('SELECT * FROM round_visits WHERE build_id=? AND user_id=?', (build['id'], uid), one=True)
     cursor = heads(build['id'], uid)
-    _, stats = round_recap.companion(build, endpoint)
+    _, stats = round_recap.companion(build, endpoint, fresh=True)
     now = time.time()
     checks = {player['name']: player['checks'] for player in stats['players']}
     scope = round_cooperation.bookmark_scope(db.get(), build['id'])
-    progress = dict(checks=checks, scope=scope)
+    progress = dict(checks=checks, scope=scope, stale=stats['stale'])
     snapshot = dict(uid=uid, build=build['id'], cursor=cursor, progress=progress, seen_at=now,
                     previous=[previous['seen_at'], previous['cursor']] if previous else None)
     result = dict(first=previous is None, since=previous['seen_at'] if previous else None, until=now,
                   counts={}, events=[], checks=None, more=False, synchronized=0, synchronized_goals=0,
-                  gap=bool(stats['incomplete'] or stats['mixed']))
+                  gap=bool(stats['mixed']))
     if not previous:
         return dict(result, acknowledgement=_signer().dumps(snapshot))
     categories = set(CATEGORIES) if spoilers else set(CATEGORIES) - {'checks', 'requests'}
@@ -172,7 +173,8 @@ def summary(build, own, uid, endpoint, *, spoilers=False):
     earlier = db.loads(previous['progress'])
     before = earlier.get('checks', {})
     delta = None
-    if (not stats['mixed'] and earlier.get('scope') == scope and before and checks.keys() == before.keys()
+    if (not stats['mixed'] and not stats['stale'] and not earlier.get('stale')
+            and earlier.get('scope') == scope and before and checks.keys() == before.keys()
             and all(type(checks[slot]) is int and type(before[slot]) is int and checks[slot] >= before[slot] for slot in checks)):
         delta = sum(checks.values()) - sum(before.values())
     if observed['more']:

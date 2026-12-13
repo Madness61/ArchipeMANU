@@ -290,7 +290,8 @@ def host_rom_requirements(entries):
         info = details(slug, entry["game_name"])
         if info["host_rom"] or info["setup_type"] == "rom":
             result[slug] = {"slug": slug, "name": entry["game_name"],
-                            "required": info["host_rom"], "guide_url": info["guide_url"]}
+                            "required": info["host_rom"], "player": info["setup_type"] == "rom",
+                            "guide_url": info["guide_url"]}
     return list(result.values())
 
 

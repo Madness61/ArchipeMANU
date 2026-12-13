@@ -36,9 +36,8 @@ def seed_list():
 @bp.route('/lobbies')
 @bp.route('/rounds')
 def lobby_list():
-    mvp._user()
-    from hub import rounds
-    return render_template('round_directory.html', rooms=rounds.catalog())
+    from hub.routes.overview import index
+    return index()
 
 @bp.route('/sessions/<int:sid>/join', methods=['POST'])
 def join_open_lobby(sid):

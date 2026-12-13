@@ -23,12 +23,16 @@
   {% endif %}
 {% else %}
   {% if generation %}{% include "round_generation.html" %}{% endif %}
-  <section id="round-participants" data-refresh-fragment><div class="section-head"><h2>{{ _("Mitspieler") }}</h2><a class="btn small" href="{{ url_for('session_view',sid=s.id,_anchor='play') }}" data-session-refresh>{{ _("Teilnehmer aktualisieren") }}</a></div>{% with show_readiness=round_phase == 'preparation' %}{% include "round_participants.html" %}{% endwith %}</section>
   {% include "round_preparation.html" %}
+  <section id="round-participants" data-refresh-fragment><div class="section-head"><h2>{{ _("Mitspieler") }}</h2><a class="btn small" href="{{ url_for('session_view',sid=s.id,_anchor='play') }}" data-session-refresh>{{ _("Teilnehmer aktualisieren") }}</a></div>{% with show_readiness=round_phase == 'preparation' %}{% include "round_participants.html" %}{% endwith %}</section>
   <div id="round-rom-status" data-refresh-fragment>
     {% set required_roms = rom_statuses.values()|rejectattr('state','equalto','none')|list %}
+    {% if player_roms %}<p class="small">{{ _('Spieler-ROM auf dem eigenen Gerät erforderlich') }} ·
+      {% for item in player_roms %}<a href="{{ url_for('game_setup', slug=item.slug) }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}
+    </p>{% endif %}
     {% if required_roms %}
-    <section class="panel" aria-labelledby="round-rom-heading"><h2 id="round-rom-heading">{{ _("Basis-ROMs für diesen Seed") }}</h2>
+    <section class="panel" aria-labelledby="round-rom-heading"><h2 id="round-rom-heading">{{ _("Host-ROMs für die Generierung") }}</h2>
+      <p class="small muted">{{ _('Die Vorschau prüft den Probelauf ohne Spieldateien. Unbekannte ROM-Anforderungen prüft die APWorld beim Start.') }}</p>
       <ul class="stack">{% for row in required_roms %}<li>
         <div class="row"><strong>{{ row.game }}</strong><span class="chip {{ 'ok' if row.state == 'available' else 'warn' }}">{{ _(row.message) }}</span>
         {% if row.state != 'available' %}

@@ -26,9 +26,6 @@ def games():
     if collection not in ('all', 'recent', 'played', 'favorites'):
         abort(400)
     for item in library:
-        schema = ap_bridge.schema(item['slug']) if item['installed'] else None
-        item['template_count'] = sum(not t['errors'] for t in templates_for(schema)) if schema else None
-        item['deathlink_setting'] = bool(schema and any(option['key'] == 'death_link' for option in schema['options']))
         item['experience'] = experience.get(item['slug'], dict(rounds=0, completed=0, played=0))
         item['favorite'] = item['slug'] in favorites
         item['recent'] = item['slug'] in recent
@@ -75,6 +72,8 @@ def game(slug, default_tab="overview"):
         return render_template("game_setup.html", item=item, game_info=item["catalog"],
                                support_label=game_catalog.SUPPORT_STATES[item["support_state"]],
                                guide=guides.get(slug), lobby=lobby)
+    from hub.services import round_recap
+    experience = round_recap.group_experience(g.user).get(slug)
     templates = templates_for(schema)
     recommended = lobby_default(templates)
     for template in templates:
@@ -89,7 +88,8 @@ def game(slug, default_tab="overview"):
             request.args.get('right', 'group'), choices=True)
     return render_template("game.html", schema=schema, item=item, templates=templates,
                            recommended=recommended, chosen=chosen, tab=tab, lobby=lobby,
-                           comparison=comparison,
+                           comparison=comparison, experience=experience,
+                           deathlink_setting=any(o['key'] == 'death_link' for o in schema['options']),
                            sessions=open_sessions() if chosen and not lobby else [],
                            rom=rom_library.statuses([slug]).get(slug),
                            game_info=item["catalog"] if item else game_catalog.details(slug, schema["game"], guide=guides.get(slug)),

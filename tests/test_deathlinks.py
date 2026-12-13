@@ -36,6 +36,14 @@ class DeathLinkTests(unittest.TestCase):
     def bounce(self, source='Host', stamp=1234567890.125, **data):
         return dict(cmd='Bounced', tags=['DeathLink'], data=dict(source=source, time=stamp, **data))
 
+    def test_repeat_can_supply_missing_cause_without_replacing_evidence(self):
+        reader = self.reader()
+        for cause in (None, '  ', 'Fell into lava', 'Different wording'):
+            reader.packet(self.bounce(cause=cause))
+        data = self.payload()
+        self.assertEqual(data['total'], 1)
+        self.assertEqual(data['recent'][0]['cause'], 'Fell into lava')
+
     def test_durable_identity_concurrent_recipients_reconnect_and_causes(self):
         reader = self.reader()
         packet = self.bounce(cause='Host fell')

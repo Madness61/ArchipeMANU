@@ -59,7 +59,7 @@
 <section class="panel host-panel analysis-section" id="host-controls" data-refresh-fragment>
   <div class="row spread"><div><p class="eyebrow">{{ _("Nur für den Host") }}</p><h2 style="margin:0">{{ _("Runde starten") }}</h2></div><span class="chip {{ _('ok') if all_ready else 'warn' }}">{{ _('Alle bereit') if all_ready else _('Es fehlt noch etwas') }}</span></div>
   {{ rom_requirements() }}
-  {% if waiting %}<div class="status-note warn"><strong>{{ _("Darauf wartet die Runde:") }}</strong><ul>{% for u in waiting %}<li>{{ u.name }}: {{ u.reason }}</li>{% endfor %}</ul></div>
+  {% if waiting %}<div class="status-note warn"><details class="small" {% if waiting|length <= 2 %}open{% endif %}><summary>{{ _("Darauf wartet die Runde:") }} {{ waiting|length }}</summary><ul>{% for u in waiting %}<li>{{ u.name }}: {{ u.reason }}</li>{% endfor %}</ul></details></div>
   {% elif rom_blocked %}<p class="status-note warn">{{ _("Stelle die benötigten Basis-ROMs bereit, um den Seed zu generieren.") }}</p>
   {% elif all_ready %}<p class="status-note ok">{{ _("Alle Einstellungen sind bestätigt. Du kannst jetzt den gemeinsamen Seed generieren – das ist die Spieldatei für eure Runde.") }}</p>{% endif %}
   <form method="post" action="{{ url_for('session_generate', sid=s.id) }}" id="generate-round" data-preserve-draft>

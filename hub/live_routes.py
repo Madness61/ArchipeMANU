@@ -75,7 +75,7 @@ def data(sid, build_id):
     if request.args.get("summary") == "1":
         if linked and not build['completed_at']:
             collector()
-        overview = live_store.round_summary(linked, build)
+        overview = live_store.round_summary(linked, build, viewer_id=g.user["id"])
         from .services.console_journal import identities
         endpoint = db.query('SELECT id,host,port,room_url FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1',
                             (build_id,), one=True)

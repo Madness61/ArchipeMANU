@@ -22,13 +22,18 @@ LABELS = {
     AVAILABLE: "ROM verfügbar",
     MISSING: "ROM fehlt",
     INCOMPATIBLE: "ROM nicht kompatibel",
-    REVIEW: "Validierung erforderlich",
+    REVIEW: "Host-ROM-Anforderung unbekannt",
     NONE: "Keine ROM erforderlich",
 }
 
 
 class Conflict(ValueError):
     pass
+
+
+def blocks_generation(row):
+    # A stale mapping cannot override the current world's validated requirements.
+    return any(field["state"] in (MISSING, INCOMPATIBLE) for field in row["fields"])
 
 
 def directory():

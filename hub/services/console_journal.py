@@ -188,10 +188,18 @@ def stream_text(kind, payload, packages):
 
 
 def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, query='', live_only=False,
-           stream=False, show_chat=True, hints='none'):
+           stream=False, show_chat=True, hints='none', quiet=False):
     conn = db.get()
     args = [build_id, user_id, *_TECHNICAL_NOTICES]
     scope = f"build_id=? AND (user_id IS NULL OR user_id=?) AND NOT ({_TECHNICAL_SCOPE})"
+    if quiet and kind in ('all', 'chat') and not query:
+        # Filter before pagination, including structured chat from older readers.
+        scope += """ AND kind!='sent'
+            AND COALESCE(json_extract(payload,'$.public_type'),'') != 'CommandResult'
+            AND COALESCE(json_extract(payload,'$.message_type'),'') != 'CommandResult'
+            AND NOT (kind='system' AND json_type(payload,'$.lines') IS NOT NULL)
+            AND NOT (kind='chat' AND lower(trim(COALESCE(json_extract(payload,'$.parts[1].text'),
+                json_extract(payload,'$.parts[0].text'),json_extract(payload,'$.text'),''), ': ')) IN ('!status','/status'))"""
     if stream:
         scope += """ AND user_id IS NULL AND (kind='items' AND json_extract(payload,'$.type')='item'
                     OR kind='system' AND json_extract(payload,'$.public_type')='Goal'"""
@@ -307,6 +315,17 @@ def events(build_id, user_id, after=0, kind="all", before=0, *, players=None, qu
     return result
 
 
+def supplied_causes(build_id, pending):
+    # A duplicate bounce can supply a cause after the original row passed the cursor.
+    ids = [key for key in pending[:100] if key.isascii() and key.isdigit() and len(key) <= 19]
+    if not ids:
+        return {}
+    placeholders = ','.join('?' for _ in ids)
+    rows = db.query(f'''SELECT id, cause FROM deathlink_events WHERE build_id=?
+                        AND id IN ({placeholders}) AND cause IS NOT NULL''', (build_id, *ids))
+    return {str(row['id']): row['cause'] for row in rows if row['cause']}
+
+
 def deathlink_messages(build_id, after=0, before=0, query='', *, stream=False):
     """Read the existing DeathLink journal; never create a second event record."""
     scope, args = 'build_id=?', [build_id]
@@ -330,4 +349,4 @@ def deathlink_messages(build_id, after=0, before=0, query='', *, stream=False):
                      text='DeathLink' + (' · ' + row['slot'] if row['slot'] else '')) for row in rows]
     return [dict(id=row['id'], kind='deathlinks', at=row['observed_at'],
                  text='DeathLink · ' + (row['slot'] or row['source']) + (': ' + row['cause'] if row['cause'] else ''),
-                 visibility='team', player=row['slot'], death_time=row['death_time']) for row in rows]
+                 visibility='team', player=row['slot'], death_time=row['death_time'], has_cause=bool(row['cause'])) for row in rows]

@@ -469,7 +469,7 @@ def goals_reached(build):
     return all(slot['slot'] in reached for slot in slots)
 
 
-def round_summary(linked, build, *, use_console=True):
+def round_summary(linked, build, *, use_console=True, viewer_id=None):
     """Verified per-slot snapshots for the round. History stays in the dashboard."""
     metadata = db.loads(build['snapshot'])
     slots = metadata.get('slots', [])
@@ -482,7 +482,9 @@ def round_summary(linked, build, *, use_console=True):
         'SELECT * FROM progression_live WHERE build_id=? AND hosted_id=?', (build['id'], hosted_id))}
     cache = db.query("SELECT payload FROM live_api_cache WHERE endpoint='tracker' AND identifier=?",
                      (linked['tracker_id'] if matches else '',), one=True)
-    tracker_checks = live_metrics.indexed(db.loads(cache['payload']), 'player_checks_done') if cache else {}
+    tracker = db.loads(cache['payload']) if cache else {}
+    tracker_checks = live_metrics.indexed(tracker, 'player_checks_done')
+    tracker_items = live_metrics.indexed(tracker, 'player_items_received')
     deliveries = {}
     observation_times = [row['observed_at'] for row in snapshots.values()]
     if matches and linked['last_success']:
@@ -539,6 +541,12 @@ def round_summary(linked, build, *, use_console=True):
         players.append(dict(name=name, game=slot['game_name'], checks=checks, total=total, goal=goal,
                             progress=live_metrics.percent(checks, total), received=None if race else received,
                             observed_at=iso(at), stale=not at or (not build['completed_at'] and now - at > 120)))
+        if not race and viewer_id is not None and slot.get("player_id") == viewer_id:
+            # Exclude polling timestamps, chat and changes to other inventories.
+            evidence = [hosted_id, linked['tracker_id'] if linked else None, players[-1]['stale'],
+                        local['payload'] if local else None, sorted(checked),
+                        tracker_items.get((0, observed.get('slot')))]
+            players[-1]['analysis_version'] = hashlib.sha256(db.dumps(evidence).encode()).hexdigest()
     checks = sum(p['checks'] for p in players) if players and all(p['checks'] is not None for p in players) else None
     total = sum(p['total'] for p in players) if players and all(p['total'] is not None for p in players) else None
     last_item = None if race else db.query("""SELECT MAX(id) AS id FROM console_events

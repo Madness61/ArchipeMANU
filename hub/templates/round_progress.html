@@ -1,5 +1,6 @@
 {% if slots %}
 {% set initial_slot = (own or slots)|first %}
+{% if not race and progression_enabled|default(false) %}{% include 'round_cooperation.html' %}{% endif %}
 <div class="round-team">
   <div class="round-player-picker">
     <h2 class="visually-hidden">{{ _('Spieler') }}</h2>
@@ -69,7 +70,6 @@
       <ul id="round-item-list" aria-label="{{ _('Progression-Items') }}" tabindex="-1"></ul>
       <div class="row round-item-pagination" id="round-item-pagination" hidden><button type="button" id="round-item-previous">{{ _("Zurück") }}</button><span class="small muted" id="round-item-page"></span><button type="button" id="round-item-next">{{ _("Weiter") }}</button></div>
     </section>
-    {% include 'round_cooperation.html' %}
     {% endif %}
   </article>
 </div>

@@ -3,7 +3,7 @@
   const root = document.getElementById("live-deathlinks");
   if (!root) return;
 
-  const { $, t, el, set, number, date, color, timeFormatter, renderBars } = window.HUB_UI.statistics;
+  const { $, t, el, set, number, date, color, timeFormatter, renderBars, timeScale } = window.HUB_UI.statistics;
   const chart = new window.HUB_UI.Chart($("deathlink-chart"));
   const seconds = stamp => stamp * 1000;
   const unassigned = () => t("Nicht eindeutig zugeordnet");
@@ -40,11 +40,12 @@
     const first = data.activity_start, last = data.activity_end;
     const span = last - first;
     const columns = Math.max(4, Math.floor(activeWidth / 25));
-    const signature = JSON.stringify([first, last, columns, data.activity, data.visual_gaps, data.players.map(p => [p.slot, color(p.slot)])]);
+    const signature = JSON.stringify([first, last, columns, $("live-time-scale").value, data.activity, data.visual_gaps, data.players.map(p => [p.slot, color(p.slot)])]);
     if (signature === activitySignature) return;
     activitySignature = signature;
     const focus = container.contains(document.activeElement) ? document.activeElement.dataset.marker : null;
-    const position = stamp => span ? (stamp - first) / span * 100 : 50;
+    const scale = timeScale(first, last, data.visual_gaps.map(gap => [gap.start, gap.end ?? last]));
+    const position = stamp => scale.position(stamp) * 100;
     const lanes = new Map(data.players.map(player => [player.slot, new Map()]));
     for (const mark of data.activity) {
       if (!lanes.has(mark.slot)) lanes.set(mark.slot, new Map());
@@ -59,7 +60,7 @@
     const labelCount = span < 60 ? 1 : Math.max(2, Math.floor(activeWidth / 142));
     for (let index = 0; index < labelCount; index++) {
       const ratio = labelCount === 1 ? 0.5 : index / (labelCount - 1);
-      const label = el("span", formatter.format(seconds(first + span * ratio)));
+      const label = el("span", formatter.format(seconds(scale.timestamp(ratio))));
       label.style.left = ratio * 100 + "%";
       if (ratio === 0 || ratio === 1) label.dataset.edge = ratio === 0 ? "first" : "last";
       ticks.append(label);
@@ -121,7 +122,7 @@
     const summary = el("summary", row.cause || t("Ereignisdetails"));
     if (row.cause) summary.className = "deathlink-cause";
     details.append(summary);
-    if (row.cause) details.append(el("p", row.cause));
+
     if (!row.slot) details.append(el("p", unassigned(), "small muted"));
     if (row.slot && row.source !== row.slot) details.append(el("p", t("Gemeldeter Auslöser") + " · " + row.source, "small muted"));
     details.append(el("p", t("Gemeldete Todeszeit") + " · " + date(seconds(row.death_time)), "small muted"));
@@ -140,6 +141,11 @@
       }
       page.rows.forEach((row, index) => {
         const node = existing.get(row.id) || eventNode(row);
+        if (row.cause && !node.querySelector(".deathlink-cause")) {
+          const label = node.querySelector("summary");
+          label.textContent = row.cause;
+          label.className = "deathlink-cause";
+        }
         if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
       });
       list.querySelector(".deathlink-empty")?.remove();
@@ -263,6 +269,10 @@
     renderActivity();
   }
 
+  $("live-time-scale").addEventListener("change", () => {
+    chart.draw();
+    renderActivity();
+  });
   $("deathlink-player").addEventListener("change", () => {
     selectedRange = null;
     resetEvents();

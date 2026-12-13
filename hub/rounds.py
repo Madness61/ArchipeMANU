@@ -37,6 +37,8 @@ def catalog():
         from .services.selection import session_entries, can_manage_session
         entries = session_entries(room['id'])
         room['participants'] = participants(room['id'], entries)
+        room['ready_count'] = len({e['user_id'] for e in entries} -
+                                  {e['user_id'] for e in entries if not e['ready_valid'] or not e['template_found']})
         if build and build['status'] == 'succeeded' and state != 'preparation':
             slots = db.loads(build['snapshot']).get('slots', [])
             room['participants'] = [dict(name=s['slot'], game=s['game_name'], ready=False) for s in slots]
@@ -119,14 +121,6 @@ def navigation(room, build, active, snapshot, distribution, *, live_access):
                 round_phase=stage, phase_label=label, manage=_manager(room), live_access=live_access,
                 race=bool(snapshot.get('race')), slots=slots, round_colors=player_colors(slots),
                 round_analysis_available=bool(distribution))
-
-
-def dashboard():
-    rooms = catalog()
-    own = [r for r in rooms if r["is_member"]]
-    focus = own[0] if own else None
-    others = [r for r in rooms if (r["is_member"] or not r["locked"]) and (not focus or r["id"] != focus["id"])]
-    return focus, others[:8]
 
 
 def selected_build(room, history, explicit=None):

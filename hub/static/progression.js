@@ -40,6 +40,8 @@
   const finderForm = $('progression-search');
   const nextForm = $('progression-analyze');
   const goalForm = $('progression-goal-analyze');
+  const live = $('live-progression');
+  const liveSlot = $('live-analysis-slot');
   const inlineForm=$('live-item-search');
   const fail=text=>{$('progression-error').textContent=text;$('progression-error').hidden=!text;};
   async function api(path,body,signal){
@@ -76,6 +78,8 @@
     if($('live-item-consent'))$('live-item-consent').hidden=value||!$('live-item-query').value.trim()||root.open;
     if(!value&&$('live-item-output')){$('live-item-output').hidden=true;$('live-item-results').replaceChildren();}
     if(!value){
+      inlineSequence++;
+      inlineBusy = false;
       disclosures.clear();
       stopFinder();
       resetFinderResults();
@@ -83,6 +87,11 @@
       clearAnalysis();
       clearGoal();
       scrollPositions.clear();
+    }
+    if (live) {
+      live.querySelector('[data-live-locked]').hidden = value;
+      live.querySelector('[data-live-analysis]').hidden = !value;
+      syncLive();
     }
     if(changed) {
       cooperation?.consent(value);
@@ -97,6 +106,7 @@
     $('progression-content').hidden = true;
     $('progression-consent').hidden = true;
     $('progression-hide').hidden = true;
+    stopAnalysis();
     if(!root.open)root.showModal();
     try {
       const state=await api('/state?consent_only=1');
@@ -839,6 +849,7 @@
     };
   }
 
+  const liveChecks = live && checkView($('live-reachable'));
   const reachableView = checkView($('progression-reachable'));
   function renderReachableList() {
     const list = $('progression-reachable');
@@ -855,6 +866,8 @@
     resultsKey = shownInventory = null;
     reachableChecks = [];
     reachableView([], null);
+    liveChecks?.([], null);
+    if (live) $('live-reachable-count').textContent = '';
     for (const id of ['progression-pending-items', 'progression-helpful', 'progression-reachable', 'progression-reachable-count']) $(id).replaceChildren();
     $('progression-pending').hidden = $('progression-reachable-details').hidden = true;
   }
@@ -866,6 +879,7 @@
     $('progression-sphere-details').open = $('progression-reachable-details').open = false;
     $('progression-spheres').replaceChildren();
     $('progression-observed')?.replaceChildren();
+    live?.querySelector('[data-live-observed]').replaceChildren();
     setAnalysisMessage('');
   }
 
@@ -956,6 +970,10 @@
     $('progression-reachable-details').hidden = false;
     $('progression-reachable-count').textContent = openChecks.length === 1 ? t('1 erreichbarer Check')
       : t('{v0} erreichbare Checks', {v0:number(openChecks.length)});
+    if (live && (!reachableChecks.length || JSON.stringify(reachableChecks) !== JSON.stringify(openChecks))) {
+      $('live-reachable-count').textContent = $('progression-reachable-count').textContent;
+      liveChecks(openChecks, row => node('li', row.name), {scope: analyzedSlot});
+    }
     reachableChecks = openChecks;
     renderReachableList();
     $('progression-pending').hidden = !pending.length;
@@ -984,6 +1002,10 @@
   function setAnalysisMessage(text, warn = false) {
     const status = $('progression-analysis-state');
     if (status.textContent !== text) status.textContent = text;
+    if (live) {
+      live.querySelector('[data-live-state]').textContent = text;
+      live.querySelector('[data-live-state]').classList.toggle('warn', warn);
+    }
     status.hidden = !text;
     status.classList.toggle('warn', warn);
   }
@@ -1004,6 +1026,7 @@
     const inventory = observed ? t('Inventarstand {v0}', {v0:observation(observed)}) : t('Inventarstand unbekannt');
     const text = stale ? t('Älterer Stand · {v0}', {v0:inventory}) : inventory;
     if ($('progression-observed').textContent !== text) $('progression-observed').textContent = text;
+    if (live) live.querySelector('[data-live-observed]').textContent = text;
     const warning = updating && !busy ? t('Berechnung läuft …')
       : busy ? busyExhausted ? t('Analyse ausgelastet. Bitte erneut versuchen.') : t('Die Analyse ist ausgelastet. Bitte kurz warten.')
       : data.inventory_stale ? t('Der Inventarstand ist veraltet.')
@@ -1038,8 +1061,19 @@
     activeAnalysis = null;
   }
 
-  function activateAnalysis() {
-    const mode = view === 'goal' ? 'goal' : 'items';
+  function liveVisible() {
+    return live && !root.open && !live.closest('[data-round-panel]')?.hidden && !document.hidden;
+  }
+
+  function syncLive() {
+    if (!live || root.open) return;
+    if (!revealed || !liveVisible()) {
+      if (activeAnalysis?.live) stopAnalysis();
+    } else if (!activeAnalysis) activateAnalysis(true);
+  }
+
+  function activateAnalysis(inLive = false) {
+    const mode = !inLive && view === 'goal' ? 'goal' : 'items';
     const form = mode === 'goal' ? goalForm : nextForm;
     if (!form) return;
     const slot = form.elements.slot.value;
@@ -1049,12 +1083,14 @@
       analyzedSlot = slot;
     }
     if (mode === 'items' && !resultsKey) setAnalysisMessage(t('Inventarstand wird geprüft …'));
-    activeAnalysis = {mode, slot, button:form.querySelector('button'), busyTries:0};
-    updateAnalysis(activeAnalysis);
+    if (liveSlot && mode === 'items') liveSlot.value = slot;
+    activeAnalysis = {live: inLive, mode, slot, button:form.querySelector('button'), busyTries:0};
+    if (inLive && resultsKey && completedEvidence === personalEvidence.get(slot)) activeAnalysis.watching = true;
+    else updateAnalysis(activeAnalysis);
   }
 
   function analysisIsActive(context) {
-    return activeAnalysis === context && root.open && revealed;
+    return activeAnalysis === context && (context.live ? liveVisible() : root.open) && revealed;
   }
 
   function scheduleAnalysis(context, delay, action = 'read', watching = false) {
@@ -1076,6 +1112,7 @@
     const items = mode === 'items';
     if (items && action !== 'manual') settings.automatic = '1';
     if (items && analysisRevision) settings.known = analysisRevision;
+    const evidence = personalEvidence.get(slot);
     const request = new AbortController();
     context.controller = request;
     button.disabled = true;
@@ -1089,6 +1126,7 @@
         if (data.state === 'loading') scheduleAnalysis(context, 2500);
         return;
       }
+      completedEvidence = data.state === 'ready' ? evidence : null;
       analysisRevision = data.revision;
       if (data.signature !== context.signature || action === 'manual') {
         context.signature = data.signature;
@@ -1104,7 +1142,8 @@
         scheduleAnalysis(context, data.reason === 'busy' ? Math.max(16000, delay) : delay, 'auto');
       } else if (data.state === 'idle' && !exhausted) scheduleAnalysis(context, 350, 'auto');
       else if (data.state !== 'unsupported' || data.reason === 'inventory_missing' || busy) {
-        scheduleAnalysis(context, watchInterval, 'read', true);
+        if (context.live) context.watching = true;
+        else scheduleAnalysis(context, watchInterval, 'read', true);
       } else {
         // A failed job stays cached. Only a new observation can make other input available.
         context.watching = ['worker_failed', 'timeout', 'incomplete_checks', 'incomplete_start_inventory',
@@ -1119,7 +1158,12 @@
       } else fail(error.message);
     } finally {
       context.controller = null;
-      if (analysisIsActive(context)) button.disabled = false;
+      if (analysisIsActive(context)) {
+        button.disabled = false;
+        if (context.live && context.watching && evidence !== undefined && evidence !== personalEvidence.get(slot)) {
+          checkForAnalysisChanges();
+        }
+      }
     }
   }
 
@@ -1146,7 +1190,14 @@
     const evidence = JSON.stringify(event.detail);
     if (evidence === lastRoundEvidence) return;
     lastRoundEvidence = evidence;
-    checkForAnalysisChanges();
+    if (!activeAnalysis?.live) checkForAnalysisChanges();
+  });
+  let personalEvidence = new Map(), completedEvidence;
+  document.addEventListener('hub:personal-data', event => {
+    const slot = activeAnalysis?.slot;
+    const previous = personalEvidence.get(slot);
+    personalEvidence = event.detail;
+    if (activeAnalysis?.live && previous !== personalEvidence.get(slot)) checkForAnalysisChanges();
   });
   let lastConsoleEvidence;
   document.addEventListener('hub:console-state', event => {
@@ -1159,5 +1210,28 @@
   document.addEventListener('visibilitychange', checkForAnalysisChanges);
   const ownPlayer=root.querySelector('.progression-own-player');
   if(ownPlayer)ownPlayer.style.setProperty('--player',window.HUB_UI.playerColor(ownPlayer.dataset.playerName));
+  for (const button of document.querySelectorAll('[data-reveal-spoilers], [data-live-lock]')) {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const message = button.parentNode.querySelector('[role=alert]') || node('span', '', 'err small');
+      message.setAttribute('role', 'alert');
+      message.textContent = '';
+      try {
+        const state = await api('/consent', {reveal: button.hasAttribute('data-live-lock') ? '0' : '1'});
+        consent(state.revealed);
+      } catch (error) {
+        message.textContent = error.message;
+        button.after(message);
+      } finally { button.disabled = false; }
+    });
+  }
+  liveSlot?.addEventListener('change', () => {
+    stopAnalysis();
+    nextForm.elements.slot.value = liveSlot.value;
+    syncLive();
+  });
+  document.addEventListener('hub:round-view', syncLive);
+  document.addEventListener('visibilitychange', syncLive);
+  if (live) consent(revealed);
   if(root.dataset.standalone)open('finder');
 })();

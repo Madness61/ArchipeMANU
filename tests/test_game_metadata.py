@@ -104,7 +104,7 @@ class GameMetadataTests(unittest.TestCase):
         library = self.host.get("/games").get_data(as_text=True)
         self.assertNotIn('>Spiel bearbeiten</a>', library)
         self.assertNotIn('>Anleitung &amp; Voraussetzungen</a>', library)
-        self.assertIn('href="/games/test_world">Spiel öffnen', library)
+        self.assertIn('href="/games/test_world" aria-label="Spiel öffnen"', library)
         sha = next(row["sha256"] for row in ap_bridge.list_apworld_versions() if row["active"])
         for schema in ({**fixtures.SCHEMA, "world_sha256": sha}, None):
             with self.subTest(loaded=bool(schema)), patch.object(ap_bridge, "schema", return_value=schema):
@@ -204,7 +204,11 @@ class GameMetadataTests(unittest.TestCase):
             page = self.friend.get(path).get_data(as_text=True)
             self.assertIn(title, page)
             self.assertIn(f'src="{cover_url}"', page)
-            self.assertIn("Spielbeschreibung", page)
+            if path == game_url:
+                self.assertIn("Spielbeschreibung", page)
+            else:
+                self.assertIn("spielbeschreibung", page)
+                self.assertNotIn('class="game-description"', page)
         self.assertEqual(yaml.safe_load(self.friend.get(f"{game_url}/yaml").data)["game"], "Test World")
         self.assertEqual(self.app.test_client().get(cover_url).status_code, 404)
         community.migrate()

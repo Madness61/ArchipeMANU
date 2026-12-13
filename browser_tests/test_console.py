@@ -369,7 +369,12 @@ def test_console_items_commands_private_hints_and_mobile(actors, artifact_dir):
         expect(alice.get_by_label('Nachricht oder Befehl',exact=True)).to_have_value('/received')
         assert [p['text'] for p in server.packets if p['cmd'] == 'Say' and p['text'] != '!status'] == ['!hint Progression Key']
         alice.get_by_role("button",name="Senden",exact=True).click()
+        alice.locator('#console-more > summary').click()
+        alice.locator('#console-technical').check()
         expect(alice.locator("#console-log")).to_contain_text("Progression Key ← Bob")
+        alice.locator('#console-technical').uncheck()
+        expect(alice.locator("#console-log")).not_to_contain_text("Progression Key ← Bob")
+        alice.locator('#console-more > summary').click()
         composer = alice.get_by_label('Nachricht oder Befehl', exact=True)
         expect(composer).to_have_value('')
         composer.press('ArrowUp')
@@ -651,7 +656,7 @@ def test_console_popout_native_pip_and_browser_fallback(actors, artifact_dir):
                              dict(cmd='PrintJSON', type='CommandResult', data=[dict(text=roster)])])
         placement = "Bob's Potion is at Deep Cave - Boss in Alice's World"
         for console_log in (alice.locator('#console-log'), log):
-            expect(console_log.get_by_text(roster, exact=True)).to_have_count(1)
+            expect(console_log.get_by_text(roster, exact=True)).to_have_count(0)
             expect(console_log.get_by_text(placement, exact=False)).to_have_count(0)
         set_hints(popup, 'own')
         expect(log.get_by_text(placement, exact=False)).to_have_count(0)

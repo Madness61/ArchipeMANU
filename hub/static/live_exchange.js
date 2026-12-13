@@ -13,6 +13,7 @@
 
   function makeMatrix(names) {
     const table = el("table");
+    table.style.setProperty("--matrix-columns", names.length + 1);
     const header = el("thead"), body = el("tbody"), footer = el("tfoot");
     const headings = el("tr"), totals = el("tr");
     const th = (label, scope, player = false) => {

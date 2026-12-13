@@ -205,13 +205,22 @@ class ROMLibraryTests(unittest.TestCase):
             self.assertEqual(archive is not None, success)
             self.assertFalse(plans[0].parent.exists())
 
+    def test_unknown_host_rom_does_not_block_known_missing_rom_still_does(self):
+        self.assertFalse(rom_library.blocks_generation(dict(state='review', fields=[])))
+        self.assertTrue(rom_library.blocks_generation(self.state('test_world')))
+        self.assertFalse(rom_library.blocks_generation(self.state('client_only')))
+
     def test_lobby_preflight_and_mutations_while_a_generation_is_running(self):
         room = self.post(self.admin, "/sessions", {"name": "ROM round"}).location
         self.post(self.admin, room + "/entries", {"game": "test_world", "ready": "1"})
         with db.transaction() as conn:
             eid = conn.execute("SELECT id FROM entries").fetchone()[0]
         self.post(self.admin, f"/entries/{eid}/ready", {"ready": "1"})
-        self.assertIn(b"ROM fehlt", self.admin.get(room).data)
+        with patch.object(ap_bridge, 'ap_ready', return_value=True):
+            page = self.admin.get(room).text
+            self.assertIn('ROM fehlt', page)
+            self.assertIn('data-preview-start', page)
+            self.assertIn('disabled>Seed generieren', page)
         started = threading.Event()
         released = threading.Event()
         finished = threading.Event()
