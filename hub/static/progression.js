@@ -797,6 +797,7 @@
     const label = node('label', t('Ansicht'), 'small check-view-control');
     const select = node('select');
     select.append(new Option(t('Liste'), 'list'), new Option(t('Nach Spielgebiet'), 'area'));
+    if (container.id === 'live-reachable') select.value = 'area';
     label.append(select);
     const output = node('div', null, 'check-view-results');
     const expanded = new Set();

@@ -47,10 +47,18 @@ def games():
         and (state != "unloaded" or not row["installed"])
         and (collection == 'all' or collection == 'recent' and row['recent']
              or collection == 'played' and row['experience']['played'] or collection == 'favorites' and row['favorite'])]
+    lobbies = db.query("""SELECT s.id,s.name FROM sessions s JOIN lobby_members m ON m.session_id=s.id
+                          WHERE m.user_id=? AND s.locked=0 AND s.completed_at IS NULL
+                          ORDER BY s.id DESC""", (g.user['id'],))
+    lobby = next((s for s in lobbies if s['id'] == request.args.get('session', type=int)), None)
+    own_entry = db.query("SELECT game,template_ref FROM entries WHERE session_id=? AND user_id=? ORDER BY id LIMIT 1",
+                         (lobby['id'], g.user['id']), one=True) if lobby else None
     return render_template("games.html", rows=rows, library=library, q=q, kind=kind,
                            state=state, genre=genre, setup=setup, genres=genres,
                            setup_types=setup_types, support_states=game_catalog.SUPPORT_STATES,
-                           total=len(library), collection=collection, lobby=community.lobby_context())
+                           total=len(library), collection=collection, lobby=lobby['id'] if lobby else None,
+                           lobbies=lobbies, s=lobby, own_entry=own_entry,
+                           games=[(item['slug'], dict(title=item['name'])) for item in library if item['installed']])
 
 
 @app.route("/games/<slug>/setup")

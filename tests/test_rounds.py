@@ -25,6 +25,45 @@ class RoundTests(unittest.TestCase):
             db.execute('UPDATE sessions SET locked=1 WHERE id=1')
         return bid, slots
 
+    def test_presence_is_private_expires_and_counts_accounts_once(self):
+        from hub.services import presence
+        self.post('/login', {'username': 'Host'})
+        self.post('/sessions', {'name': 'Friends'})
+        other = self.app.test_client()
+        self.post('/login', {'username': 'Friend'}, client=other)
+        url = '/api/presence'
+        self.assertEqual(self.client.post(url).status_code, 403)
+
+        def pulse(client):
+            return self.post(url, {'round': ['1', '999'], 'user_id': 2}, client=client).json['rounds']
+
+        self.assertEqual(pulse(self.client), {'1': [1]})
+        self.assertEqual(pulse(other), {})
+        with self.app.app_context():
+            db.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,2)')
+        self.assertEqual(pulse(other), {'1': [1, 2]})
+        self.assertEqual(pulse(other), {'1': [1, 2]})
+        with patch.object(presence, 'time') as clock:
+            import time
+            clock.monotonic.return_value = time.monotonic() + presence.TTL + 1
+            self.assertEqual(pulse(self.client), {'1': [1]})
+        with self.app.app_context():
+            db.execute("UPDATE sessions SET completed_at='done' WHERE id=1")
+        self.assertEqual(pulse(self.client), {})
+
+    def test_presence_in_running_round_respects_frozen_team_and_archive(self):
+        bid, _ = self.seed()
+        observer = self.app.test_client()
+        self.post('/login', {'username': 'Friend'}, client=observer)
+        with self.app.app_context():
+            db.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,2)')
+        url = '/api/presence'
+        self.assertEqual(self.post(url, {'round': 1}).json['rounds'], {'1': [1]})
+        self.assertEqual(self.post(url, {'round': 1}, client=observer).json['rounds'], {})
+        with self.app.app_context():
+            db.execute("UPDATE seed_builds SET completed_at='done' WHERE id=?", (bid,))
+        self.assertEqual(self.post(url, {'round': 1}).json['rounds'], {})
+
     def test_one_dashboard_card_two_main_links_and_four_round_areas(self):
         bid,slots=self.seed()
         page=self.client.get('/').get_data(as_text=True)
@@ -62,7 +101,7 @@ class RoundTests(unittest.TestCase):
             g.user = db.query('SELECT * FROM users WHERE id=1', one=True)
             room = rounds.catalog()[0]
         self.assertEqual(room['game_names'], ['Test World'])
-        self.assertEqual(room['participants'], [dict(name='Host', game='Test World', ready=False)])
+        self.assertEqual(room['participants'], [dict(name='Host', user_id=1, game='Test World', ready=False)])
         self.assertEqual(room['member_count'], 1)
         page = self.client.get('/sessions/1').get_data(as_text=True)
         self.assertIn('data-default-view="setup"', page)
@@ -231,7 +270,7 @@ class RoundTests(unittest.TestCase):
             db.execute("INSERT INTO entries(session_id,user_id,game,ready,ready_hash) VALUES (1,1,'test_world',1,'stale')")
             db.execute('INSERT INTO lobby_members(session_id,user_id) VALUES (1,2)')
             people = rounds.participants(1)
-        self.assertEqual(people, [dict(name='Host', game='Test World', ready=False), dict(name='Friend', game=None, ready=False)])
+        self.assertEqual(people, [dict(name='Host', user_id=1, game='Test World', ready=False), dict(name='Friend', user_id=2, game=None, ready=False)])
         page = self.client.get('/rounds').get_data(as_text=True)
         self.assertIn('Host</strong>', page)
         self.assertIn('Friend</strong>', page)

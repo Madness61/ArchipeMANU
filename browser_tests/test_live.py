@@ -298,6 +298,9 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
 
     page.locator('#add-game').select_option('browser_test_world')
     capture('lobby')
+    games = [('alttp', 'A Link to the Past'), ('oot', 'Ocarina of Time'), ('sm', 'Super Metroid')]
+    for slot, (slug, game) in zip(slots[1:4], games):
+        slot.update(game=slug, game_name=game)
     with closing(sqlite3.connect(database)) as conn, conn:
         bid = conn.execute("""INSERT INTO seed_builds(session_id,status,snapshot,created_at)
             VALUES (1,'succeeded',?,CURRENT_TIMESTAMP)""", (json.dumps(dict(slots=slots)),)).lastrowid
@@ -313,6 +316,10 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
             VALUES (?,?,?,'chat',?)""", [(bid, hid, 1700000000 + i + 86400 * (i // 35),
             json.dumps(dict(text=f'Line {i}'))) for i in range(70)])
     page.goto('/')
+    expect(page.locator('.round-covers .game-art')).to_have_count(4)
+    expect(page.locator('.round-covers img')).to_have_count(3)
+    expect(page.locator('.avatar-stack .avatar')).to_have_count(8)
+    expect(page.locator('.avatar-stack .hub-present')).to_have_count(1)
     capture('directory')
     reads = []
     def analysis(route):
@@ -328,6 +335,9 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
     expect(group.locator('[data-group-refresh]')).to_be_visible()
     capture('players')
     page.locator('[data-round-view=play]').click()
+    expect(page.locator('#live-reachable select')).to_have_value('area')
+    expect(page.locator('#live-reachable summary')).to_contain_text('Village')
+    page.locator('#live-reachable select').select_option('list')
     expect(page.locator('#live-reachable')).to_contain_text('Clock tower')
     page.locator('#live-reachable select').select_option('area')
     page.locator('#live-reachable summary').click()

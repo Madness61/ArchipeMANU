@@ -2,8 +2,9 @@
 {% from "rounds_card.html" import round_card with context %}
 {% block title %}{{ _("Runden") }} · {{ app_name }}{% endblock %}
 {% block content %}
+{% from "ui.html" import icon with context %}
 <div class="page-head directory-title"><h1>{{ _("Runden") }}</h1>
-<details id="new-lobby"><summary class="btn primary">{{ _("Neue Lobby") }}</summary><form method="post" action="{{ url_for('session_create') }}" class="create-lobby"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><label>{{ _("Neue Lobby") }}<input name="name" placeholder="{{ _("z. B. Freitags-Multiworld") }}" maxlength="80" required></label><button class="primary">{{ _("+ Lobby erstellen") }}</button><span class="small muted">{{ _("Du wirst Host dieser Runde.") }}</span></form></details></div>
+<details id="new-lobby"><summary class="btn primary">{{ icon('plus') }} {{ _("Neue Lobby") }}</summary><form method="post" action="{{ url_for('session_create') }}" class="create-lobby"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><label>{{ _("Neue Lobby") }}<input name="name" placeholder="{{ _("z. B. Freitags-Multiworld") }}" maxlength="80" required></label><button class="primary">{{ _("+ Lobby erstellen") }}</button><span class="small muted">{{ _("Du wirst Host dieser Runde.") }}</span></form></details></div>
 <div class="round-directory">
 {% for key,label,empty in [
     ('running', _('Laufende Runden'), _('Hier erscheinen deine Runden nach der Generierung.')),

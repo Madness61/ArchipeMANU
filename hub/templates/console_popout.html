@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='console.css') }}">
   {% include "ui_configuration.html" %}
 </head>
-<body class="console-popout">
+<body class="console-popout" {% if not archived %}data-hub-round="{{ room.id }}"{% endif %}>
   <main>
     <header class="popout-toolbar row spread">
       <h1>{{ room.name }}</h1>
@@ -17,13 +17,11 @@
         <button type="button" class="small" data-popout-mode="console" aria-pressed="true">{{ _('Konsole') }}</button>
         <button type="button" class="small" data-popout-mode="dashboard" aria-pressed="false">{{ _('Dashboard') }}</button>
         <button type="button" class="small" id="popout-fullscreen" hidden>{{ _('Vollbild') }}</button>
-        <a class="btn small" id="popout-stream" href="{{ url_for('console.page', sid=room.id, build_id=build.id, popout=1, stream=0 if stream else 1) }}">{{ _('Stream-Modus beenden') if stream else _('Stream-Modus aktivieren') }}</a>
       </div>
     </header>
-    {% if stream %}<p class="stream-status small" role="status"><strong>{{ _('Stream-Modus aktiv') }}</strong> · {{ _('Öffentlicher Chat und geteilte Aufgabentexte können Spoiler enthalten. Systembenachrichtigungen anderer Fenster können sichtbar bleiben.') }}</p>{% endif %}
     <div class="popout-content">
       <details class="popout-overview" id="popout-overview" hidden open>
-        <summary>{{ _('Rundenfortschritt') }}</summary>
+        <summary>{{ _('Rundenfortschritt') }} <span class="hub-count small" data-hub-count hidden></span></summary>
         <dl class="popout-metrics">
           <div><dt>{{ _('Gesamtfortschritt') }}</dt><dd data-popout-progress>—</dd></div>
           <div><dt>{{ _('Spielziele') }}</dt><dd data-popout-goals>—</dd></div>
@@ -33,14 +31,13 @@
         <ul class="popout-players" aria-label="{{ _('Spielerfortschritt') }}"></ul>
       </details>
       {% include "console_workspace.html" %}
-      {% if stream %}<details id="stream-tasks" hidden><summary>{{ _('Gemeinsame Aufgaben') }}</summary><ul></ul></details>{% endif %}
     </div>
     <p id="popout-fullscreen-status" class="small muted" role="status" hidden></p>
     {% include "build_label.html" %}
   </main>
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
   <script src="{{ url_for('static', filename='player_connection.js') }}" defer></script>
-  {% if not stream %}<script src="{{ url_for('static', filename='console_personal.js') }}" defer></script>{% endif %}
+  <script src="{{ url_for('static', filename='console_personal.js') }}" defer></script>
   <script src="{{ url_for('static', filename='console.js') }}" defer></script>
 </body>
 </html>

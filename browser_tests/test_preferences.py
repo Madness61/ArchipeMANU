@@ -68,6 +68,7 @@ def test_language_theme_draft_filters_and_responsive_views(actors,artifact_dir):
         a.set_viewport_size(dict(width=1440,height=1000))
         set_preference(a,'language','en')
         expect(a.get_by_role('button',name='Send',exact=True)).to_be_visible()
+        expect(a.locator('#session-overview .round-header-side')).to_contain_text('In progress')
         expect(a.locator('[data-round-view="play"]')).to_have_text('Live')
         expect(a.locator('[data-round-view="manage"]')).to_have_text('Manage')
         expect(a.locator('#console-message')).to_have_value('Mein ungesendeter Entwurf')
@@ -88,7 +89,7 @@ def test_language_theme_draft_filters_and_responsive_views(actors,artifact_dir):
         a.evaluate('window.themeSentinel=123')
         set_preference(a,'theme','light')
         assert a.evaluate('window.themeSentinel')==123
-        expect(a.locator('body')).to_have_css('background-color','rgb(241, 244, 251)')
+        expect(a.locator('body')).to_have_css('background-color','rgb(243, 246, 251)')
         a.reload()
         expect(a.locator('html')).to_have_attribute('data-theme','light')
         expect(a.locator('#console-message')).to_have_value('Mein ungesendeter Entwurf')
@@ -120,9 +121,9 @@ def test_language_theme_draft_filters_and_responsive_views(actors,artifact_dir):
         a.set_viewport_size(dict(width=1440,height=1000))
         set_preference(a,'theme','system')
         a.emulate_media(color_scheme='light')
-        expect(a.locator('body')).to_have_css('background-color','rgb(241, 244, 251)')
+        expect(a.locator('body')).to_have_css('background-color','rgb(243, 246, 251)')
         a.emulate_media(color_scheme='dark')
-        expect(a.locator('body')).to_have_css('background-color','rgb(17, 18, 21)')
+        expect(a.locator('body')).to_have_css('background-color','rgb(14, 18, 27)')
         a.emulate_media(reduced_motion='reduce')
         assert a.locator('body').evaluate('n=>getComputedStyle(n).animationName')=='none'
         assert sum(p.get('cmd')=='Connect' and p.get('name')=='Alice' for p in server.packets)==1

@@ -1,15 +1,49 @@
 {% macro round_card(r, featured=false) %}
-{% from "ui.html" import icon, progress with context %}
-<article {% if featured %}id="featured-round" {% endif %}class="panel card round-card" data-round-id="{{ r.id }}">
-<div class="row spread"><span class="chip {{ _('ok') if r.phase == 'running' else '' }}">{{ _(r.phase_label) }}</span>{% if r.created_by == g.user.id %}<span class="small muted">{{ _("Du bist Host") }}</span>{% elif r.is_member %}<span class="small muted">{{ _("Du bist dabei") }}</span>{% endif %}</div>
-<h3>{{ r.name }}</h3>{% if r.goals_reached %}<span class="chip ok">{{ _('Alle Spielziele erreicht') }}</span>{% endif %}<p class="small muted">{{ _("Host") }} {{ r.host_name or _('nicht mehr vorhanden') }} · {{ r.member_count }} {{ _("Teilnehmer") }}</p>
-{% if r.live and r.live.total and r.live.checks is not none %}
-  {{ progress(r.live.checks, r.live.total, _('Zuletzt gemeldete Checks')) }}
-{% elif r.phase == 'preparation' and not r.locked and r.member_count %}
-  {{ progress(r.ready_count, r.member_count, _('Spieler bereit')) }}
-{% endif %}
-<details class="small"><summary>{{ _('Mitspieler') }}</summary>
-{% with participants=r.participants,show_readiness=r.phase in ['preparation','generating'],compact=true %}{% include "round_participants.html" %}{% endwith %}</details>
-<div class="row">{% if not r.is_member and not r.locked %}<form method="post" action="{{ url_for('mvp.join_open_lobby',sid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="primary">{{ _("Mitmachen →") }}</button></form>{% endif %}<a {% if featured %}id="featured-action" {% endif %}class="btn {{ 'primary' if r.is_member else '' }}" href="{{ url_for('session_view',sid=r.id,_anchor=r.action_anchor if r.is_member else 'play') }}">{{ _(r.next_action) if r.is_member else _('Runde öffnen') if r.locked else _('Lobby ansehen') }} {{ icon('arrow') }}</a></div>
+{% from "ui.html" import icon, progress, game_art with context %}
+{% set archived = r.phase == 'completed' %}
+<article {% if featured %}id="featured-round" {% endif %}class="panel card round-card" data-phase="{{ r.phase }}" data-round-id="{{ r.id }}"
+         {% if not archived and r.is_member %}data-hub-round="{{ r.id }}"{% endif %}>
+  {% if not archived %}
+  <div class="round-covers" aria-hidden="true">
+    {% for slug, name in (r.covers.items()|list)[:4] %}
+      {{ game_art(name,slug,true) }}
+    {% else %}{{ icon('worlds') }}{% endfor %}
+  </div>
+  {% endif %}
+  <div class="round-identity">
+    <div class="row"><span class="chip {{ 'ok' if r.phase == 'running' else '' }}">{{ _(r.phase_label) }}</span>
+      {% if r.created_by == g.user.id %}<small class="muted">{{ _("Du bist Host") }}</small>{% elif r.is_member %}<small class="muted">{{ _("Du bist dabei") }}</small>{% endif %}
+    </div>
+    <h3>{{ r.name }}</h3>
+    <p class="small muted">{{ _("Host") }} {{ r.host_name or _('nicht mehr vorhanden') }} · {{ r.member_count }} {{ _("Teilnehmer") }}</p>
+  </div>
+  <details class="round-roster small">
+    <summary>
+      {% if not archived %}
+      <span class="avatar-stack">{% for player in (r.participants|unique(attribute='user_id')|list)[:8] %}
+        <span class="avatar" data-hub-user="{{ player.user_id }}" aria-label="{{ player.name }}" title="{{ player.name }}">{{ player.name[:1]|upper }}</span>
+      {% endfor %}{% if r.member_count > 8 %}+{{ r.member_count - 8 }}{% endif %}</span>
+      {% endif %}
+      <span class="roster-label">{{ _('Mitspieler') }}</span>
+      <span class="hub-count" data-hub-count hidden></span>
+    </summary>
+    {% with participants=r.participants,show_readiness=r.phase in ['preparation','generating'],compact=true %}{% include "round_participants.html" %}{% endwith %}
+  </details>
+  {% if not archived %}
+  <div class="round-metrics small">
+    {% if r.live %}
+      {% if r.live.total and r.live.checks is not none %}{{ progress(r.live.checks, r.live.total, _('Zuletzt gemeldete Checks')) }}
+      {% else %}<span class="muted">{{ _('Checks') }} —</span>{% endif %}
+      <div>{{ icon('flag') }} {{ _('Spielziele') }}
+        {% if r.live.known_goals %}{{ r.live.goals }} / {{ r.game_count }}{% else %}—{% endif %}
+      </div>
+      {% if r.live.known_goals and r.live.known_goals < r.game_count %}<small class="muted">{{ _('{v0} Zielstatus unbekannt',v0=r.game_count-r.live.known_goals) }}</small>{% endif %}
+      {% if r.live.stale %}<small class="muted">{{ _('Fortschrittsdaten fehlen oder sind veraltet') }}</small>{% endif %}
+    {% elif r.phase == 'preparation' and not r.locked and r.member_count %}
+      {{ progress(r.ready_count, r.member_count, _('Spieler bereit')) }}
+    {% else %}{{ r.game_count }} {{ _('ausgewählte Spiele') }}{% endif %}
+  </div>
+  {% endif %}
+  <div class="row round-actions">{% if r.goals_reached %}<span class="chip ok">{{ _('Alle Spielziele erreicht') }}</span>{% endif %}{% if not r.is_member and not r.locked %}<form method="post" action="{{ url_for('mvp.join_open_lobby',sid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><button class="primary">{{ _("Mitmachen →") }}</button></form>{% endif %}<a {% if featured %}id="featured-action" {% endif %}class="btn {{ 'primary' if r.is_member and not archived else 'small' }}" href="{{ url_for('session_view',sid=r.id,_anchor=r.action_anchor if r.is_member else 'play') }}">{{ _(r.next_action) if r.is_member else _('Runde öffnen') if r.locked else _('Lobby ansehen') }} {{ icon('arrow') }}</a></div>
 </article>
 {% endmacro %}

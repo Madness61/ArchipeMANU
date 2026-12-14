@@ -2,7 +2,7 @@
 {% from "ui.html" import icon, progress, game_art, empty_state with context %}
 {% block title %}{{ s.name }} · {{ app_name }}{% endblock %}
 {% block content %}
-<div id="round-center" data-default-view="{{ 'setup' if round_phase == 'setup' else 'play' }}" {% if round_ready and live_access %}data-live="{{ url_for('live.data',sid=s.id,build_id=build.id,summary=1) }}"{% endif %} {% if play %}data-build-status="{{ build.status }}"{% endif %} data-phase="{{ round_phase }}">
+<div id="round-center" {% if round_phase != "completed" %}data-hub-round="{{ s.id }}"{% endif %} data-default-view="{{ 'setup' if round_phase == 'setup' else 'play' }}" {% if round_ready and live_access %}data-live="{{ url_for('live.data',sid=s.id,build_id=build.id,summary=1) }}"{% endif %} {% if play %}data-build-status="{{ build.status }}"{% endif %} data-phase="{{ round_phase }}">
 {% set room = s %}
 {% include "round_header.html" %}
 {% if round_phase == 'setup' %}<p class="status-note warn">{{ _('Der Seed ist fertig. Der Host richtet jetzt die Serververbindung ein.') }} <a href="#{{ 'round-host-connection' if manage else 'setup' }}">{{ _('Verbindung einrichten') if manage else _('Spiel vorbereiten') }}</a></p>{% endif %}

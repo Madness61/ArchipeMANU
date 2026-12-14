@@ -172,3 +172,38 @@
   .option-change-table td:before { content: attr(data-label) " · "; color: var(--muted); }
   .option-change-table td:empty { display: none; }
 }
+
+.library-workspace {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(286px,26%); gap:22px; align-items:start;
+}
+.library-catalog { grid-area:1/1; min-width:0 }
+.round-assistant {
+  grid-area:1/2; position:sticky; top:16px; max-height:calc(100dvh - 32px);
+  overflow:auto; overflow-wrap:anywhere; padding:16px; margin:0;
+}
+.js .round-assistant:has(#add-game:invalid) :is(.selection-art,.selection-actions,.selection-form label:nth-of-type(2),#select-game ~ details,.assistant-links) { display:none }
+.round-assistant h2 { font-size:18px; margin:0 0 6px }
+.round-assistant .icon { width:17px }
+.round-assistant .selection-art, .round-assistant .template-explanation {
+  padding:0; border:0; background:none; margin:10px 0;
+}
+.round-assistant .selection-art { gap:10px; margin:16px 0 }
+.round-assistant .selection-art h3 { font-size:15px; margin:0 }
+.round-assistant .selection-form, .round-assistant .selection-actions, .assistant-links { display:grid; gap:9px; grid-template-columns:minmax(0,1fr) }
+.round-assistant .selection-form label { min-width:0; counter-increment:step }
+.round-assistant .selection-form { counter-reset:step }
+.round-assistant label::before { content:counter(step) "  ·  "; color:var(--accent-hover) }
+.round-assistant details { margin:12px 0 }
+.round-assistant summary { cursor:pointer }
+.round-assistant .btn { margin:6px 6px 0 0 }
+.round-assistant .selection-actions { border-top:1px solid var(--line); padding-top:14px }
+.assistant-links { margin-top:12px }
+.library-choose { margin:0 9px 10px }
+.library-choose[aria-pressed=true] { color:var(--ok); border-color:currentColor }
+.game-card:has(.library-choose[aria-pressed=true]) { border-color:var(--ok) }
+.game-card .library-actions button { padding:4px 8px; font-size:16px; min-width:34px }
+@media (max-width:1000px) {
+  .library-workspace { display:flex; flex-direction:column; gap:16px; align-items:stretch }
+  .round-assistant { position:static; max-height:none; scroll-margin-top:85px }
+  .round-assistant .selection-form { grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)) }
+}

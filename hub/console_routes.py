@@ -6,7 +6,7 @@ from werkzeug.exceptions import HTTPException
 
 from . import ap_console, auth, config, db, live_routes, live_store, i18n, recording, connection_diagnostics, mvp, rounds
 from .services.console_journal import identities, deathlink_messages, supplied_causes, technical_events
-from .services import round_cooperation, round_recap, round_visits
+from .services import round_recap, round_visits
 
 bp = Blueprint("console", __name__)
 PREFIX = "/sessions/<int:sid>/builds/<int:build_id>/console"
@@ -95,7 +95,6 @@ def state(value):
 def page(sid, build_id):
     room, build, own = access(sid, build_id)
     popout = request.args.get("popout") == "1"
-    stream = popout and request.args.get('stream') == '1'
     if not popout:
         live_routes.open_room(build)
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1", (build_id,), one=True)
@@ -103,8 +102,8 @@ def page(sid, build_id):
     navigation = ({} if popout else rounds.navigation(
         room, build, 'play', snapshot, mvp._build_distribution(build, snapshot), live_access=True))
     html = render_template("console_popout.html" if popout else "console.html",
-                           room=room, build=build, own=[] if stream else own, endpoint=None if stream else endpoint,
-                           console_popout=popout, stream=stream,
+                           room=room, build=build, own=own, endpoint=endpoint,
+                           console_popout=popout,
                            commands=ap_console.COMMANDS, archived=bool(build["completed_at"]), **navigation)
     if not popout:
         return html
@@ -162,10 +161,7 @@ def data(sid, build_id):
     query = request.args.get('q', '').strip()
     if len(query) > 100:
         abort(400)
-    stream = request.args.get('stream') == '1'
-    if stream and kind not in ('all', 'items', 'chat', 'system', 'deathlinks'):
-        abort(400)
-    if not stream and request.args.get('notices_only') == '1':
+    if request.args.get('notices_only') == '1':
         notices = _notices(build, own) if not build['completed_at'] else {}
         response = jsonify(viewer_id=g.user['id'], **notices)
         response.headers['Cache-Control'] = 'no-store'
@@ -174,22 +170,6 @@ def data(sid, build_id):
     # must trigger a reload next time, rather than permanently caching raw IDs.
     catalog_version = db.query("SELECT COALESCE(MAX(updated_at),0) AS version FROM console_packages WHERE build_id=?", (build_id,), one=True)["version"]
     endpoint = db.query("SELECT * FROM hosted_rooms WHERE build_id=? ORDER BY id DESC LIMIT 1",(build_id,),one=True)
-    if stream:
-        rows = ap_console.events(build_id, None, after, kind, before, players=[], query=query,
-                                live_only=source == 'live', stream=True, quiet=True, show_chat=request.args.get('chat') != '0')
-        deaths = deathlink_messages(build_id, death_after, death_before, query, stream=True) if kind in ('all', 'deathlinks') else []
-        shared = recording.status(build_id, endpoint)
-        dashboard = {}
-        if request.args.get('dashboard') == '1':
-            version, overview = round_recap.companion(build, endpoint)
-            dashboard['dashboard_version'] = version
-            if request.args.get('dashboard_version') != version:
-                dashboard['dashboard'] = overview
-        return jsonify(viewer_id=g.user['id'], stream=True, events=rows, cursor=rows[-1]['id'] if rows else after,
-                       deathlinks=deaths, deathlink_cursor=deaths[-1]['id'] if deaths else death_after,
-                       catalog_version=f"{endpoint['id'] if endpoint else ''}:{catalog_version}",
-                       room_connection={'state': shared['console_state'] if endpoint else 'disconnected'},
-                       stream_tasks=round_cooperation.stream_tasks(build_id), limit=100, **dashboard)
     linked = live_store.current(build_id)
     if linked and not build['completed_at']:
         live_routes.collector()

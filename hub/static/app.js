@@ -85,8 +85,16 @@
     const title = document.querySelector("[data-chosen-game-name]");
     if (title) title.textContent = chooseGame.value ? selected.textContent : window.HUB_I18N.t("Welche Welt wird deine?");
     const art = document.querySelector(".selection-art .game-art");
-    const chosenArt = $$("[data-choose-game]").find(button => button.dataset.chooseGame === chooseGame.value)?.querySelector(".game-art");
-    if (art && chosenArt) art.replaceWith(chosenArt.cloneNode(true));
+    const chosenArt = document.querySelector(`[data-choose-game="${CSS.escape(chooseGame.value)}"]`);
+    const chosenArtNode = (chosenArt?.closest(".game-card") || chosenArt)?.querySelector(".game-art");
+    if (art && chosenArtNode) {
+      const preview = chosenArtNode.cloneNode(true);
+      preview.classList.add("compact");
+      preview.querySelector(".art-caption")?.remove();
+      preview.removeAttribute("role");
+      preview.setAttribute("aria-hidden", "true");
+      art.replaceWith(preview);
+    }
     else if (art) {
       art.querySelector(".game-art-image")?.remove();
       art.classList.remove("has-artwork");
@@ -98,8 +106,11 @@
   document.querySelectorAll("[data-choose-game]").forEach(button => button.addEventListener("click", () => {
     chooseGame.value = button.dataset.chooseGame;
     chooseGame.dispatchEvent(new Event("change", {bubbles:true}));
-    button.closest("details").open = false;
-    chooseGame.focus();
+    const picker = button.closest("details");
+    if (picker) picker.open = false;
+    const assistant = document.getElementById("round-assistant");
+    if (assistant) assistant.scrollIntoView({block: "nearest"});
+    (assistant ? document.getElementById("add-ref") : chooseGame).focus();
   }));
   document.querySelector("[data-game-search]")?.addEventListener("input", event => {
     let count = 0;
@@ -325,6 +336,11 @@
           href.searchParams.set("right", selected?.compatible ? selected.ref : "group");
           compare.href = href.href;
         }
+      }
+      const setup = document.querySelector("[data-setup-url]");
+      if (setup) {
+        setup.hidden = !addGame.value;
+        setup.href = setup.dataset.setupUrl.replace("_game_", encodeURIComponent(addGame.value));
       }
       const target = document.getElementById("template-explanation");
       if (!target) return;

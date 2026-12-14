@@ -6,7 +6,7 @@ import zipfile
 
 from flask import g
 
-from . import ap_bridge, config, db
+from . import config, db
 
 
 def catalog():
@@ -31,20 +31,19 @@ def catalog():
         from .live_store import goals_reached
         room.update(phase=state, phase_label=label, latest_build=build,
                     goals_reached=bool(build and goals_reached(build)))
-        games = ap_bridge.index()["games"]
-        room["game_names"] = [games.get(r["game"], {}).get("game", r["game"]) for r in db.query(
-            "SELECT DISTINCT game FROM entries WHERE session_id=?", (room["id"],))]
         from .services.selection import session_entries, can_manage_session
         entries = session_entries(room['id'])
         room['participants'] = participants(room['id'], entries)
+        room['covers'] = {e['game']: e['game_name'] for e in entries}
         room['ready_count'] = len({e['user_id'] for e in entries} -
                                   {e['user_id'] for e in entries if not e['ready_valid'] or not e['template_found']})
         if build and build['status'] == 'succeeded' and state != 'preparation':
             slots = db.loads(build['snapshot']).get('slots', [])
-            room['participants'] = [dict(name=s['slot'], game=s['game_name'], ready=False) for s in slots]
-            room['game_names'] = list(dict.fromkeys(s['game_name'] for s in slots))
+            room['participants'] = [dict(name=s['slot'], user_id=s.get('player_id'), game=s['game_name'], ready=False) for s in slots]
+            room['covers'] = {s.get('game', ''): s['game_name'] for s in slots}
             room['member_count'] = len({s.get('player_id') for s in slots})
             room['game_count'] = len(slots)
+        room['game_names'] = list(dict.fromkeys(room['covers'].values()))
         own = [e for e in entries if e['user_id'] == uid]
         room['needs_selection'] = bool(not room['locked'] and (not own or any(not e['ready_valid'] for e in own)))
         ready = bool(entries) and all(p['ready'] for p in room['participants'])
@@ -77,9 +76,9 @@ def catalog():
 def participants(sid, entries=None):
     from .services.selection import session_entries
     entries = session_entries(sid) if entries is None else entries
-    rows = [dict(name=e['username'], game=e['game_name'], ready=e['ready_valid']) for e in entries]
+    rows = [dict(name=e['username'], user_id=e['user_id'], game=e['game_name'], ready=e['ready_valid']) for e in entries]
     selected = {e['user_id'] for e in entries}
-    rows.extend(dict(name=u['username'], game=None, ready=False) for u in db.query(
+    rows.extend(dict(name=u['username'], user_id=u['id'], game=None, ready=False) for u in db.query(
         'SELECT u.id,u.username FROM lobby_members m JOIN users u ON u.id=m.user_id WHERE m.session_id=? ORDER BY u.username',
         (sid,)) if u['id'] not in selected)
     return rows

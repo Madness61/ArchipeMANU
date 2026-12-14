@@ -9,7 +9,36 @@
   <a href="#library-management" class="btn">{{ _("APWorlds verwalten") }}</a>
   </div>
 </div>
+{% if lobbies %}
+<div class="library-workspace">
+  <aside class="panel round-assistant" id="round-assistant">
+    <h2>{{ icon('gamepad') }} {{ _('Runde vorbereiten') }}</h2>
+    {% if s %}
+    <a class="assistant-room" href="{{ url_for('session_view',sid=lobby) }}">{{ s.name }} {{ icon('arrow') }}</a>
+    {% endif %}
+    {% if not s or lobbies|length > 1 %}
+    <details {% if not s %}open{% endif %}><summary>{{ _('Offene Lobbys') }}</summary>
+      {% for room in lobbies if room.id != lobby %}<a class="btn small" href="{{ url_for('games',session=room.id,collection=collection,q=q,kind=kind,state=state,genre=genre,setup=setup) }}">{{ room.name }}</a>{% endfor %}
+    </details>
+    {% endif %}
+    {% if s %}
+    {% with assistant=true %}{% include "selection_form.html" %}{% endwith %}
+    <div class="selection-actions">
+      <button form="select-game" name="_action" value="edit">{{ icon('settings') }} {{ _('Einstellungen prüfen') }}</button>
+      <button form="select-game" name="_action" value="base" id="use-base-values">{{ _('Standardwerte übernehmen') }}</button>
+      <button form="select-game" name="_action" value="ready" class="primary">{{ icon('check') }} {{ _('Übernehmen & bereit melden') }}</button>
+    </div>
+    <div class="small assistant-links">
+      <a data-setup-url="{{ url_for('game',slug='_game_',session=lobby,tab='installation',_anchor='base-rom') }}" hidden>{{ _('Voraussetzungen & Einrichtung') }}</a>
+      <a href="{{ url_for('session_view',sid=lobby,_anchor='round-preview') }}">{{ _('Rundenvorschau') }}</a>
+    </div>
+    <script>window.HUB_TEMPLATES_URL = {{ url_for('api_templates', slug='__SLUG__')|tojson }};</script>
+    {% endif %}
+  </aside>
+  <div class="library-catalog">
+{% endif %}
 <form method="get" class="panel filter-bar library-filters" role="search" aria-label="{{ _("Spiele filtern") }}" id="library-filters">
+  {% if lobby %}<input type="hidden" name="session" value="{{ lobby }}">{% endif %}
   <input type="hidden" name="collection" value="{{ collection }}">
   <div class="row library-collections" role="group" aria-label="{{ _('Spiele entdecken') }}">{% for value,label in [('all',_('Alle Spiele')),('recent',_('Zuletzt gespielt')),('played',_('Von der Gruppe gespielt')),('favorites',_('Favoriten'))] %}<a class="btn small" data-library-collection="{{ value }}" href="{{ url_for('games',collection=value,session=lobby) }}" {% if collection == value %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
   <label class="search-field">{{ _("Spiel suchen") }} <input name="q" value="{{ q }}" placeholder="{{ _("Name oder hinzugefügt von …") }}" type="search"></label>
@@ -35,6 +64,9 @@
       <span class="chip {{ 'ok' if item.installed else 'warn' }}">{{ _(support_states[item.support_state]) }}</span>
       <form method="post" action="{{ url_for('profile') }}"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="_action" value="favorite"><input type="hidden" name="game" value="{{ item.slug }}"><input type="hidden" name="favorite" value="{{ '0' if item.favorite else '1' }}"><button class="small" aria-label="{{ _('Favorit entfernen') if item.favorite else _('Als Favorit merken') }}" title="{{ _('Favorit entfernen') if item.favorite else _('Als Favorit merken') }}">{{ '★' if item.favorite else '☆' }}</button></form>
     </div>
+    {% if lobby and item.installed %}
+      <button type="button" class="small library-choose" data-choose-game="{{ item.slug }}" aria-pressed="false">{{ icon('plus') }} {{ _('Spiel wählen') }}</button>
+    {% endif %}
   </article>
   {% endfor %}
 </div>
@@ -63,4 +95,5 @@
     </details>
     {% endif %}{% endfor %}
 </details>
+{% if lobbies %}</div></div>{% endif %}
 {% endblock %}
