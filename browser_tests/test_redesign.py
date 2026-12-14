@@ -23,7 +23,7 @@ def capture(page, directory, name):
 def test_dark_platform_navigation_options_and_responsive_pages(actors, live_server, artifact_dir):
     alice, bob, admin = actors.alice, actors.bob, actors.admin
     register(alice, "Alice"); register(bob, "Bob")
-    expect(alice.locator("body")).to_have_css("background-color", "rgb(17, 18, 21)")
+    expect(alice.locator("body")).to_have_css("background-color", "rgb(14, 18, 27)")
     capture(alice, artifact_dir, "dashboard-empty")
     alice.get_by_role("button", name="Menü öffnen", exact=True).click()
     expect(alice.locator("#main-content")).to_have_js_property("inert", True)

@@ -25,7 +25,17 @@
     checking:t('Archipelago-Server wird geprüft …'),starting:t('Archipelago-Server wird gestartet …'),
     reachable:t('Archipelago-Server erreichbar'),error:t('Serverstart fehlgeschlagen')
   })[status?.state]||'';
-  const theme=mode=>{document.documentElement.dataset.theme=mode;window.dispatchEvent(new CustomEvent('hub:theme-change'));};
+  function updateBrowserColor() {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && document.body) meta.content = getComputedStyle(document.body).backgroundColor;
+  }
+  document.addEventListener('DOMContentLoaded', updateBrowserColor);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateBrowserColor);
+  const theme=mode=>{
+    document.documentElement.dataset.theme=mode;
+    updateBrowserColor();
+    window.dispatchEvent(new CustomEvent('hub:theme-change'));
+  };
   document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('time[data-local-date]').forEach(node=>{const date=new Date(node.dateTime);if(!Number.isNaN(date.getTime()))node.textContent=date.toLocaleString(locale,{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}));
   document.addEventListener('change',async event=>{
     const control=event.target.closest('[data-preference]');if(!control)return;

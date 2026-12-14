@@ -352,7 +352,7 @@ def test_round_center_standards_files_progress_connection_and_completion(actors,
         a.route('**/progression/items?*', many_items)
         a.locator('[data-round-player="Alice"]').click()
         search = a.get_by_role('searchbox', name='Search progression items')
-        expect(search).to_have_css('background-color', 'rgb(248, 250, 255)')
+        expect(search).to_have_css('background-color', 'rgb(248, 250, 253)')
         expect(a.locator('#round-item-list').get_by_role('listitem')).to_have_count(10)
         expect(a.locator('#round-item-list')).to_contain_text('Found · receipt unconfirmed')
         assert a.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
