@@ -24,7 +24,8 @@
         <span class="avatar" data-hub-user="{{ player.user_id }}" aria-label="{{ player.name }}" title="{{ player.name }}">{{ player.name[:1]|upper }}</span>
       {% endfor %}{% if r.member_count > 8 %}+{{ r.member_count - 8 }}{% endif %}</span>
       {% endif %}
-      {{ _('Mitspieler') }} <span class="hub-count" data-hub-count hidden></span>
+      <span class="roster-label">{{ _('Mitspieler') }}</span>
+      <span class="hub-count" data-hub-count hidden></span>
     </summary>
     {% with participants=r.participants,show_readiness=r.phase in ['preparation','generating'],compact=true %}{% include "round_participants.html" %}{% endwith %}
   </details>

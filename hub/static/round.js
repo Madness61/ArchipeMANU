@@ -156,7 +156,7 @@
     $('round-percent').textContent = percent(data.progress);
     $('round-team-bar').style.width = Math.min(100, data.progress || 0) + '%';
     const unknownGoals = data.players.length - data.known_goals;
-    $('round-goals').textContent = ratio(data.goals, data.players.length);
+    $('round-goals').textContent = data.known_goals ? ratio(data.goals, data.players.length) : '—';
     if (unknownGoals) {
       const note = document.createElement('small');
       note.textContent = t('Unbekannt') + ': ' + number(unknownGoals);

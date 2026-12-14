@@ -329,9 +329,10 @@
 .round-covers>:only-child { grid-area:1/1/-1/-1 }
 .round-covers>:first-child:nth-last-child(2), .round-covers>:last-child:nth-child(2),
 .round-covers>:first-child:nth-last-child(3) { grid-column:span 2 }
+.round-roster .roster-label { white-space:nowrap; margin-right:4px }
 .round-roster summary { list-style:none; color:var(--muted); cursor:pointer; padding:4px 0 }
-.round-roster summary::after { content:"⌄"; margin-left:5px }
-.round-roster[open] summary::after { content:"⌃" }
+.round-roster .roster-label::after { content:"⌄"; margin-left:5px }
+.round-roster[open] .roster-label::after { content:"⌃" }
 .round-roster[open] { grid-column:1/-1; grid-row:2 }
 .round-roster[open] .avatar-stack { display:none }
 .round-roster .round-participants { margin:4px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:0 20px }
@@ -352,7 +353,7 @@
   .round-metrics { grid-column:3; grid-row:1 }
   .round-covers, .round-actions { grid-row:1/3 }
   .round-roster { grid-column:2/4; grid-row:2 }
-  .round-roster .avatar-stack { display:inline-flex; vertical-align:middle }
+  .round-roster .avatar-stack { display:inline-flex; flex-wrap:wrap; vertical-align:middle }
   .round-roster[open] { grid-column:2/4 }
   #directory-completed .round-roster { grid-column:2; grid-row:1 }
   #directory-completed .round-actions { grid-row:1 }
@@ -361,6 +362,7 @@
 @media(max-width:760px) {
   .round-directory .round-card { grid-template-columns:78px minmax(0,1fr); padding:14px }
   .round-covers { height:68px; grid-row:1 }
+  .round-roster .avatar-stack { display:flex }
   .round-roster, .round-roster[open], .round-actions, .round-metrics { grid-column:1/-1; grid-row:auto }
   .round-actions { flex-direction:row; justify-content:start }
   .round-actions .btn { flex:1 }
