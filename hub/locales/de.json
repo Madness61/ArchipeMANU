@@ -3133,6 +3133,7 @@
   "m2169": "Voraussetzungen prüfen",
   "m2170": "Spieler-ROM auf dem eigenen Gerät erforderlich",
   "m2171": "Die Vorschau prüft den Probelauf ohne Spieldateien. Unbekannte ROM-Anforderungen prüft die APWorld beim Start.",
+  "running_round": "Laufend",
   "hub_present": "Im Hub anwesend",
   "hub_count": "{v0} im Hub",
   "prepare_round": "Runde vorbereiten",

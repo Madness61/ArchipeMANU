@@ -68,6 +68,7 @@ def test_language_theme_draft_filters_and_responsive_views(actors,artifact_dir):
         a.set_viewport_size(dict(width=1440,height=1000))
         set_preference(a,'language','en')
         expect(a.get_by_role('button',name='Send',exact=True)).to_be_visible()
+        expect(a.locator('#session-overview .round-header-side')).to_contain_text('In progress')
         expect(a.locator('[data-round-view="play"]')).to_have_text('Live')
         expect(a.locator('[data-round-view="manage"]')).to_have_text('Manage')
         expect(a.locator('#console-message')).to_have_value('Mein ungesendeter Entwurf')
