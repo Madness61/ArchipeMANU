@@ -36,8 +36,6 @@ def migrate():
           note TEXT NOT NULL, created_at REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS round_task_comments_task ON round_task_comments(task_id,id DESC);
         ''')
-        if 'stream_safe' not in {row['name'] for row in conn.execute('PRAGMA table_info(round_tasks)')}:
-            conn.execute('ALTER TABLE round_tasks ADD COLUMN stream_safe INTEGER NOT NULL DEFAULT 0')
 
 
 def own_check(build, slot, location_id):
@@ -198,16 +196,15 @@ def create_task(build, user_id, own, form, *, group_copy=None):
     if not title:
         return False
     args = (build['id'], user_id, slot, kind, title, note, time.time(), finder, location,
-            item, quantity, int(show_world), int(show_location),
-            int(form.get('stream_safe') == '1' and not show_world and not show_location))
+            item, quantity, int(show_world), int(show_location))
     insert = '''INSERT INTO round_tasks(build_id,created_by,slot,kind,title,note,created_at,finder,location_id,
-                item_id,quantity,show_world,show_location,stream_safe)'''
+                item_id,quantity,show_world,show_location)'''
     if group_copy:
-        db.execute(insert + ''' SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+        db.execute(insert + ''' SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
             SELECT 1 FROM round_tasks WHERE build_id=? AND slot=? AND kind='item' AND status!='done'
             AND finder=? AND location_id=? AND item_id=?)''', (*args, build['id'], slot, finder, location, item))
     else:
-        db.execute(insert + ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', args)
+        db.execute(insert + ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', args)
     return True
 
 
@@ -224,10 +221,9 @@ def tasks(build, own, user_id, page):
     answer = []
     for row in rows[:20]:
         task = {key: row[key] for key in ('id', 'slot', 'kind', 'title', 'note', 'status', 'created_at',
-                'creator', 'assignee', 'quantity', 'stream_safe')}
+                'creator', 'assignee', 'quantity')}
         task['mine'] = row['created_by'] == user_id
         task['assigned_to_me'] = row['assigned_to'] == user_id
-        task['stream_allowed'] = not (row['show_world'] or row['show_location'])
         if row['kind'] == 'item':
             copies = by_item.get((row['slot'], row['item_id']), [])
             if row['finder'] is not None:
@@ -263,8 +259,7 @@ def change_task(build, user_id, task_id, action, form):
         elif action == 'status' and (mine or assigned) and form.get('status') in TASK_STATES:
             conn.execute('UPDATE round_tasks SET status=?' + where, (form['status'], *key))
         elif action == 'edit_task' and mine and len(form.get('note', '').strip()) <= 280:
-            stream = form.get('stream_safe') == '1' and not (row['show_world'] or row['show_location'])
-            conn.execute('UPDATE round_tasks SET note=?,stream_safe=?' + where, (form.get('note', '').strip(), int(stream), *key))
+            conn.execute('UPDATE round_tasks SET note=?' + where, (form.get('note', '').strip(), *key))
         elif action == 'comment' and 0 < len(form.get('note', '').strip()) <= 280:
             conn.execute('INSERT INTO round_task_comments(task_id,user_id,note,created_at) VALUES (?,?,?,?)',
                          (task_id, user_id, form['note'].strip(), time.time()))
@@ -277,9 +272,3 @@ def comments(build_id, task_id):
     return [dict(row) for row in db.query('''SELECT c.note,c.created_at,u.username FROM round_task_comments c
         JOIN users u ON u.id=c.user_id JOIN round_tasks t ON t.id=c.task_id
         WHERE t.build_id=? AND t.id=? ORDER BY c.id DESC LIMIT 20''', (build_id, task_id))]
-
-
-def stream_tasks(build_id):
-    return [dict(row) for row in db.query('''SELECT title,note,slot FROM round_tasks
-        WHERE build_id=? AND stream_safe=1 AND show_world=0 AND show_location=0 AND status!='done'
-        ORDER BY id DESC LIMIT 5''', (build_id,))]

@@ -106,6 +106,13 @@
     ]
   },
   {
+    "rule": "/api/presence",
+    "endpoint": "website_presence",
+    "methods": [
+      "POST"
+    ]
+  },
+  {
     "rule": "/api/worlds/status",
     "endpoint": "world_status",
     "methods": [

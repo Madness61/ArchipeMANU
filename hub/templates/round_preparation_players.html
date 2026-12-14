@@ -6,7 +6,7 @@
 <div class="round-prep-players" id="participants">
 {% for e in entries %}
 <article class="panel preparation-player" data-ready="{{ 'true' if e.ready_valid else 'false' }}">
-  <div><span class="avatar" aria-hidden="true">{{ e.username[:1]|upper }}</span><div class="participant-name"><strong>{{ e.username }}</strong><div class="muted small">{{ _("Spielername:") }} {{ e.slot }}</div></div></div>
+  <div><span class="avatar" data-hub-user="{{ e.user_id }}">{{ e.username[:1]|upper }}</span><div class="participant-name"><strong>{{ e.username }}</strong><div class="muted small">{{ _("Spielername:") }} {{ e.slot }}</div></div></div>
   <div><div class="participant-game">{{ game_art(e.game_name, e.game, true) }}<div>{% if e.installed %}<a href="{{ url_for('game', slug=e.game, session=s.id if not s.locked and is_member else none) }}">{{ e.game|game_title(e.game_name) }}</a>{% else %}<span class="err">{{ e.game }} {{ _("nicht installiert") }}</span>{% endif %}
     <div class="muted small">{{ _('Spiel-Standard') if e.template_ref == 'default' else _(e.template_label) }}</div>
     </div></div>
@@ -54,7 +54,7 @@
 </article>
 {% endfor %}
 {% for u in lobby_guests %}{% if not u.entry_id %}
-<article class="panel preparation-player" data-ready="false"><div><span class="avatar" aria-hidden="true">{{ u.username[:1]|upper }}</span><div class="participant-name"><strong>{{ u.username }}</strong></div></div><div class="muted"><div class="participant-game">{{ game_art(_('Spiel wählen'), '', true) }}<span>{{ _("Noch kein Spiel ausgewählt") }}</span></div></div><div><span class="chip warn">{{ _("Wählt noch") }}</span></div><div>{% if u.user_id == g.user.id %}<a class="btn small" href="#game-selection">{{ _("Spiel wählen") }}</a>{% endif %}</div></article>
+<article class="panel preparation-player" data-ready="false"><div><span class="avatar" data-hub-user="{{ u.user_id }}">{{ u.username[:1]|upper }}</span><div class="participant-name"><strong>{{ u.username }}</strong></div></div><div class="muted"><div class="participant-game">{{ game_art(_('Spiel wählen'), '', true) }}<span>{{ _("Noch kein Spiel ausgewählt") }}</span></div></div><div><span class="chip warn">{{ _("Wählt noch") }}</span></div><div>{% if u.user_id == g.user.id %}<a class="btn small" href="#game-selection">{{ _("Spiel wählen") }}</a>{% endif %}</div></article>
 {% endif %}{% endfor %}
 {% if not entries and not lobby_guests %}<article class="panel"><div class="muted">{{ _("Noch keine Teilnehmer. Tritt dieser Lobby bei, um mitzuspielen.") }}</div></article>{% endif %}
 

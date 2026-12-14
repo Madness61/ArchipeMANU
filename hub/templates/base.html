@@ -35,7 +35,7 @@
   {% endif %}
 </header>
 {% if g.user %}<button type="button" class="nav-scrim" id="nav-scrim" aria-label="{{ _("Navigation schließen") }}" tabindex="-1" hidden></button>{% endif %}
-<main class="inner" id="main-content" tabindex="-1">
+<main class="inner" id="main-content" tabindex="-1" {% if round_active and room and round_phase != "completed" %}data-hub-round="{{ room.id }}"{% endif %}>
   {% if not g.user %}{% include "preferences.html" %}<div class="auth-layout"><aside class="auth-intro"><p class="eyebrow">{{ _("Gemeinsam mehr erleben") }}</p><h2>{{ _("Viele Welten.") }}<br>{{ _("Ein Abenteuer.") }}</h2><p>{{ _("Plane euren Spieleabend, finde dein Spiel und verbinde eure Welten mit Archipelago.") }}</p><div class="auth-orbit" aria-hidden="true">{{ icon('worlds') }}</div><ol><li>{{ _("Lobby beitreten") }}</li><li>{{ _("Spiel auswählen") }}</li><li>{{ _("Gemeinsam losspielen") }}</li></ol></aside><div class="auth-content">{% endif %}
   {% if g.user and not ap_ready %}
     <div class="flash error" role="status">{{ _("Die Spiele sind noch nicht eingerichtet.") }} {% if g.user.is_admin %}{{ _("Führe einmal") }} <code>setup.ps1</code> {{ _("aus; die Anleitung steht in der README.") }}{% else %}{{ _("Bitte gib dem Administrator Bescheid.") }}{% endif %}</div>

@@ -34,34 +34,6 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertFalse(any('Private' in row['text'] for row in self.client.get(url, query_string={'q': 'Needle'}).json['events']))
         self.assertEqual(self.client.get(url, query_string={'q': 'x' * 101}).status_code, 400)
 
-    def test_stream_scope_excludes_private_material_and_searches_only_public_projection(self):
-        bid, url = self.prepare()
-        with self.app.app_context():
-            record(config.DB_PATH, bid, 1, 'chat', {'text': 'Private response'})
-            record(config.DB_PATH, bid, None, 'chat', {'text': 'Public chat'})
-            record(config.DB_PATH, bid, None, 'system', {'text': 'Protected hint', 'public_type': 'Hint'})
-            record(config.DB_PATH, bid, None, 'items', dict(type='item', item_id=42, location_id=8, source='live',
-                sender='Host', recipient='Host', sender_game='Test World', recipient_game='Test World'))
-            db.execute("INSERT INTO deathlink_events(build_id,event_key,source,slot,death_time,cause,observed_at) VALUES (?,?,?,?,?,?,?)",
-                       (bid, 'death', 'Host', 'Host', 1, 'Protected cause', 1))
-            db.execute("INSERT INTO round_tasks(build_id,created_by,slot,kind,title,created_at,stream_safe) VALUES (?,1,'Host','free','Explicit share',1,1)", (bid,))
-            db.execute("INSERT INTO round_tasks(build_id,created_by,slot,kind,title,created_at) VALUES (?,1,'Host','free','Private task',1)", (bid,))
-        response = self.client.get(url + '?stream=1&notices=1&diagnosis=1&dashboard=1')
-        self.assertEqual(response.status_code, 200)
-        for secret in (b'Private response', b'Protected hint', b'Check #8', b'Protected cause', b'Private task'):
-            self.assertNotIn(secret, response.data)
-        for key in ('diagnosis', 'server', 'technical_events', 'notice_events', 'players'):
-            self.assertNotIn(key, response.json)
-        self.assertEqual([row['text'] for row in response.json['events']], ['Public chat', 'Host → Host · Item #42'])
-        self.assertEqual(response.json['stream_tasks'][0]['title'], 'Explicit share')
-        self.assertEqual(self.client.get(url + '?stream=1&chat=0&kind=chat').json['events'], [])
-        self.assertEqual(self.client.get(url + '?stream=1&q=Check%20%238').json['events'], [])
-        self.assertEqual(self.client.get(url + '?stream=1&kind=for_me').status_code, 400)
-        page = self.client.get(url.removesuffix('/data') + '?popout=1&stream=1').data
-        self.assertNotIn(b'id="console-command"', page)
-        self.assertNotIn(b'id="console-notifications"', page)
-        self.assertNotIn(b'id="console-player-connection"', page)
-
     def test_quiet_log_preserves_commands_for_filters_and_search(self):
         bid, url = self.prepare()
         for kind, payload in [('chat', dict(parts=[dict(text='Host'), dict(text=': !status')])),
@@ -118,7 +90,6 @@ class ConsoleHistoryTests(unittest.TestCase):
         self.assertEqual(messages(q='placement'), ['Placement for Host', 'A public chat about a placement'])
         self.assertEqual(self.post(personal, dict(action='hints', mode='all')).status_code, 200)
         self.assertEqual(len(messages(q='placement', before=4)), 3)
-        self.assertEqual(messages(stream='1'), ['A public chat about a placement'])
         self.assertEqual(self.post(personal, dict(action='hints', mode='none')).status_code, 200)
         self.assertEqual(messages(q='placement'), ['A public chat about a placement'])
 
@@ -158,8 +129,6 @@ class ConsoleHistoryTests(unittest.TestCase):
         updated = self.client.get(url, query_string=params).json
         self.assertEqual(updated['supplied_causes'], {str(oldest): 'fell'})
         self.assertEqual(updated['deathlinks'], [])
-        stream = self.client.get(url, query_string=dict(params, stream=1)).json
-        self.assertNotIn('supplied_causes', stream)
         previous = self.client.get(url, query_string={'kind': 'deathlinks', 'death_before': oldest}).json
         self.assertEqual(len(previous['deathlinks']), 5)
         self.assertIn('<img>', previous['deathlinks'][0]['text'])

@@ -1,26 +1,25 @@
-/* Theme colours live here; components consume semantic tokens directly.
-   Dark: neutral graphite layers (bg < panel < raised) with violet used sparingly as accent. */
+/* Theme colours live here; components consume semantic tokens directly. */
 :root {
   color-scheme: dark;
   --accent-text: #FFFFFF;
-  --primary-hover: #5C4AC3;
-  --shadow: 0 8px 28px light-dark(#26385712, #00000052);
-  --bg: light-dark(#F1F4FB, #111215);
-  --panel: light-dark(#FFFFFF, #1A1B20);
-  --surface-raised: light-dark(#E5EAF5, #24262D);
-  --surface-input: light-dark(#F8FAFF, #141519);
-  --text: light-dark(#17223B, #ECEDF1);
-  --muted: light-dark(#4F607D, #A0A3AE);
-  --accent: light-dark(#6554D5, #9D8FFF);
-  --accent-hover: light-dark(#5140BF, #B4A9FF);
-  --accent-solid: light-dark(#6251CF, #6A58E0);
-  --ok: light-dark(#08694D, #5CD6A0);
+  --primary-hover: #3949BD;
+  --shadow: 0 3px 14px light-dark(#2638570a, #00000024);
+  --bg: light-dark(#F3F6FB, #0E121B);
+  --panel: light-dark(#FFFFFF, #171D2A);
+  --surface-raised: light-dark(#E7EDF6, #222B3C);
+  --surface-input: light-dark(#F8FAFD, #101621);
+  --text: light-dark(#17223B, #EDF2FA);
+  --muted: light-dark(#4F607D, #ADBBD0);
+  --accent: light-dark(#4554CD, #9DABFF);
+  --accent-hover: light-dark(#3748B9, #BCC7FF);
+  --accent-solid: light-dark(#4655CF, #505DD8);
+  --ok: light-dark(#08694D, #60E4BE);
   --warn: light-dark(#8D500C, #F2BB72);
   --err: light-dark(#AD3048, #F48C99);
-  --line: light-dark(#CBD4E5, #2E3038);
+  --line: light-dark(#DCE3EF, #2C3548);
   --input-line: light-dark(#7484A2, #686C79);
-  --chip: light-dark(#E6E4F7, #25262E);
-  --nav: light-dark(#F9FAFE, #0C0D10);
+  --chip: light-dark(#E9ECFD, #262F49);
+  --nav: light-dark(#FFFFFF, #0B0F18);
   --shadow-color: light-dark(#263857, #000000);
   --scrim-color: light-dark(#17223B, #000000);
   --player-color-1: light-dark(#6443BC, #A89CFF);

@@ -2926,12 +2926,6 @@
   "cooperation_failed": "Diese Aufgabe konnte nicht geändert werden.",
   "cooperation_unknown_check": "Unbekannter Fundort",
   "cooperation_task_notes": "Aufgabenhinweise",
-  "live_session_stream_enable": "Stream-Modus aktivieren",
-  "live_session_stream_disable": "Stream-Modus beenden",
-  "live_session_stream_on": "Stream-Modus aktiv",
-  "live_session_stream_boundary": "Öffentlicher Chat und geteilte Aufgabentexte können Spoiler enthalten. Systembenachrichtigungen anderer Fenster können sichtbar bleiben.",
-  "live_session_stream_chat": "Öffentlichen Chat anzeigen",
-  "live_session_stream_task": "Für den Stream-Modus freigeben",
   "live_session_notice_categories": "Benachrichtigungen nach Kategorie",
   "live_session_own_progression": "Eigene Progression-Items",
   "live_session_own_other": "Sonstige eigene Items",
@@ -3138,5 +3132,10 @@
   "m2168": "Nur meine Runden",
   "m2169": "Voraussetzungen prüfen",
   "m2170": "Spieler-ROM auf dem eigenen Gerät erforderlich",
-  "m2171": "Die Vorschau prüft den Probelauf ohne Spieldateien. Unbekannte ROM-Anforderungen prüft die APWorld beim Start."
+  "m2171": "Die Vorschau prüft den Probelauf ohne Spieldateien. Unbekannte ROM-Anforderungen prüft die APWorld beim Start.",
+  "hub_present": "Im Hub anwesend",
+  "hub_count": "{v0} im Hub",
+  "prepare_round": "Runde vorbereiten",
+  "review_settings": "Einstellungen prüfen",
+  "choose_template": "Vorlage wählen"
 }

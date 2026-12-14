@@ -2926,12 +2926,6 @@
   "cooperation_failed": "This task could not be updated.",
   "cooperation_unknown_check": "Unknown location",
   "cooperation_task_notes": "Task comments",
-  "live_session_stream_enable": "Enable stream mode",
-  "live_session_stream_disable": "Exit stream mode",
-  "live_session_stream_on": "Stream mode active",
-  "live_session_stream_boundary": "Public chat and shared task text may contain spoilers. System notifications from other windows may remain visible.",
-  "live_session_stream_chat": "Show public chat",
-  "live_session_stream_task": "Share in stream mode",
   "live_session_notice_categories": "Notifications by category",
   "live_session_own_progression": "Your progression items",
   "live_session_own_other": "Your other items",
@@ -3138,5 +3132,10 @@
   "m2168": "Only my rounds",
   "m2169": "Check requirements",
   "m2170": "Player ROM required on your own device",
-  "m2171": "The preview runs without generating game files. Unknown ROM requirements are left to the APWorld at runtime."
+  "m2171": "The preview runs without generating game files. Unknown ROM requirements are left to the APWorld at runtime.",
+  "hub_present": "Present in the Hub",
+  "hub_count": "{v0} in the Hub",
+  "prepare_round": "Prepare round",
+  "review_settings": "Review settings",
+  "choose_template": "Choose template"
 }

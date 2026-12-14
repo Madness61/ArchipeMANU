@@ -11,6 +11,7 @@
       {% elif host_name %}<p class="muted small">{{ _('Host') }} {{ host_name }} · {{ member_count }} {{ _('Teilnehmer') }}</p>{% endif %}
     </div>
     <div class="round-header-side">
+      <span class="hub-count small" data-hub-count hidden></span>
       <span class="chip {{ 'ok' if round_phase in ['running','completed'] else 'warn' }}">{{ _(phase_label) }}</span>
       {% if round_ready %}<span class="chip ok" id="round-goals-reached" {% if not goals_reached %}hidden{% endif %}>{{ _('Alle Spielziele erreicht') }}</span>{% endif %}
       {% if not round_active and manage and not room.locked and not play %}

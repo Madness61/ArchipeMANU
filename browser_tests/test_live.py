@@ -313,6 +313,8 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
             VALUES (?,?,?,'chat',?)""", [(bid, hid, 1700000000 + i + 86400 * (i // 35),
             json.dumps(dict(text=f'Line {i}'))) for i in range(70)])
     page.goto('/')
+    expect(page.locator('.avatar-stack .avatar')).to_have_count(8)
+    expect(page.locator('.avatar-stack .hub-present')).to_have_count(1)
     capture('directory')
     reads = []
     def analysis(route):
@@ -328,6 +330,9 @@ def test_eight_player_live_navigation_visits_and_checks(actors, live_server, art
     expect(group.locator('[data-group-refresh]')).to_be_visible()
     capture('players')
     page.locator('[data-round-view=play]').click()
+    expect(page.locator('#live-reachable select')).to_have_value('area')
+    expect(page.locator('#live-reachable summary')).to_contain_text('Village')
+    page.locator('#live-reachable select').select_option('list')
     expect(page.locator('#live-reachable')).to_contain_text('Clock tower')
     page.locator('#live-reachable select').select_option('area')
     page.locator('#live-reachable summary').click()

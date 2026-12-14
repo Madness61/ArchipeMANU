@@ -180,6 +180,8 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     if (data.synchronized) status.append(' · ', t('{v0} frühere Items nachträglich synchronisiert', {v0: data.synchronized}));
     if (data.synchronized_goals) status.append(' · ', t('{v0} frühere Spielziele nachträglich bestätigt', {v0: data.synchronized_goals}));
     if (!data.first && !counts.length) counts.push(element('li', t('Keine neuen Ereignisse beobachtet.')));
+    const brief = visit.querySelector('[data-visit-brief]');
+    brief.textContent = counts.map(row => row.textContent).join(' · ');
     visit.querySelector('[data-visit-counts]').replaceChildren(...counts);
     visit.querySelector('[data-visit-events]').replaceChildren(...data.events.map(event => {
       const row = element('li');
@@ -194,7 +196,6 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
     acknowledgement = data.acknowledgement;
     visitMore = data.more;
     visit.querySelector('[data-visit-seen]').disabled = !acknowledgement;
-    return data.more || Object.keys(data.counts).length || data.checks > 0;
   }
 
   async function loadVisit(enter = false) {
@@ -205,7 +206,10 @@ window.HUB_CONSOLE_PERSONAL = (root, api, legacyEnabled) => {
       const data = await api('/personal');
       if (!present() || epoch !== visitEpoch) return;
       // Preserve the arrival summary while advancing only visible visits.
-      if (enter || data.more) visit.open = renderVisit(data) || location.hash === '#round-visit';
+      if (enter || data.more) {
+        renderVisit(data);
+        visit.open = data.more || location.hash === '#round-visit';
+      }
       if (!data.more) {
         await api('/personal', new URLSearchParams({action:'seen', acknowledgement:data.acknowledgement}));
         visitVersion = version;

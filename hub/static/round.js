@@ -32,6 +32,8 @@
     sheet.style.setProperty('--player', window.HUB_UI.playerColor(sheet.dataset.slot));
     $('round-player-name').textContent = sheet.dataset.slot;
     $('round-player-avatar').textContent = sheet.dataset.slot.slice(0, 1).toUpperCase();
+    $('round-player-avatar').dataset.hubUser = selected.querySelector('.round-avatar').dataset.hubUser;
+    document.dispatchEvent(new Event('hub:players'));
     $('round-player-game').textContent = selected.dataset.game;
     $('round-player-checks').textContent = player.checks == null ? '—'
       : player.total == null ? number(player.checks) : ratio(player.checks, player.total);

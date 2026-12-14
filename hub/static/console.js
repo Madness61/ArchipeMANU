@@ -59,8 +59,6 @@
   const searchScope = document.getElementById('console-search-scope');
   const older = document.getElementById('console-older');
   const archived = root.dataset.archived === '1';
-  const streaming = root.dataset.stream === '1';
-  const streamChat = document.getElementById('stream-chat');
   const playerConnection = document.getElementById('console-player-connection');
   const connectionSlot = playerConnection?.querySelector('[data-connection-slot]');
   const slotKey = 'hub.connection.slot.v1:' + root.dataset.user + ':' + root.dataset.base;
@@ -83,7 +81,6 @@
       overview.hidden = mode !== 'dashboard';
       for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.popoutMode === mode));
       log.scrollTop = position;
-      if (playerConnection) playerConnection.classList.toggle('overview-visible', !overview.hidden && overview.open);
     }
     let mode = 'console';
     try {
@@ -97,7 +94,6 @@
       if (!overview.hidden && overview.open) load();
     });
     overview.addEventListener('toggle', () => {
-      if (playerConnection) playerConnection.classList.toggle('overview-visible', !overview.hidden && overview.open);
       try { localStorage.setItem(overviewKey, overview.open ? 'open' : 'closed'); } catch {}
       if (overview.open && !overview.hidden) load();
     });
@@ -123,10 +119,8 @@
     if (data.dashboard_version) dashboardVersion = data.dashboard_version;
     const summary = dashboardSummary;
     if (!summary) return;
-    const presence = summary.players.map(player => data.slot_status?.[player.name]?.state || 'unknown');
-    const revision = JSON.stringify([dashboardVersion, presence]);
-    if (revision === dashboardRevision) return;
-    dashboardRevision = revision;
+    if (dashboardVersion === dashboardRevision) return;
+    dashboardRevision = dashboardVersion;
     const number = value => value == null ? '—' : value.toLocaleString(locale);
     const percent = value => value == null ? '—' : number(value) + ' %';
     overview.querySelector('[data-popout-progress]').textContent = percent(summary.progress);
@@ -136,10 +130,7 @@
     const notes = [];
     if (summary.goals_reached) notes.push(t('Alle Spielziele erreicht'));
     if (summary.completed) notes.push(t('Historischer Stand'));
-    if (!streaming && !summary.completed && presence.some(state => !['connected', 'disconnected'].includes(state))) {
-      notes.push(t('Spielclient-Verbindungsstatus derzeit nicht bestätigt.'));
-    }
-    else if (summary.stale) notes.push(t('Fortschrittsdaten fehlen oder sind veraltet'));
+    if (summary.stale) notes.push(t('Fortschrittsdaten fehlen oder sind veraltet'));
     if (summary.known_goals && summary.known_goals < summary.players.length) {
       notes.push(t('{v0} Zielstatus unbekannt', {v0: number(summary.players.length - summary.known_goals)}));
     }
@@ -150,7 +141,7 @@
     quality.hidden = !notes.length;
     quality.textContent = notes.join(' · ');
     const list = overview.querySelector('.popout-players');
-    list.replaceChildren(...summary.players.map((player, index) => {
+    list.replaceChildren(...summary.players.map(player => {
       const li = document.createElement('li');
       li.style.setProperty('--player', window.HUB_UI.playerColor(player.name));
       const heading = document.createElement('div');
@@ -158,7 +149,7 @@
       name.textContent = player.name;
       const game = document.createElement('span');
       game.textContent = player.game;
-      heading.append(name, game);
+      heading.append(hubAvatar(players.get(player.name)), name, game);
       const checks = document.createElement('div');
       checks.textContent = t('{v0} / {v1} Checks', {v0: number(player.checks), v1: number(player.total)}) + ' · ' + percent(player.progress);
       if (player.stale && player.progress != null) checks.append(' · ', t('Veraltet'));
@@ -177,20 +168,11 @@
         + ' · ' + t('{v0} DeathLinks', {v0: number(player.deaths)});
       facts.append(progressFacts);
       li.append(facts);
-      if (!streaming && !summary.completed && ['connected', 'disconnected'].includes(presence[index])) {
-        const status = document.createElement('span');
-        status.className = 'player-status popout-presence';
-        status.dataset.presence = presence[index];
-        status.setAttribute('role', 'img');
-        status.setAttribute('aria-label', presence[index] === 'connected' ? t('Spielclient verbunden') : t('Spielclient nicht verbunden'));
-        status.title = status.getAttribute('aria-label');
-        heading.prepend(status);
-      }
       return li;
     }));
   }
-  const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base + (streaming ? ':stream' : '');
-  const sourceKey = 'hub.console.source.v1:' + root.dataset.user + (streaming ? ':stream' : '');
+  const preferenceKey = 'hub.console.filters.v1:' + root.dataset.user + ':' + root.dataset.base;
+  const sourceKey = 'hub.console.source.v1:' + root.dataset.user;
   const notice = document.getElementById('console-new');
   const technical = document.getElementById('console-technical');
   const hints = document.getElementById('console-hints');
@@ -204,9 +186,8 @@
     if (search && typeof saved.query === 'string') search.value = saved.query;
     if (technical) technical.checked = saved.technical === true;
     legacyEnabled = saved.notifications === true;
-    if (streamChat) streamChat.checked = localStorage.getItem(preferenceKey + ':chat') !== '0';
   } catch {}
-  const personal = !streaming && !archived ? window.HUB_CONSOLE_PERSONAL?.(root, api, legacyEnabled) : null;
+  const personal = !archived ? window.HUB_CONSOLE_PERSONAL?.(root, api, legacyEnabled) : null;
   function showSearchScope() {
     searchScope.hidden = source.value !== 'live' || !search.value.trim();
   }
@@ -271,6 +252,13 @@
     }
     return link;
   }
+  function hubAvatar(player) {
+    const avatar = document.createElement('span');
+    avatar.className = 'avatar';
+    avatar.textContent = player?.slot.slice(0, 1).toUpperCase() || '';
+    if (player?.user_id) avatar.dataset.hubUser = player.user_id;
+    return avatar;
+  }
   function identify(values=[]){
     const signature=JSON.stringify(values);if(signature===playerSignature)return;playerSignature=signature;
     players=new Map(values.map(p=>[p.slot,p]));
@@ -281,7 +269,7 @@
     if(list)list.replaceChildren(...values.map(p=>{const row=document.createElement('li');row.id=p.anchor;
       const name=document.createElement('strong'),account=document.createElement('small');name.textContent=p.slot;
       name.className='console-player-name';name.style.setProperty('--player',window.HUB_UI.playerColor(p.slot));
-      account.textContent=p.username+' · '+p.game;row.append(name,account);return row;}));
+      account.textContent=p.username+' · '+p.game;row.append(hubAvatar(p),name,account);return row;}));
   }
   function messageText(target,content){
     if(!playerPattern){target.textContent=content;return;}
@@ -523,10 +511,6 @@
     try {
       const params = new URLSearchParams({kind:kind.value, source:source.value, q:search.value.trim()});
       if (!technical?.checked) params.set('quiet', '1');
-      if (streaming) {
-        params.set('stream', '1');
-        if (!streamChat.checked) params.set('chat', '0');
-      }
       if (!previous) personal?.prepare(params);
       if (background) params.set('notices_only', '1');
       if (playerConnection?.open) params.set('diagnosis', '1');
@@ -542,7 +526,7 @@
       } else {
         if (cursor) params.set('after', cursor);
         if (deathCursor) params.set('death_after', deathCursor);
-        if (!streaming && !background && deathCursor) {
+        if (!background && deathCursor) {
           for (const row of [...log.querySelectorAll('[data-pending-death]')].slice(-100)) {
             params.append('pending_death', row.dataset.pendingDeath);
           }
@@ -614,21 +598,11 @@
         || (launch?.state==='reachable' && ['connecting','disconnected','not_started'].includes(shared.state)));
       identify(data.players);
       renderDashboard(data);
-      if (streaming) {
-        const tasks = document.getElementById('stream-tasks');
-        const list = tasks.querySelector('ul');
-        const items = data.stream_tasks || [];
-        tasks.hidden = items.length === 0;
-        list.replaceChildren(...items.map(task => {
-          const row = document.createElement('li');
-          row.textContent = [task.slot, task.title, task.note].filter(Boolean).join(' · ');
-          return row;
-        }));
-      }
+      document.dispatchEvent(new Event('hub:players'));
       window.HUB_CONNECTION?.render(playerConnection, data);
       const stateLabel=archived ? window.HUB_I18N.t('Protokoll archiviert')
         : showLaunch ? window.HUB_UI.roomStartLabel(launch)
-        : !streaming && !data.server ? window.HUB_I18N.t('Wartet auf Raumverbindung')
+        : !data.server ? window.HUB_I18N.t('Wartet auf Raumverbindung')
         : (labels[shared.state] || shared.state) + (shared.state === 'connected' && shared.transport ? ' · ' + shared.transport.toUpperCase() : '');
       if(state.textContent!==stateLabel)state.textContent=stateLabel;
       state.className = 'chip ' + (shared.state === 'connected' || showLaunch && launch.state==='reachable'
@@ -771,16 +745,6 @@
     }, 300);
   });
   older.addEventListener('click',() => load(true));
-  streamChat?.addEventListener('change', () => {
-    try { localStorage.setItem(preferenceKey + ':chat', streamChat.checked ? '1' : '0'); } catch {}
-    if (!streamChat.checked && kind.value === 'chat') kind.value = 'all';
-    const chat = kind.querySelector('option[value="chat"]');
-    chat.disabled = !streamChat.checked;
-    quickFilters.find(button => button.dataset.consoleFilter === 'chat').hidden = !streamChat.checked;
-    syncFilters();
-    reloadHistory();
-  });
-  if (streamChat && !streamChat.checked) streamChat.dispatchEvent(new Event('change'));
   // Commands are inserted into the composer. Selection never sends a request.
   const composer=document.getElementById('console-message'),menu=document.getElementById('console-command-menu'),toggle=document.getElementById('console-command-toggle');
   const draftKey='hub.console.draft.v1:'+root.dataset.user+':'+root.dataset.base+(compact?':popout':'');
@@ -789,19 +753,6 @@
   if (composer) {
     try { commands = JSON.parse(sessionStorage.getItem(historyKey) || '[]').filter(value => typeof value === 'string').slice(-50); } catch {}
   }
-  document.getElementById('popout-stream')?.addEventListener('click', event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || streaming) return;
-    authLost = true;
-    generation++;
-    reading?.abort();
-    personal?.stop();
-    lastData = dashboardSummary = null;
-    commands = [];
-    commandDraft = '';
-    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(historyKey); } catch {}
-    root.replaceChildren();
-    overview?.replaceChildren();
-  });
   historyPosition = commands.length;
   composer?.addEventListener('keydown', event => {
     if (!['ArrowUp','ArrowDown'].includes(event.key) || !commands.length || !menu?.hidden) return;

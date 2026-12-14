@@ -1,5 +1,5 @@
 /* Compact task-oriented surfaces built on the shared dark design tokens. */
-.round-header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:18px 0}.round-header h1{margin:0}.round-header .muted{margin:6px 0}.round-readiness{max-width:760px}.round-readiness .ui-progress{margin:12px 0}.round-nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;border-bottom:1px solid var(--line);margin:22px 0;padding-bottom:8px;position:sticky;top:0;z-index:10;background:var(--bg)}.round-nav>a{display:flex;align-items:center;justify-content:center;gap:9px;padding:13px 10px;border-radius:10px;font-weight:650;color:var(--muted);min-height:48px}.round-nav>a:hover{background:var(--panel);color:var(--text)}.round-nav>a[aria-current]{background:color-mix(in srgb,var(--accent) 14.9%,transparent);color:var(--accent-hover);box-shadow:inset 0 -2px var(--accent)}.round-detail-back{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 20px}.back-arrow{transform:rotate(180deg)}
+.round-header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:10px 0}.round-header h1{margin:0}.round-header .muted{margin:6px 0}.round-readiness{max-width:760px}.round-readiness .ui-progress{margin:12px 0}.round-nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;border-bottom:1px solid var(--line);margin:14px 0;padding-bottom:6px;position:sticky;top:0;z-index:10;background:var(--bg)}.round-nav>a{display:flex;align-items:center;justify-content:center;gap:9px;padding:10px;border-radius:10px;font-weight:650;color:var(--muted);min-height:48px}.round-nav>a:hover{background:var(--panel);color:var(--text)}.round-nav>a[aria-current]{background:color-mix(in srgb,var(--accent) 14.9%,transparent);color:var(--accent-hover);box-shadow:inset 0 -2px var(--accent)}.round-detail-back{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 20px}.back-arrow{transform:rotate(180deg)}
 .round-play-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}.round-play-grid>div{min-width:0}.round-play-grid h2{margin:0}.round-play-grid .panel{padding:22px;margin-top:0;margin-bottom:18px}.round-play-grid .connection-address{display:block;font-size:clamp(17px,2vw,25px);margin:20px 0;overflow-wrap:anywhere}.round-setup{padding-top:22px}.setup-steps{padding-left:22px}.setup-steps li{padding:8px 0}.personal-file{margin-bottom:12px}.personal-file code{overflow-wrap:anywhere}.round-readiness+.round-nav{margin-top:16px}.own-readiness{padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:16px}
 .round-prep-players{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px}.preparation-player{margin:0;min-width:0;padding:22px}.round-prep-players .participant-game{margin:14px 0}.round-prep-players .technical-options{margin-top:14px}.round-prep-players .row{gap:8px}.round-directory>section{margin:28px 0}.directory-empty{padding:12px 0;border-bottom:1px solid var(--line)}.round-game-names{color:var(--muted);flex:1}.round-card h3{margin:12px 0 0}.round-card{padding:22px;min-width:0}#round-center section[id],#round-center [id=host-controls]{scroll-margin-top:85px}#round-more>.panel,#round-more>section{margin-bottom:20px}#round-center .selection-art{display:none}#round-center .selection-form{margin-top:16px}#round-center .template-explanation{padding:12px 16px}#round-center .host-panel{padding:22px}#round-center #completion{padding:20px}#round-center #completion .summary{display:none}#round-center .own-game-card .slot-identity{padding:12px 0;margin:12px 0}
 @media(min-width:1800px){.round-play-grid{grid-template-columns:minmax(0,2fr) minmax(330px,1fr)}}
@@ -24,13 +24,14 @@
 #round-setup>.panel>h2:first-child,#round-manage>.panel>h2:first-child{margin-top:0}
 #generated-rounds{margin-bottom:18px}
 .round-details{padding-block:14px}
-@media(max-width:600px){.round-header{flex-direction:column;align-items:stretch}.round-header-side{align-items:flex-start}}
+@media(max-width:600px){.round-header{flex-direction:column;align-items:stretch;gap:4px}.round-header-side{flex-direction:row;flex-wrap:wrap;align-items:center}}
 
 .visually-hidden { position:absolute!important; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
-.round-team-summary { margin-bottom:20px }
+.round-team-summary { margin-bottom:12px }
+#round-team-title { margin:0 0 6px; color:var(--muted) }
 #round-live-status { margin:6px 2px 0; font-size:12px }
 .round-team-stats { display:grid; grid-template-columns:minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)); gap:12px; margin:0 }
-.round-stat { background:var(--surface-raised); border-radius:var(--radius-sm); padding:7px 10px; min-width:0 }
+.round-stat { border-inline-start:2px solid var(--line); padding:4px 10px; min-width:0 }
 .round-stat dt { color:var(--muted); font-size:12px; font-weight:600 }
 .round-stat dd { margin:2px 0 0; font-size:18px; font-weight:780; font-variant-numeric:tabular-nums; line-height:1.2 }
 .round-team-bar { height:6px; margin-top:8px; background:color-mix(in srgb, var(--text) 10%, transparent) }
@@ -41,11 +42,11 @@
 }
 .round-player-picker { grid-area:picker; min-width:0 }
 .round-player-picker h2 { margin:0 0 10px; font-size:16px }
-.round-player-list { display:grid; gap:8px; padding:4px }
+.round-player-list { display:grid; gap:5px; padding:4px }
 .round-player-choice {
   display:grid; grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"avatar name" "avatar score";
   align-items:center; gap:2px 10px; width:100%; text-align:left; color:var(--text); padding:9px 12px;
-  border-radius:var(--radius-sm); background:var(--panel); border:1px solid var(--line);
+  border-radius:var(--radius-sm); background:transparent; border:1px solid transparent;
 }
 .round-player-choice:hover { border-color:color-mix(in srgb, var(--player) 50%, var(--line)) }
 .round-player-choice[aria-pressed="true"] {
@@ -152,8 +153,9 @@
 .round-stat dd small { display:block; margin-top:4px; font-size:12px; font-weight:500; color:var(--muted) }
 #gen progress { width:min(100%,320px); accent-color:var(--accent) }
 @media(max-width:520px) {
-  .round-team-stats { grid-template-columns:repeat(2, minmax(0, 1fr)) }
-  .round-stat-main { grid-column:1/-1 }
+  .round-team-stats { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px }
+  .round-stat-main { grid-column:1/-1; display:flex; gap:8px; align-items:center }
+  .round-stat-main .round-team-bar { flex:1; margin:0 }
   .round-stat dd { font-size:19px }
   #round-item-filters { flex-basis:100%; max-width:none }
   .round-spoiler-toggle { padding-inline:8px }
@@ -232,7 +234,7 @@
 .library-collections [aria-current]{background:var(--accent-solid);color:var(--accent-text)}
 #library-filters .search-field { flex:2 1 270px }
 #library-filters #library-more[open] { flex-basis:100% }
-#library-filters { padding:14px; align-items:center; margin:12px 0 }
+#library-filters { padding:0 0 16px; border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; background:none; align-items:center; margin:0 0 12px }
 #library-filters summary { font-size:.875rem }
 #library-management { margin-top:18px }
 #selection-settings:has(#selection-editor:not([hidden])) .selection-actions { display:none }
@@ -299,7 +301,6 @@
 }
 .round-check-value { font-variant-numeric: tabular-nums; }
 
-#library-results { grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr)); gap:14px }
 .game-cover-link { display:block; color:inherit; flex:1; text-decoration:none }
 .game-cover-link:focus-visible { outline-offset:-3px }
 .game-cover-link .game-art { aspect-ratio:460/215; width:100% }
@@ -307,11 +308,70 @@
 .game-cover-link h3 { margin:12px 14px 0; font-size:1rem; overflow-wrap:anywhere }
 .game-card .library-actions { padding:0 12px 10px; gap:4px }
 .game-card .library-actions .chip { font-size:.72rem; white-space:normal }
-.round-directory .round-card { gap:8px; padding:16px }
-.round-directory .round-card :is(h3,p) { margin:0 }
-.round-directory .round-card>.row:last-child { margin-top:auto }
+.round-directory .grid { grid-template-columns:minmax(0,1fr); gap:12px }
+.round-directory .round-card {
+  display:grid; grid-template-columns:116px minmax(155px,1.3fr) minmax(156px,1fr) minmax(152px,1fr) minmax(125px,auto);
+  align-items:center; gap:12px 20px; padding:16px; margin:0;
+}
+.round-card>* { min-width:0; overflow-wrap:anywhere }
+.round-directory .round-card[data-phase=running] {
+  background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 10%,var(--panel)),var(--panel) 55%);
+  box-shadow:inset 3px 0 var(--ok), var(--shadow);
+}
+.round-card .round-identity h3 { margin:6px 0 4px; font-size:18px }
+.round-identity p, .round-metrics .ui-progress { margin:0 }
+.round-covers {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr));
+  height:82px; gap:3px; border-radius:10px; overflow:hidden; background:var(--surface-raised);
+}
+.round-covers>.icon { place-self:center; color:var(--accent); width:34px; height:34px }
+.round-covers>.game-art { width:100%; height:100%; min-height:0; border-radius:0 }
+.round-covers>:only-child { grid-area:1/1/-1/-1 }
+.round-covers>:first-child:nth-last-child(2), .round-covers>:last-child:nth-child(2),
+.round-covers>:first-child:nth-last-child(3) { grid-column:span 2 }
+.round-roster summary { list-style:none; color:var(--muted); cursor:pointer; padding:4px 0 }
+.round-roster summary::after { content:"⌄"; margin-left:5px }
+.round-roster[open] summary::after { content:"⌃" }
+.round-roster[open] { grid-column:1/-1; grid-row:2 }
+.round-roster[open] .avatar-stack { display:none }
+.round-roster .round-participants { margin:4px 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:0 20px }
+.round-metrics { grid-column:4; font-variant-numeric:tabular-nums }
+.round-metrics .icon { width:15px; color:var(--accent) }
+.round-metrics .ui-progress { margin-bottom:6px }
+.round-actions { justify-content:flex-end; grid-column:-2; flex-direction:column; align-items:stretch }
+#directory-completed .grid { gap:0 }
+#directory-completed .round-card {
+  grid-template-columns:minmax(0,1fr) auto minmax(140px,auto); padding:10px 4px;
+  background:none; box-shadow:none; border:0; border-bottom:1px solid var(--line); border-radius:0;
+}
+#directory-completed .round-identity { display:flex; align-items:center; gap:4px 12px; flex-wrap:wrap }
+#directory-completed h3 { font-size:15px; margin:0 }
+#directory-completed .round-actions { flex-direction:row; align-items:center }
+@media(max-width:1250px) {
+  .round-directory .round-card { grid-template-columns:92px minmax(0,1fr) minmax(155px,1fr) minmax(120px,auto); gap:8px 14px }
+  .round-metrics { grid-column:3; grid-row:1 }
+  .round-covers, .round-actions { grid-row:1/3 }
+  .round-roster { grid-column:2/4; grid-row:2 }
+  .round-roster .avatar-stack { display:inline-flex; vertical-align:middle }
+  .round-roster[open] { grid-column:2/4 }
+  #directory-completed .round-roster { grid-column:2; grid-row:1 }
+  #directory-completed .round-actions { grid-row:1 }
+  #directory-completed .round-roster[open] { grid-column:1/-1; grid-row:2 }
+}
+@media(max-width:760px) {
+  .round-directory .round-card { grid-template-columns:78px minmax(0,1fr); padding:14px }
+  .round-covers { height:68px; grid-row:1 }
+  .round-roster, .round-roster[open], .round-actions, .round-metrics { grid-column:1/-1; grid-row:auto }
+  .round-actions { flex-direction:row; justify-content:start }
+  .round-actions .btn { flex:1 }
+  #directory-completed .round-card { grid-template-columns:minmax(0,1fr) auto }
+  #directory-completed .round-identity { grid-column:1/-1 }
+  #directory-completed .round-roster, #directory-completed .round-roster[open] { grid-column:1; grid-row:auto }
+  #directory-completed .round-actions { grid-column:2; grid-row:auto; max-width:165px }
+  #directory-completed .round-roster[open] { grid-column:1/-1 }
+}
 .round-participants-compact { max-height:13rem; overflow-y:auto; scrollbar-gutter:stable }
 
 #game-selection, #round-preview { margin-bottom:16px }
 #round-participants .round-participants { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:0 20px }
-.round-visit.panel { padding:12px 16px }
+.round-visit.panel { margin:0 0 8px; padding:6px 2px; background:transparent; border:0; box-shadow:none; font-size:13px }

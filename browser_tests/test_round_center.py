@@ -566,3 +566,30 @@ def test_archive_and_comparison_keep_seed_and_slot_identity(actors, live_server,
                     a.set_viewport_size(dict(width=width, height=950))
                     assert a.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
                     a.screenshot(path=str(artifact_dir / f'{key}-{language}-{theme}-{width}.png'), full_page=True)
+
+
+def test_library_assistant_uses_lobby_editor_and_direct_ready(actors, artifact_dir):
+    page = actors.alice
+    register(page, 'Alice')
+    upload_world(page)
+    create_lobby(page, 'Friday')
+    page.goto('/games')
+    panel = page.locator('#round-assistant')
+    panel.get_by_role('link', name='Friday').click()
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=920))
+        page.locator('[data-choose-game="browser_test_world"]').click()
+        expect(panel.locator('#add-ref')).to_have_value('default')
+        comparison = urlsplit(panel.locator('[data-lobby-template-compare]').get_attribute('href'))
+        assert comparison.fragment == 'template-comparison'
+        assert parse_qs(comparison.query)['right'] == ['default']
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        page.screenshot(path=str(artifact_dir / f'assistant-{width}.png'), full_page=True)
+    panel.get_by_role('button', name='Einstellungen prüfen').click()
+    expect(page.locator('#selection-editor')).to_be_visible()
+    page.goto('/games?session=1')
+    page.locator('[data-choose-game="browser_test_world"]').click()
+    expect(panel.locator('#add-ref')).to_have_value('default')
+    panel.get_by_role('button', name='Übernehmen & bereit melden').click()
+    expect(page.locator('#own-readiness')).to_contain_text('Bereit')
+    expect(page.locator('#round-preview')).to_be_visible()

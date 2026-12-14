@@ -3,9 +3,10 @@
          {% if selected_player %}data-for-selected-player hidden{% endif %}>
   <summary>
     <span>{{ _('Verbindung prüfen') }}</span>
-    {% if not selected_player and own and not build.completed_at %}<span class="player-status" data-connection-status></span>{% endif %}
   </summary>
   <div class="stack small">
+    {% if not selected_player and own and not build.completed_at %}<span class="player-status" data-connection-status></span>{% endif %}
+
     {% if own|length > 1 and not selected_player %}<label>{{ _('Eigener Spielslot') }}
       <select data-connection-slot>{% for slot in own %}<option value="{{ slot.slot }}">{{ slot.slot }} · {{ slot.game_name }}</option>{% endfor %}</select>
     </label>{% endif %}

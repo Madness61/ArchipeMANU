@@ -1,2 +1,3 @@
-<script id="ui-configuration" type="application/json">{{ dict(language=ui_prefs.language,theme=ui_prefs.theme,messages=ui_messages,patterns=ui_patterns,playerColors=round_colors|default({}),endpoint=url_for('save_preferences'),csrf=csrf_token)|tojson }}</script>
+<script id="ui-configuration" type="application/json">{{ dict(language=ui_prefs.language,theme=ui_prefs.theme,messages=ui_messages,patterns=ui_patterns,playerColors=round_colors|default({}),endpoint=url_for('save_preferences'),csrf=csrf_token,presence=url_for('website_presence') if g.user else none)|tojson }}</script>
+{% if g.user %}<script defer src="{{ url_for('static', filename='presence.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='preferences.js') }}"></script>
