@@ -83,7 +83,7 @@ assert not config.DATA.exists()
     def test_powershell_scripts_parse_without_execution(self):
         shell = shutil.which('powershell') or shutil.which('pwsh')
         self.assertIsNotNone(shell)
-        for name in ('setup.ps1', 'start.ps1', 'test-browser.ps1'):
+        for name in ('setup.ps1', 'start.ps1', 'host-transfer.ps1', 'test-browser.ps1'):
             # Parser only: never run setup/start against an actual AP checkout.
             script = "$tokens=$null; $problems=$null; [System.Management.Automation.Language.Parser]::ParseFile($args[0],[ref]$tokens,[ref]$problems) | Out-Null; if ($problems.Count) { $problems | ForEach-Object { $_.Message }; exit 1 }"
             result = subprocess.run([shell, '-NoProfile', '-Command', '& { '+script+' }', str(ROOT/name)], capture_output=True, timeout=30)

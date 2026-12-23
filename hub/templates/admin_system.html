@@ -62,6 +62,23 @@
   <span data-job-error>{% if job.message %} · {{ job.message }}{% elif job.size %} · {{ size(job.size) }}{% endif %}</span>
 </p>
 
+<section class="admin-backup-detail host-transfer" aria-labelledby="host-transfer">
+  <h3 id="host-transfer">{{ _("Host-Übergabe") }}</h3>
+  <p>{{ _("Auf dem Zielrechner host-transfer.ps1 ausführen und den angezeigten öffentlichen Schlüssel hier einfügen.") }}</p>
+  <form method="post" action="{{ url_for('admin_backup_create') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="transfer">
+    <label>{{ _("Öffentlicher age-Schlüssel des Zielrechners") }}
+      <input type="text" name="recipient" placeholder="age1…" required maxlength="80" autocomplete="off" spellcheck="false">
+    </label>
+    <label><input type="checkbox" name="confirm_roms" value="yes"> {{ _("Ich bestätige, dass die hochgeladenen ROMs mitgegeben werden dürfen.") }}</label>
+    <button {% if job.active or backup_issue or active_generation %}disabled{% endif %}>{{ _("Verschlüsseltes Transfer-Backup erstellen") }}</button>
+  </form>
+  {% if job.operation == 'transfer' and job.phase == 'success' %}
+    <p role="status">{{ _("Transferdatei auf dem bisherigen Host") }}<br><code>{{ system.backup }}/transfer-{{ job.id }}/host-transfer.age</code><br>SHA-256 · <code>{{ job.sha256 }}</code></p>
+  {% endif %}
+</section>
+
 {% if selected_backup %}
 <section class="admin-backup-detail" aria-labelledby="selected-backup">
   <div class="row spread"><h3 id="selected-backup">{{ _("Backup-Details") }}</h3><a href="{{ url_for('admin', _anchor='admin-system') }}">{{ _("Details schließen") }}</a></div>

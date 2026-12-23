@@ -15,6 +15,7 @@ from threading import Thread
 import time
 from uuid import uuid4
 from zipfile import ZipFile, BadZipFile, ZIP_DEFLATED
+from pyrage import encrypt_file, x25519, RecipientError
 
 from hub import ap_bridge, apworld_library, config, runtime
 from hub.services import artifact_changes
@@ -194,14 +195,23 @@ def status():
     return job
 
 
-def start(operation, backup_id=None):
+def start(operation, backup_id=None, *, recipient="", include_roms=False):
+    if operation == "transfer":
+        try:
+            recipient = str(x25519.Recipient.from_str(recipient))
+        except (ValueError, RecipientError):
+            raise InvalidBackup("Der öffentliche age-Schlüssel ist ungültig.") from None
+        if not runtime.ARCHIPELAGO or runtime.ARCHIPELAGO != runtime.archipelago_version():
+            raise InvalidBackup("Archipelago-Version unbekannt oder seit dem Start geändert.")
     root = _vault()
     with ExitStack() as reservation:
         reservation.enter_context(_lock(root))
-        if operation != "create":
+        if operation == "verify":
             _record(root, backup_id)
         _discard_work(root)
         state = dict(phase="preparing", operation=operation, id=backup_id or uuid4().hex, started=_now())
+        if operation == "transfer":
+            state.update(recipient=recipient, include_roms=include_roms)
         _write(root / "job.json", state)
         held = reservation.pop_all()
         thread = Thread(target=_run, args=(root, state, held), daemon=True, name="hub-backup")
@@ -239,7 +249,7 @@ def _excluded(parts, db_names, unsuccessful):
     return False
 
 
-def _inventory(data, unsuccessful):
+def _inventory(data, unsuccessful, include_roms=True):
     files, directories = {}, set()
     db_names = {Path(name).name + suffix for name in DATABASES for suffix in ("", "-wal", "-shm", "-journal")}
     source = checked(config.AP_SOURCE).resolve()
@@ -253,6 +263,8 @@ def _inventory(data, unsuccessful):
     def visit(folder, parts=()):
         for path in folder.iterdir():
             current = (*parts, path.name)
+            if not include_roms and current[0].casefold() == "roms":
+                continue
             if _excluded(current, db_names, unsuccessful) or path == source:
                 continue
             checked(path)
@@ -261,6 +273,10 @@ def _inventory(data, unsuccessful):
                 directories.add(name)
                 visit(path, current)
             else:
+                # The local backup also carries arbitrary operator files. On a
+                # ROM-free handover only publish recognized Hub artifacts.
+                if not include_roms and not _hub_artifact(current, path.suffix.lower()):
+                    raise InvalidBackup(f"Unbekannte Datei im Transfer ohne ROMs: {name}")
                 add(path, name)
 
     visit(data)
@@ -275,7 +291,25 @@ def _inventory(data, unsuccessful):
         for path in worlds.iterdir():
             if path.suffix.casefold() == ".apworld" or path.name == ".hub-managed.json":
                 add(path, f"ap-config/custom_worlds/{path.name}")
+    if paths.get("user") and checked(paths["user"]).resolve() != source:
+        for path in checked(Path(paths["user"]) / "worlds").glob("*.apworld"):
+            add(path, f"ap-config/user_worlds/{path.name}")
     return files, directories
+
+
+def _hub_artifact(parts, suffix):
+    if len(parts) == 1:
+        return parts[0] in ("secret.key", *CONFIG_FILES)
+    if parts[0] in ("apworlds", "logic_tools"):
+        return suffix == ".apworld"
+    if parts[0] in ("schemas", "check_previews"):
+        return suffix == ".json"
+    if parts[0] == "community":
+        return parts[-1] == "options.yaml"
+    if parts[0] == "sessions":
+        return (parts[-1] == "generation-events" or suffix in (".yaml", ".yml", ".json", ".log", ".txt")
+                or "output" in parts and (suffix in (".zip", ".archipelago") or suffix.startswith(".ap")))
+    return False
 
 
 def _sqlite(source, target):
@@ -328,13 +362,18 @@ def _create(root, work, state, report):
     # The existing admin view initializes legacy APWorld metadata before the first backup.
     if not apworld_library._db_path().is_file():
         raise InvalidBackup("Die APWorld-Bibliothek muss einmal in der Administration geöffnet werden.")
-    files, directories = _inventory(data, unsuccessful)
+    include_roms = state.get("include_roms", True)
+    files, directories = _inventory(data, unsuccessful, include_roms)
     snapshots = work / "snapshots"
     snapshots.mkdir()
     for name in DATABASES:
         path = snapshots / Path(name).name
         source = config.DB_PATH if name == DATABASES[0] else apworld_library._db_path()
         _sqlite(source, path)
+        if not include_roms and name == DATABASES[0]:
+            with closing(sqlite3.connect(path)) as copy, copy:
+                copy.execute("DELETE FROM game_roms")
+                copy.execute("DELETE FROM rom_files")
         files[name] = (path, _signature(path.stat()))
     estimate = sum(info[0] for _, info in files.values())
     if shutil.disk_usage(root).free < estimate + max(DISK_RESERVE, estimate // 100):
@@ -348,7 +387,7 @@ def _create(root, work, state, report):
         for name, (path, signature) in sorted(files.items()):
             with archive.open(name, "w", force_zip64=True) as target:
                 manifest["files"][name] = _copy(path, signature, change, target)
-        current, current_dirs = _inventory(data, unsuccessful)
+        current, current_dirs = _inventory(data, unsuccessful, include_roms)
         original = {name: info for name, info in files.items() if name not in DATABASES}
         if current != original or current_dirs != directories or artifact_changes.checkpoint() != change:
             raise Busy("Dateien wurden während der Sicherung geändert. Bitte versuche es erneut.")
@@ -370,7 +409,7 @@ def _receipt(manifest, archive):
 
 
 def _process(root, work, state, report):
-    creating = state["operation"] == "create"
+    creating = state["operation"] in ("create", "transfer")
     if creating:
         archive = _create(root, work, state, report)
         target = work
@@ -389,6 +428,16 @@ def _process(root, work, state, report):
             previous = details(state["id"], root)
             _write(target / "receipt.json", {**previous, "stamp": stamp, "integrity": "failed", "verified": _now()})
         raise
+    if state["operation"] == "transfer":
+        encrypted = work / "host-transfer.age"
+        encrypt_file(str(archive), str(encrypted), [x25519.Recipient.from_str(state["recipient"])])
+        with encrypted.open("rb") as stream:
+            state["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+        archive.unlink()
+        shutil.rmtree(check)
+        size = encrypted.stat().st_size
+        work.rename(root / ("transfer-" + state["id"]))
+        return size
     _write(target / "receipt.json", _receipt(manifest, archive))
     if creating:
         shutil.rmtree(check)

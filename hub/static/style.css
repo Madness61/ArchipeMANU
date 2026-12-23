@@ -143,6 +143,10 @@ button.primary:hover,.btn.primary:hover{background:var(--primary-hover);border-c
 }
 .admin-system-details summary { cursor: pointer; font-weight: 650; }
 .admin-backup-detail h3 { margin: 0; }
+.host-transfer form { display: grid; gap: 12px; justify-items: start; }
+.host-transfer label:first-of-type { width: min(68ch, 100%); }
+.host-transfer input[name="recipient"] { display: block; width: 100%; margin-top: 4px; font-family: monospace; }
+.host-transfer code { overflow-wrap: anywhere; }
 .admin-backup-actions { margin-top: 16px; }
 .admin-backup-actions form, .admin-backup-detail form { margin: 0; }
 #admin-system .table-wrap .admin-backup-table { min-width: 0; width: 100%; }

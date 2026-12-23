@@ -43,18 +43,18 @@ if (-not (Test-Path (Join-Path $src "Generate.py"))) {
     Invoke-Native "git checkout"
 }
 
-$python = Join-Path $venv "Scripts\python.exe"
-if (-not (Test-Path $python)) {
+$venvPython = Join-Path $venv "Scripts\python.exe"
+if (-not (Test-Path $venvPython)) {
     Write-Host "Lege Python-Umgebung an ..."
     & $Python @versionArg -m venv $venv
     Invoke-Native "venv"
 }
-& $python -m pip install -q --upgrade pip
+& $venvPython -m pip install -q --upgrade pip
 Invoke-Native "pip upgrade"
 Write-Host "Installiere Abhaengigkeiten (Archipelago + Hub), das dauert beim ersten Mal ein paar Minuten ..."
 Push-Location $src
 try {
-    & $python ModuleUpdate.py --yes --append (Join-Path $hub "requirements.txt")
+    & $venvPython ModuleUpdate.py --yes --append (Join-Path $hub "requirements.txt")
     Invoke-Native "ModuleUpdate"
 } finally { Pop-Location }
 

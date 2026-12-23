@@ -3138,5 +3138,20 @@
   "hub_count": "{v0} im Hub",
   "prepare_round": "Runde vorbereiten",
   "review_settings": "Einstellungen prüfen",
-  "choose_template": "Vorlage wählen"
+  "choose_template": "Vorlage wählen",
+  "transfer_title": "Host-Übergabe",
+  "transfer_intro": "Auf dem Zielrechner host-transfer.ps1 ausführen und den angezeigten öffentlichen Schlüssel hier einfügen.",
+  "transfer_key": "Öffentlicher age-Schlüssel des Zielrechners",
+  "transfer_roms": "Ich bestätige, dass die hochgeladenen ROMs mitgegeben werden dürfen.",
+  "transfer_create": "Verschlüsseltes Transfer-Backup erstellen",
+  "transfer_file": "Transferdatei auf dem bisherigen Host",
+  "transfer_invalid_key": "Der öffentliche age-Schlüssel ist ungültig.",
+  "transfer_unknown_version": "Archipelago-Version unbekannt oder seit dem Start geändert.",
+  "transfer_outside_repo": "Für die Host-Daten ein Verzeichnis außerhalb des Checkouts wählen.",
+  "transfer_digest_required": "Die SHA-256-Prüfsumme vom bisherigen Host fehlt.",
+  "transfer_source_mismatch": "AP_SOURCE passt nicht zur vorbereiteten Installation.",
+  "transfer_digest_mismatch": "Die Transferdatei stimmt nicht mit der Prüfsumme des Hosts überein.",
+  "transfer_version_mismatch": "Archipelago-Version passt nicht. Setup mit passender Version wiederholen.",
+  "transfer_world_file": "Unerwartete Datei im APWorld-Verzeichnis.",
+  "transfer_unknown_file": "Unbekannte Datei im Transfer ohne ROMs: {v0}"
 }

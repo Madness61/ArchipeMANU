@@ -103,7 +103,11 @@ def admin_backup_status():
 @admin_required
 def admin_backup_create():
     try:
-        backups.start("create")
+        if request.form.get("kind") == "transfer":
+            backups.start("transfer", recipient=request.form.get("recipient", "").strip(),
+                          include_roms=request.form.get("confirm_roms") == "yes")
+        else:
+            backups.start("create")
     except (OSError, backups.InvalidBackup) as exc:
         flash(_backup_error(exc), "error")
     except RuntimeError:

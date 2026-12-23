@@ -61,7 +61,7 @@ def checkout():
         return Checkout()
 
 
-def _archipelago_version():
+def archipelago_version():
     try:
         module = ast.parse((config.AP_SOURCE / "Utils.py").read_text(encoding="utf-8-sig"))
         for assignment in module.body:
@@ -78,7 +78,7 @@ def _archipelago_version():
 STARTED = datetime.now(timezone.utc)
 STARTED_MONOTONIC = time.monotonic()
 BUILD = checkout()
-ARCHIPELAGO = _archipelago_version()
+ARCHIPELAGO = archipelago_version()
 PYTHON = platform.python_version()
 
 

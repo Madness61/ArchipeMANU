@@ -55,6 +55,38 @@ Der Hub sichert beide SQLite-Datenbanken über die SQLite-Backup-API und kopiert
 
 Das fertige Archiv liegt unter `<HUB_BACKUP_DIR>/<Sicherungs-ID>/archipemanu-backup.zip`. Das Manifest enthält Format, Versionen, Datenbereiche und SHA-256-Prüfsummen. Eine bestandene Prüfung bestätigt Archiv, SQLite und wesentliche Dateiverweise. Ein Wiederherstellungstest umfasst zusätzlich den Start und die Nutzung einer isolierten Kopie. Beginne eine Sicherung manuell, bevor du den Hub aktualisierst.
 
+### Host-Übergabe und Rückübernahme (Windows)
+
+1. Vereinbart einen Umschaltzeitpunkt. Notiert den laufenden Hub-Commit, die Archipelago-Version sowie die verwendeten HTTPS-, Port- und APWorld-Vertrauenseinstellungen unter **Admin → System & Datensicherung** bzw. aus der Startkonfiguration. Der externe AP-Spielserver und dessen Spielstand haben einen eigenen Lebenszyklus. Diese Anleitung überträgt den Hub.
+2. Der Kollege klont den passenden Hub-Stand und führt im Checkout den folgenden Befehl aus. Git, der Windows-Python-Launcher und Python 3.11–3.13 müssen installiert sein. Gebt die Version vom bisherigen Host an. Das Skript richtet Archipelago per `setup.ps1` in einem **neuen** privaten Verzeichnis außerhalb des Checkouts ein. Standardziel ist `%USERPROFILE%\ArchipeMANU-Host`. Mit `-Target` ist ein anderer neuer Ordner auf einem lokalen NTFS-Laufwerk möglich. Verwendet denselben Zielpfad bei beiden Aufrufen.
+
+   ```powershell
+   .\host-transfer.ps1 -ApVersion 0.6.8
+   ```
+
+3. Der Kollege gibt den angezeigten **öffentlichen** age-Schlüssel über einen authentifizierten Kanal an den bisherigen Host. Die Datei `transfer-identity.txt` bleibt privat auf dem Zielrechner. Der bisherige Host aktualisiert bei einer bestehenden Installation die Hub-Abhängigkeiten aus `requirements.txt` und startet den aktualisierten Hub. Stoppt Schreibzugriffe und pausiert die Spieleraktivität für die letzte Sicherung. Wartet auf laufende Jobs. Im Adminbereich **Host-Übergabe** den öffentlichen Schlüssel einfügen. Die separate ROM-Bestätigung nur bei erlaubter Weitergabe aktivieren. Ohne Bestätigung fehlen die hochgeladenen ROM-Dateien und ihre Bibliothekszuordnungen auf dem Ziel. Archivierte Seeds, Patches und YAMLs bleiben enthalten. Extern konfigurierte ROMs bei Bedarf separat am Ziel bereitstellen.
+   Meldet der Hub beim Transfer ohne ROMs eine unbekannte Datei, prüft den angegebenen Pfad. Lagert manuell abgelegte Dateien vor der Übergabe außerhalb von `HUB_DATA`. Seed-ZIPs und APWorld-Archive werden unverändert mitgegeben. Prüft selbst gepackte Archive vor der Weitergabe.
+4. Nach **Erfolgreich abgeschlossen** den alten Hub stoppen. Nur die angezeigte Datei `transfer-<ID>/host-transfer.age` aus dem Backup-Verzeichnis privat übertragen. Die angezeigte SHA-256-Prüfsumme separat direkt vom bisherigen Host bestätigen lassen. Die normale ZIP-Sicherung, Schlüssel und Datenverzeichnisse gehören weder in Git noch in Issues oder PRs.
+5. Der Kollege importiert die Datei und gibt auf Nachfrage die bestätigte Prüfsumme ein. Das Skript entschlüsselt im privaten Zielverzeichnis, prüft Manifest, Dateiinhalte, SQLite-Verweise und die installierte AP-Version. Es übernimmt manuelle APWorlds in die vorbereitete Laufzeit. Abweichende vorhandene APWorld-Dateien und ein vorhandener Restore-Ordner führen zum Abbruch. Bei einer falschen AP-Version eine neue Installation unter einem anderen Zielpfad vorbereiten und den Transfer für deren Schlüssel wiederholen.
+
+   ```powershell
+   .\host-transfer.ps1 -Archive "E:\Uebergabe\host-transfer.age"
+   ```
+
+6. Die gesicherten AP-Einstellungen liegen, soweit vorhanden, unter `restored\ap-config\settings-*`. Überprüft darin lokale ROM-, Ausgabe- und sonstige Dateipfade und übernehmt benötigte Einstellungen bewusst in die neue Installation. Beim nächsten Hub-Start werden gecachte ROM-Suchpfade neu ermittelt. Prüft auch externe Serveradressen und die Erreichbarkeit aus dem neuen Netz. In derselben PowerShell lokal starten, sobald der alte Host offline ist. Nur geprüfte APWorlds aus einem vertrauenswürdigen Transfer ausführen. Für gesperrte Custom-Worlds zusätzlich `-NoCustomWorlds` verwenden. Anmeldung, Runden, einen Seed-Download, Konsolenjournal und ROM-Status prüfen. Erst danach mit der vorgesehenen HTTPS-/Netzkonfiguration freigeben.
+
+   ```powershell
+   .\host-transfer.ps1 -Start -LocalOnly
+   ```
+
+   Für spätere Starts verwendet derselbe Befehl auch in einer neuen PowerShell den importierten Datenstand. Nach der lokalen Abnahme für den Netzwerkbetrieb:
+
+   ```powershell
+   .\host-transfer.ps1 -Start
+   ```
+
+7. Für die **Rückübernahme** die Schritte mit vertauschten Rollen ausführen. Auf dem ursprünglichen Rechner ein neues `-Target` und dessen neuen öffentlichen Schlüssel verwenden. Der aktuell aktive Host erstellt einen frischen Transfer mit allen zwischenzeitlichen Änderungen. Es gibt keine Zusammenführung zweier aktiver Datenstände. Bis zur Abnahme bleibt der letzte Stand auf dem vorherigen Rechner als Rückfallkopie erhalten. Nach Abnahme alte Transferdateien, Schlüssel und Rückfallkopien gemäß der vereinbarten Aufbewahrungsfrist lokal entfernen.
+
 ### Isoliert wiederherstellen
 
 1. Warte auf laufende Generierungs- und Backup-Jobs. Stimme eine mögliche Unterbrechung der Hub-Konsole mit aktiven Runden ab und stoppe den Hub geordnet. Lasse die externen Spielserver laufen.
