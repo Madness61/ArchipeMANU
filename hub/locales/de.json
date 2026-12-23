@@ -3146,5 +3146,11 @@
   "transfer_create": "Verschlüsseltes Transfer-Backup erstellen",
   "transfer_file": "Transferdatei auf dem bisherigen Host",
   "transfer_invalid_key": "Der öffentliche age-Schlüssel ist ungültig.",
-  "transfer_unknown_version": "Archipelago-Version unbekannt oder seit dem Start geändert."
+  "transfer_unknown_version": "Archipelago-Version unbekannt oder seit dem Start geändert.",
+  "transfer_outside_repo": "Für die Host-Daten ein Verzeichnis außerhalb des Checkouts wählen.",
+  "transfer_digest_required": "Die SHA-256-Prüfsumme vom bisherigen Host fehlt.",
+  "transfer_source_mismatch": "AP_SOURCE passt nicht zur vorbereiteten Installation.",
+  "transfer_digest_mismatch": "Die Transferdatei stimmt nicht mit der Prüfsumme des Hosts überein.",
+  "transfer_version_mismatch": "Archipelago-Version passt nicht. Setup mit passender Version wiederholen.",
+  "transfer_world_file": "Unerwartete Datei im APWorld-Verzeichnis."
 }
