@@ -9,3 +9,5 @@ __pycache__/
 test-results/
 _backups/
 archipemanu-backup.zip
+*.age
+transfer-identity.txt

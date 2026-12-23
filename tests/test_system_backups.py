@@ -17,6 +17,7 @@ from zipfile import ZipFile
 from hub import ap_bridge, apworld_library, config, db, runtime
 from hub.app import create_app
 from hub.restore_backup import restore
+from hub.host_transfer import generate_key, import_archive
 from hub.services import artifact_changes, backups
 from hub.services.backup_format import InvalidBackup, readonly
 from hub.services.console_journal import record
@@ -183,6 +184,57 @@ class BackupTests(unittest.TestCase):
                 self.assertEqual(restored.get("/sessions/1/builds/1/stats", follow_redirects=True).status_code, 200)
             with self.assertRaises(FileExistsError):
                 restore(path, target)
+
+    def test_encrypted_host_handover_with_and_without_roms(self):
+        original, output, rom, sha, old, world = self.fixtures()
+        self.file("schemas/index.json", b'{"games": {}, "rom_host_paths": {"user": "old-host"}}')
+        self.post("/admin/backups", {"kind": "transfer", "recipient": "invalid"})
+        self.assertEqual(self.client.get("/admin/backups/status").json["phase"], "ready")
+        for include in (False, True):
+            with self.subTest(include_roms=include), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                recipient = generate_key(root)
+                with patch.object(runtime, "ARCHIPELAGO", "0.6.8"):
+                    self.post("/admin/backups", dict(kind="transfer", recipient=recipient,
+                                                     confirm_roms="yes" if include else ""))
+                    job = self.finished()
+                folder = backups.location() / ("transfer-" + job["id"])
+                sealed, = folder.iterdir()
+                self.assertTrue(sealed.read_bytes().startswith(b"age-encryption.org/v1"))
+                source = root / "runtime/Archipelago"
+                source.mkdir(parents=True)
+                (source / "Generate.py").touch()
+                with patch.object(config, "AP_SOURCE", source):
+                    with self.assertRaisesRegex(ValueError, "Prüfsumme"):
+                        import_archive(root, sealed, "0" * 64)
+                    with self.assertRaisesRegex(ValueError, "Archipelago-Version"):
+                        import_archive(root, sealed, job["sha256"])
+                    shutil.copy(self.path / "isolated-ap/Utils.py", source)
+                    data = import_archive(root, sealed, job["sha256"])
+                    with self.assertRaises(FileExistsError):
+                        import_archive(root, sealed, job["sha256"])
+                self.assertTrue((source / "custom_worlds/manual.apworld").is_file())
+                self.assertEqual((data / "roms" / sha).is_file(), include)
+                self.assertNotIn("rom_host_paths", json.loads((data / "schemas/index.json").read_text("utf-8")))
+                self.assertEqual((data / "sessions/_seeds/1/players/Host.yaml").read_bytes(), original)
+                self.assertTrue((data / f"apworlds/_versions/{old['sha256']}.apworld").is_file())
+                with closing(readonly(data / "hub.db")) as conn:
+                    self.assertEqual(conn.execute("SELECT COUNT(*) FROM game_roms").fetchone()[0], int(include))
+                with ExitStack() as stack:
+                    for key, path in dict(DATA=data, DB_PATH=data / "hub.db", APWORLDS=data / "apworlds",
+                                          SCHEMAS=data / "schemas", SESSIONS=data / "sessions").items():
+                        stack.enter_context(patch.object(config, key, path))
+                    client = create_app().test_client()
+                    client.get("/login")
+                    with client.session_transaction() as session:
+                        csrf = session["_csrf"]
+                    client.post("/login", data={"username": "Host", "password": fixtures.TEST_PASSWORD, "_csrf": csrf})
+                    self.assertEqual(client.get("/admin").status_code, 200)
+                    with client.get("/sessions/1/builds/1/download") as response:
+                        self.assertEqual(response.data, output.read_bytes())
+                    events = client.get("/sessions/1/builds/1/console/data?q=Restored").json
+                    self.assertEqual(events["events"][0]["text"], "Restored console message")
+                    self.assertEqual(client.get("/sessions/1/builds/1/stats", follow_redirects=True).status_code, 200)
 
     def test_backup_busy_file_changes_and_existing_archive_preserved(self):
         self.fixtures()
