@@ -195,6 +195,11 @@ class BackupTests(unittest.TestCase):
                 root = Path(tmp)
                 recipient = generate_key(root)
                 with patch.object(runtime, "ARCHIPELAGO", "0.6.8"):
+                    if not include:
+                        loose = self.file("old-files/base.sfc", b"unmanaged fixture")
+                        self.post("/admin/backups", dict(kind="transfer", recipient=recipient))
+                        self.assertIn("base.sfc", self.finished("failed")["error"])
+                        loose.unlink()
                     self.post("/admin/backups", dict(kind="transfer", recipient=recipient,
                                                      confirm_roms="yes" if include else ""))
                     job = self.finished()

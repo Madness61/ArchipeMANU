@@ -273,6 +273,10 @@ def _inventory(data, unsuccessful, include_roms=True):
                 directories.add(name)
                 visit(path, current)
             else:
+                # The local backup also carries arbitrary operator files. On a
+                # ROM-free handover only publish recognized Hub artifacts.
+                if not include_roms and not _hub_artifact(current, path.suffix.lower()):
+                    raise InvalidBackup(f"Unbekannte Datei im Transfer ohne ROMs: {name}")
                 add(path, name)
 
     visit(data)
@@ -291,6 +295,21 @@ def _inventory(data, unsuccessful, include_roms=True):
         for path in checked(Path(paths["user"]) / "worlds").glob("*.apworld"):
             add(path, f"ap-config/user_worlds/{path.name}")
     return files, directories
+
+
+def _hub_artifact(parts, suffix):
+    if len(parts) == 1:
+        return parts[0] in ("secret.key", *CONFIG_FILES)
+    if parts[0] in ("apworlds", "logic_tools"):
+        return suffix == ".apworld"
+    if parts[0] in ("schemas", "check_previews"):
+        return suffix == ".json"
+    if parts[0] == "community":
+        return parts[-1] == "options.yaml"
+    if parts[0] == "sessions":
+        return (parts[-1] == "generation-events" or suffix in (".yaml", ".yml", ".json", ".log", ".txt")
+                or "output" in parts and (suffix in (".zip", ".archipelago") or suffix.startswith(".ap")))
+    return False
 
 
 def _sqlite(source, target):

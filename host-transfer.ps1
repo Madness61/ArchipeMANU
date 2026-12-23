@@ -4,7 +4,11 @@ param(
     [string]$Target = (Join-Path $env:USERPROFILE "ArchipeMANU-Host"),
     [string]$ApVersion = "0.6.8",
     [string]$Archive,
-    [string]$Sha256
+    [string]$Sha256,
+    [switch]$Start,
+    [switch]$LocalOnly,
+    [switch]$NoCustomWorlds,
+    [int]$Port = 8080
 )
 $ErrorActionPreference = "Stop"
 $Target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Target)
@@ -13,7 +17,20 @@ $runtimeDir = Join-Path $Target "runtime"
 $python = Join-Path $runtimeDir "venv\Scripts\python.exe"
 Push-Location $PSScriptRoot
 try {
-    if (-not $Archive) {
+    if ($Start) {
+        if ($Archive) { throw "Import und Start bitte getrennt ausfuehren." }
+        $dataDir = Join-Path $Target "restored\data"
+        foreach ($file in "hub.db", "secret.key", "apworld_versions.sqlite3") {
+            if (-not (Test-Path -LiteralPath (Join-Path $dataDir $file) -PathType Leaf)) {
+                throw "Der wiederhergestellte Datenstand ist unvollstaendig."
+            }
+        }
+        $env:AP_HOME = $runtimeDir
+        $env:AP_SOURCE = Join-Path $runtimeDir "Archipelago"
+        $env:AP_PYTHON = $python
+        $env:HUB_DATA = $dataDir
+        & .\start.ps1 -Port $Port -LocalOnly:$LocalOnly -NoCustomWorlds:$NoCustomWorlds
+    } elseif (-not $Archive) {
         & py -3 -m hub.host_transfer prepare $Target
         if ($LASTEXITCODE) { throw "Ein neues, privates Zielverzeichnis ist erforderlich." }
         & .\setup.ps1 -ApHome $runtimeDir -ApVersion $ApVersion
@@ -27,13 +44,9 @@ try {
         try {
             & $python -m hub.host_transfer import $Target $Archive $Sha256
             if ($LASTEXITCODE) { throw "Wiederherstellung fehlgeschlagen." }
-        } catch {
+        } finally {
             $env:AP_SOURCE = $previousSource
-            throw
         }
-        $env:AP_HOME = $runtimeDir
-        $env:AP_PYTHON = $python
-        $env:HUB_DATA = Join-Path $Target "restored\data"
-        Write-Host "Pfade fuer diese PowerShell gesetzt. AP-Einstellungen pruefen, dann .\start.ps1 -LocalOnly"
+        Write-Host "AP-Einstellungen pruefen. Start: .\host-transfer.ps1 -Target `"$Target`" -Start -LocalOnly"
     }
 } finally { Pop-Location }

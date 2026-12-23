@@ -3152,5 +3152,6 @@
   "transfer_source_mismatch": "AP_SOURCE passt nicht zur vorbereiteten Installation.",
   "transfer_digest_mismatch": "Die Transferdatei stimmt nicht mit der Prüfsumme des Hosts überein.",
   "transfer_version_mismatch": "Archipelago-Version passt nicht. Setup mit passender Version wiederholen.",
-  "transfer_world_file": "Unerwartete Datei im APWorld-Verzeichnis."
+  "transfer_world_file": "Unerwartete Datei im APWorld-Verzeichnis.",
+  "transfer_unknown_file": "Unbekannte Datei im Transfer ohne ROMs: {v0}"
 }
